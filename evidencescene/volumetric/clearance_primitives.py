@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import hashlib
 import math
 from types import MappingProxyType
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 from scipy.spatial.transform import Rotation, Slerp
@@ -536,6 +536,113 @@ def _classify_probes_in_localized_exclude_mask(
         if np.any(confirmed):
             self_masked[em_idx[confirmed]] = True
     return self_masked
+
+
+def _classify_probes_in_self_robot_capsules(
+    probes_w: np.ndarray,
+    views: Sequence[CalibratedViewAdapter],
+    robot_capsules: Sequence[Capsule3D],
+    *,
+    probe_strict_pad_m: float = 0.006,
+    front_margin_pad_m: float = 0.018,
+    ray_hit_pad_m: float = 0.018,
+    held_hit_fn: Callable[[np.ndarray], np.ndarray] | None = None,
+    robot_confirmed_globally: bool = False,
+    max_view_mask_fraction: float = 0.85,
+) -> np.ndarray:
+    """Certify probes inside ``robot_capsules`` free of external obstacles via calibrated ray confirmation.
+
+    Pure rigid-body + projective-ray physics:
+    - A probe strictly inside ``robot_capsules`` (``probe_strict_pad_m``) is certified free iff at
+      least one calibrated view directly observes the robot link along that camera ray (the
+      unprojected measured surface point ``q_obs`` lies inside ``robot_capsules`` with
+      ``ray_hit_pad_m``, or inside ``held_hit_fn`` when robot links are confirmed). This guarantees
+      no closer external occluder sits in front of the robot link and never clears blind pockets
+      behind the arm, out-of-FOV space, or links hidden behind external walls.
+    - A probe in the thin front-of-arm margin shell (``front_margin_pad_m``, absorbing
+      ``ray_free_margin_m`` right in front of the robot arm) is certified ONLY when
+      ``z_obs >= z_exp - 0.006`` (strictly in front of or on the observed robot front surface).
+    """
+    n = len(probes_w)
+    if n == 0 or not views or not robot_capsules:
+        return np.zeros((n,), dtype=bool)
+    eff_front_pad = max(float(probe_strict_pad_m), float(front_margin_pad_m))
+    in_front = mask_points_in_world_capsules(probes_w, robot_capsules, pad_m=eff_front_pad)
+    if not np.any(in_front):
+        return np.zeros((n,), dtype=bool)
+    cand_all_idx = np.flatnonzero(in_front)
+    in_strict_cand = mask_points_in_world_capsules(
+        probes_w[cand_all_idx],
+        robot_capsules,
+        pad_m=float(probe_strict_pad_m),
+    )
+    cleared_cand = np.zeros((len(cand_all_idx),), dtype=bool)
+
+    for view in views:
+        rem_local = np.flatnonzero(~cleared_cand)
+        if len(rem_local) == 0:
+            break
+        pts_rem = probes_w[cand_all_idx[rem_local]]
+        u, v, z_exp = view.project_world_points(pts_rem)
+        h, w = view.height, view.width
+        in_fov = (
+            (z_exp >= view.min_depth_m)
+            & (z_exp <= view.max_depth_m)
+            & (u >= 0.0)
+            & (u < float(w))
+            & (v >= 0.0)
+            & (v < float(h))
+        )
+        if not np.any(in_fov):
+            continue
+        fov_local = rem_local[in_fov]
+        ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
+        vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
+        z_e = z_exp[in_fov]
+        val, z_obs = view.effective_valid_at(vi, ui)
+        em = view.exclude_mask
+        if em is not None and float(np.mean(em)) < float(max_view_mask_fraction):
+            in_em = (~val) & np.asarray(em[vi, ui], dtype=np.bool_)
+            if np.any(in_em):
+                z_raw = np.asarray(view.depth_m[vi[in_em], ui[in_em]], dtype=np.float64)
+                val_raw = np.isfinite(z_raw) & (z_raw >= view.min_depth_m) & (z_raw <= view.max_depth_m)
+                if view.valid_mask is not None:
+                    val_raw &= np.asarray(view.valid_mask[vi[in_em], ui[in_em]], dtype=np.bool_)
+                if np.any(val_raw):
+                    em_idx = np.flatnonzero(in_em)[val_raw]
+                    val[em_idx] = True
+                    z_obs[em_idx] = z_raw[val_raw]
+        if not np.any(val):
+            continue
+        v_local = fov_local[val]
+        z_v = z_obs[val]
+        z_ev = z_e[val]
+        K = view.intrinsics_3x3
+        fx = float(K[0, 0])
+        fy = float(K[1, 1])
+        if abs(fx) < 1e-9 or abs(fy) < 1e-9:
+            continue
+        cx = float(K[0, 2])
+        cy = float(K[1, 2])
+        R_wc = view.world_from_camera_4x4[:3, :3]
+        t_wc = view.world_from_camera_4x4[:3, 3]
+        x_c = (ui[val].astype(np.float64) - cx) * z_v / fx
+        y_c = (vi[val].astype(np.float64) - cy) * z_v / fy
+        q_obs = np.column_stack([x_c, y_c, z_v]) @ R_wc.T + t_wc[None, :]
+        hit_robot = mask_points_in_world_capsules(q_obs, robot_capsules, pad_m=float(ray_hit_pad_m))
+        strict_v = in_strict_cand[v_local]
+        ok_v = hit_robot & (strict_v | (z_v >= (z_ev - 0.006)))
+        if held_hit_fn is not None and (robot_confirmed_globally or bool(np.any(hit_robot))):
+            rem_h = strict_v & (~ok_v)
+            if np.any(rem_h):
+                ok_v[rem_h] = held_hit_fn(q_obs[rem_h])
+        if np.any(ok_v):
+            cleared_cand[v_local[ok_v]] = True
+
+    out = np.zeros((n,), dtype=bool)
+    if np.any(cleared_cand):
+        out[cand_all_idx[cleared_cand]] = True
+    return out
 
 
 def _view_calibration_sig(view: CalibratedViewAdapter) -> bytes:

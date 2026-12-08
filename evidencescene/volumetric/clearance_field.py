@@ -36,6 +36,7 @@ from evidencescene.volumetric.clearance_primitives import (
     _box_sdf_points,
     _capsule_sdf_points,
     _classify_probes_in_localized_exclude_mask,
+    _classify_probes_in_self_robot_capsules,
     _classify_probes_observed_free,
     _classify_probes_observed_free_detailed,
     _freeze_view_adapter,
@@ -959,6 +960,31 @@ class VolumetricClearanceField:
                 if np.any(t0_cleared):
                     free_flat_all[t0_idx[t0_cleared]] = True
                     self_masked_start_probes = int(np.sum(t0_cleared))
+        # Rigid-body self-robot capsule clearing: probes strictly inside `active_robot_caps`
+        # (e.g. wrist/forearm directly above the gripper during vertical lifts or held transits)
+        # cannot be co-occupied by an external rigid obstacle. Certify free ONLY when confirmed
+        # per-probe by a calibrated camera ray hitting the robot link itself (never clearing blind
+        # pockets behind the arm, out-of-FOV space, or links hidden behind an external occluder).
+        self_robot_cap_probes = 0
+        if active_robot_caps and active_views and np.any(~free_flat_all):
+            unfree_idx = np.flatnonzero(~free_flat_all)
+            rcap_ray_pad = robot_capsule_pad_m(self.voxel_size_m)
+            rcap_cleared = _classify_probes_in_self_robot_capsules(
+                probes_flat[unfree_idx],
+                active_views,
+                active_robot_caps,
+                probe_strict_pad_m=max(0.006, 0.75 * self.voxel_size_m),
+                front_margin_pad_m=max(float(ray_free_margin_m) + 0.004, rcap_ray_pad),
+                ray_hit_pad_m=rcap_ray_pad,
+                held_hit_fn=_mask_in_held_excluded_volumes if (excl_obbs or excl_spheres) else None,
+                robot_confirmed_globally=bool(
+                    excluded_robot_capsule_voxels > 0
+                    or (snap is not None and snap.robot_capsule_filtered_points > 0)
+                ),
+            )
+            if np.any(rcap_cleared):
+                free_flat_all[unfree_idx[rcap_cleared]] = True
+                self_robot_cap_probes = int(np.sum(rcap_cleared))
         # When `exclude_support_plane_m` is explicitly opted in, probes inside the tabletop
         # contact band are cleared ONLY if a calibrated ray positively reaches the support surface
         # (never clearing probes behind a foreground occluder!).
@@ -1182,6 +1208,7 @@ class VolumetricClearanceField:
             ),
             "excluded_support_voxel_count": int(excluded_support_voxels),
             "self_masked_start_probe_count": int(self_masked_start_probes),
+            "self_robot_capsule_cleared_probe_count": int(self_robot_cap_probes),
             "observed_free_far_plane_probes": int(far_plane_free_probes),
             "far_plane_free_space_used": bool(far_plane_free_probes > 0),
             "merged_region_free_probes": int(merged_region_free_probes),

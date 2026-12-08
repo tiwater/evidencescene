@@ -3756,3 +3756,202 @@ def test_swept_clearance_honors_stored_robot_capsules_without_resending():
         svc.shutdown()
 
 
+def test_swept_clearance_self_robot_capsule_lift_clears_without_hiding_occluders_or_blind_pockets() -> None:
+    """Probes inside active_robot_caps with camera ray confirmation clear vertical lifts/transits without clearing blind pockets or occluded links."""
+    from evidencescene.volumetric import OrientedBox3D
+
+    # Geometry modeled after vertical lift + held transit above a grasped bowl:
+    # - held bowl at [0.20, -0.06, 0.04..0.072]
+    # - robot wrist + forearm column directly above the gripper at [0.20, -0.06, 0.065..0.24]
+    bowl_box = ((0.165, 0.235, -0.095, -0.025, 0.038, 0.072), (55, 115, 210))
+    arm_box = ((0.165, 0.235, -0.095, -0.025, 0.065, 0.240), (95, 100, 110))
+    arm_caps = [
+        Capsule3D(p0_local_m=(0.20, -0.06, 0.065), p1_local_m=(0.20, -0.06, 0.145), radius_m=0.050),
+        Capsule3D(p0_local_m=(0.20, -0.06, 0.145), p1_local_m=(0.20, -0.06, 0.245), radius_m=0.050),
+    ]
+    bowl_obb = OrientedBox3D(
+        center_xyz_m=(0.20, -0.06, 0.055),
+        extents_xyz_m=(0.070, 0.070, 0.034),
+        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        principal_axis_xyz=(1.0, 0.0, 0.0),
+        up_alignment_cos=1.0,
+    )
+    tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.04), radius_m=0.020)
+    lift_transit_wps = [
+        [0.20, -0.06, 0.058],
+        [0.20, -0.06, 0.145],
+        [0.28, 0.10, 0.145],
+    ]
+
+    # Case 1: Open-backdrop vertical lift + held transit through robot wrist/forearm -> CLEAR!
+    f_lift = _render_open_backdrop_scene(
+        "cam_open",
+        cam_pos=(0.58, -0.28, 0.52),
+        target=(0.22, 0.00, 0.10),
+        table_xy=None,
+        boxes=[bowl_box, arm_box],
+        far_plane_is_free_space=True,
+        observation_ns=1_000_000,
+    )
+    svc1, _, sc1 = open_in_process_scene("self_rcap_lift_clear")
+    try:
+        sc1.writer.ingest_frames(
+            [f_lift],
+            robot_link_capsules_world=arm_caps,
+            enable_entity_graph=False,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        v_clear = sc1.queries.swept_clearance(
+            waypoints=lift_transit_wps,
+            tool_capsule=tool_cap,
+            held_obb=bowl_obb,
+            held_obb_frame="world",
+            robot_link_capsules_world=arm_caps,
+            unknown_policy="conservative",
+            safety_margin_m=0.005,
+        )
+        assert v_clear["decision"] == "clear", v_clear
+        assert float(v_clear["safe_travel_fraction"]) >= 0.999, v_clear
+        assert int(v_clear["metrics"]["self_robot_capsule_cleared_probe_count"]) > 0, v_clear["metrics"]
+    finally:
+        svc1.shutdown()
+
+    # Case 2: Opaque external wall BETWEEN camera (y=-0.52) and upper robot forearm (y=-0.06, z=0.09..0.24)
+    # -> ray hits external screen, NOT robot capsule -> MUST stay `unknown` (NEVER `clear`)!
+    front_screen = ((0.10, 0.30, -0.32, -0.28, 0.09, 0.32), (190, 80, 60))
+    f_occ = _render_open_backdrop_scene(
+        "cam_open",
+        cam_pos=(0.20, -0.52, 0.42),
+        target=(0.22, 0.00, 0.10),
+        table_xy=None,
+        boxes=[bowl_box, arm_box, front_screen],
+        far_plane_is_free_space=True,
+        observation_ns=2_000_000,
+    )
+    svc2, _, sc2 = open_in_process_scene("self_rcap_occluded_by_wall")
+    try:
+        sc2.writer.ingest_frames(
+            [f_occ],
+            robot_link_capsules_world=arm_caps,
+            enable_entity_graph=False,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        v_occ = sc2.queries.swept_clearance(
+            waypoints=[[0.20, -0.06, 0.058], [0.20, -0.06, 0.145]],
+            tool_capsule=tool_cap,
+            held_obb=bowl_obb,
+            held_obb_frame="world",
+            robot_link_capsules_world=arm_caps,
+            unknown_policy="conservative",
+            safety_margin_m=0.005,
+        )
+        assert v_occ["decision"] == "unknown", v_occ
+        assert float(v_occ["safe_travel_fraction"]) < 0.85, v_occ
+    finally:
+        svc2.shutdown()
+
+    # Case 3: Blind depth shadow BEHIND the robot arm (outside arm_caps!) MUST stay `unknown`!
+    wide_arm = ((0.10, 0.30, -0.10, -0.04, 0.06, 0.24), (95, 100, 110))
+    wide_arm_caps = [
+        Capsule3D(p0_local_m=(0.12, -0.07, 0.15), p1_local_m=(0.28, -0.07, 0.15), radius_m=0.09),
+    ]
+    f_shadow = _render_open_backdrop_scene(
+        "cam_full",
+        cam_pos=(0.20, -0.52, 0.22),
+        target=(0.20, 0.05, 0.12),
+        table_xy=(-0.20, 0.60, -0.30, 0.40),
+        boxes=[wide_arm],
+        far_plane_is_free_space=False,
+        observation_ns=3_000_000,
+    )
+    svc3, _, sc3 = open_in_process_scene("self_rcap_blind_shadow_behind")
+    try:
+        sc3.writer.ingest_frames(
+            [f_shadow],
+            plane_hint=PlaneHint.horizontal(0.0),
+            robot_link_capsules_world=wide_arm_caps,
+            enable_entity_graph=False,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        # Path runs at y=+0.12 (19 cm behind the arm, strictly inside its depth shadow, outside wide_arm_caps!)
+        v_shadow = sc3.queries.swept_clearance(
+            waypoints=[[0.14, 0.12, 0.10], [0.26, 0.12, 0.10]],
+            tool_capsule=tool_cap,
+            robot_link_capsules_world=wide_arm_caps,
+            unknown_policy="conservative",
+            safety_margin_m=0.005,
+        )
+        assert v_shadow["decision"] == "unknown", v_shadow
+    finally:
+        svc3.shutdown()
+
+    # Case 4: Fake/bogus robot capsule in unobserved 0.0-depth blind space (far_plane_is_free_space=False) -> `unknown`!
+    f_blind = _render_open_backdrop_scene(
+        "cam_blind",
+        cam_pos=(0.20, -0.52, 0.42),
+        target=(0.22, 0.00, 0.10),
+        table_xy=None,
+        boxes=[],
+        backdrop_value=0.0,
+        far_plane_is_free_space=False,
+        observation_ns=4_000_000,
+    )
+    svc4, _, sc4 = open_in_process_scene("self_rcap_fake_in_blind")
+    try:
+        sc4.writer.ingest_frames(
+            [f_blind],
+            robot_link_capsules_world=arm_caps,
+            enable_entity_graph=False,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        v_blind = sc4.queries.swept_clearance(
+            waypoints=[[0.20, -0.06, 0.058], [0.20, -0.06, 0.145]],
+            tool_capsule=tool_cap,
+            robot_link_capsules_world=arm_caps,
+            unknown_policy="conservative",
+        )
+        assert v_blind["decision"] == "unknown", v_blind
+        assert int(v_blind["metrics"]["self_robot_capsule_cleared_probe_count"]) == 0, v_blind["metrics"]
+    finally:
+        svc4.shutdown()
+
+    # Case 5: Real external obstacle along transit segment after lift -> lift seg 0 `clear`, overall `blocked`!
+    transit_pillar = ((0.22, 0.27, 0.01, 0.06, 0.00, 0.22), (210, 50, 45))
+    f_blk = _render_open_backdrop_scene(
+        "cam_open",
+        cam_pos=(0.58, -0.28, 0.52),
+        target=(0.22, 0.00, 0.10),
+        table_xy=None,
+        boxes=[bowl_box, arm_box, transit_pillar],
+        far_plane_is_free_space=True,
+        observation_ns=5_000_000,
+    )
+    svc5, _, sc5 = open_in_process_scene("self_rcap_transit_blocked")
+    try:
+        sc5.writer.ingest_frames(
+            [f_blk],
+            robot_link_capsules_world=arm_caps,
+            enable_entity_graph=False,
+            enable_clearance_field=True,
+            stride=1,
+        )
+        v_blk = sc5.queries.swept_clearance(
+            waypoints=lift_transit_wps,
+            tool_capsule=tool_cap,
+            held_obb=bowl_obb,
+            held_obb_frame="world",
+            robot_link_capsules_world=arm_caps,
+            unknown_policy="conservative",
+            safety_margin_m=0.005,
+        )
+        assert v_blk["decision"] == "blocked", v_blk
+        assert v_blk["segments"][0]["status"] == "clear", v_blk["segments"]
+    finally:
+        svc5.shutdown()
+
+
+
