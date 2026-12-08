@@ -362,6 +362,70 @@ def _normalize_waypoint_se3(wp: np.ndarray | Sequence[float]) -> np.ndarray:
     raise ValueError(f"Waypoint must have shape (3,) or (4, 4), got {arr.shape}")
 
 
+def _so3_relative_angle_and_axis(
+    R0: np.ndarray,
+    R1: np.ndarray,
+) -> tuple[float, np.ndarray | None]:
+    """Return exact SO(3) geodesic angle ``ang in [0, pi]`` and unit axis (when ``ang < pi - 1e-3``).
+
+    Uses ``atan2(||skew(dR)||, (tr(dR) - 1) / 2)`` so small rotations retain full float64 precision
+    without the catastrophic cancellation of ``acos((tr(dR) - 1) / 2)``.
+    """
+    if np.array_equal(R0, R1):
+        return 0.0, None
+    dR = R0.T @ R1
+    v = 0.5 * np.array(
+        [dR[2, 1] - dR[1, 2], dR[0, 2] - dR[2, 0], dR[1, 0] - dR[0, 1]],
+        dtype=np.float64,
+    )
+    v_norm = float(np.linalg.norm(v))
+    cos_ang = float(np.clip(0.5 * (dR[0, 0] + dR[1, 1] + dR[2, 2] - 1.0), -1.0, 1.0))
+    ang = float(math.atan2(v_norm, cos_ang))
+    if ang < (math.pi - 1e-3) and v_norm > 0.0:
+        return ang, v / v_norm
+    return ang, None
+
+
+def _interpolate_so3_at_alphas(
+    R0: np.ndarray,
+    R1: np.ndarray,
+    alphas: np.ndarray,
+) -> tuple[np.ndarray, float]:
+    """Interpolate SO(3) geodesic ``R0 -> R1`` at exact ``alphas in [0, 1]``.
+
+    Stably interpolates arbitrarily small rotations (including ``ang <= 1e-5`` rad) via exact
+    skew-axis Rodrigues with ``2 * sin(theta / 2)**2`` (no small-angle cancellation), falls back
+    to quaternion SLERP near ``pi``, and preserves exact ``R0``/``R1`` at ``alpha == 0``/``1``.
+    """
+    ang, ax = _so3_relative_angle_and_axis(R0, R1)
+    if ang == 0.0:
+        rots = np.repeat(R0[None, :, :], len(alphas), axis=0)
+    elif ax is not None:
+        K = np.array(
+            [[0.0, -ax[2], ax[1]], [ax[2], 0.0, -ax[0]], [-ax[1], ax[0], 0.0]],
+            dtype=np.float64,
+        )
+        K2 = K @ K
+        thetas = alphas * ang
+        sin_t = np.sin(thetas)[:, None, None]
+        one_minus_cos = (2.0 * (np.sin(0.5 * thetas) ** 2))[:, None, None]
+        eye3 = np.eye(3, dtype=np.float64)[None, :, :]
+        d_rots = eye3 + sin_t * K[None, :, :] + one_minus_cos * K2[None, :, :]
+        rots = R0[None, :, :] @ d_rots
+    else:
+        slerp = Slerp([0.0, 1.0], Rotation.from_matrix(np.stack([R0, R1], axis=0)))
+        rots = np.asarray(slerp(alphas).as_matrix(), dtype=np.float64)
+
+    if len(alphas) > 0:
+        zero_mask = alphas == 0.0
+        if np.any(zero_mask):
+            rots[zero_mask] = R0
+        one_mask = alphas == 1.0
+        if np.any(one_mask):
+            rots[one_mask] = R1
+    return rots, ang
+
+
 def _interpolate_se3_segment(
     T0: np.ndarray,
     T1: np.ndarray,
@@ -376,34 +440,18 @@ def _interpolate_se3_segment(
     seg_len = float(np.linalg.norm(p1 - p0))
     R0 = T0[:3, :3]
     R1 = T1[:3, :3]
-    dR = R0.T @ R1
-    tr = float(np.clip(0.5 * (dR[0, 0] + dR[1, 1] + dR[2, 2] - 1.0), -1.0, 1.0))
-    ang = float(math.acos(tr))
+    ang, _ = _so3_relative_angle_and_axis(R0, R1)
 
     eff_arc = ang * max(0.0, float(held_radius_m))
     n_trans = int(math.ceil(max(seg_len, eff_arc) / max(float(step_m), 0.003)))
-    n_rot = int(math.ceil(ang / max(float(rot_step_rad), 0.02))) if ang > 1e-4 else 0
+    n_rot = int(math.ceil(ang / max(float(rot_step_rad), 0.02))) if ang > 0.0 else 0
     n_steps = max(1, n_trans, n_rot)
-    ts = np.linspace(0.0, 1.0, n_steps + 1)
+    ts = np.linspace(0.0, 1.0, n_steps + 1, dtype=np.float64)
 
-    if ang <= 1e-5:
-        rots = np.repeat(R0[None, :, :], len(ts), axis=0)
-    elif ang < (math.pi - 1e-3):
-        s_ang = math.sin(ang)
-        ax = np.array([dR[2, 1] - dR[1, 2], dR[0, 2] - dR[2, 0], dR[1, 0] - dR[0, 1]], dtype=np.float64) / (2.0 * s_ang)
-        K = np.array([[0.0, -ax[2], ax[1]], [ax[2], 0.0, -ax[0]], [-ax[1], ax[0], 0.0]], dtype=np.float64)
-        K2 = K @ K
-        thetas = ts * ang
-        sin_t = np.sin(thetas)[:, None, None]
-        one_minus_cos = (1.0 - np.cos(thetas))[:, None, None]
-        eye3 = np.eye(3, dtype=np.float64)[None, :, :]
-        d_rots = eye3 + sin_t * K[None, :, :] + one_minus_cos * K2[None, :, :]
-        rots = R0[None, :, :] @ d_rots
-    else:
-        slerp = Slerp([0.0, 1.0], Rotation.from_matrix(np.stack([R0, R1], axis=0)))
-        rots = np.asarray(slerp(ts).as_matrix(), dtype=np.float64)
-
+    rots, _ = _interpolate_so3_at_alphas(R0, R1, ts)
     trans = (1.0 - ts[:, None]) * p0[None, :] + ts[:, None] * p1[None, :]
+    trans[0] = p0
+    trans[-1] = p1
     return rots, trans, ts, seg_len
 
 

@@ -1623,3 +1623,163 @@ def test_clearance_continuous_obb_rotation_arc_length_bound_soundness() -> None:
             assert v_rot_over.metrics["pose_slice_count"] == 2, v_rot_over.metrics
     finally:
         service.shutdown()
+
+
+def test_clearance_small_rotation_preserves_endpoints_and_interpolates_stably() -> None:
+    """Small SO(3) rotations (including ``ang <= 1e-5`` and ``ang <= 1e-9`` rad) MUST preserve exact
+    start/end orientations and interpolate interior poses stably across both forward and reversed
+    trajectories, never repeating ``R0`` at ``alpha == 1.0`` or dropping distinct terminal keyframes.
+    """
+    from scipy.spatial.transform import Rotation
+
+    from evidencescene.volumetric.clearance_primitives import (
+        _interpolate_se3_segment,
+        _interpolate_so3_at_alphas,
+        _so3_relative_angle_and_axis,
+    )
+    from evidencescene.volumetric.whole_arm_clearance import _interpolate_se3_at_alphas
+
+    # 1. Direct SO(3)/SE(3) interpolation precision & exact endpoint preservation
+    base_R = Rotation.from_euler("xyz", [0.4, -0.3, 0.9]).as_matrix()
+    alphas = np.array([0.0, 0.25, 0.5, 0.75, 1.0], dtype=np.float64)
+    for delta_rad in (8e-6, 1e-11, math.pi - 1e-6, math.pi):
+        R0 = base_R.copy()
+        R1 = base_R @ Rotation.from_rotvec(np.array([0.0, delta_rad, 0.0], dtype=np.float64)).as_matrix()
+        ang_est, _ = _so3_relative_angle_and_axis(R0, R1)
+        assert math.isclose(ang_est, delta_rad, rel_tol=1e-4, abs_tol=1e-13), (delta_rad, ang_est)
+
+        rots_fwd, ang_fwd = _interpolate_so3_at_alphas(R0, R1, alphas)
+        rots_rev, ang_rev = _interpolate_so3_at_alphas(R1, R0, alphas)
+        assert math.isclose(ang_fwd, delta_rad, rel_tol=1e-4, abs_tol=1e-13)
+        assert math.isclose(ang_rev, delta_rad, rel_tol=1e-4, abs_tol=1e-13)
+        assert np.array_equal(rots_fwd[0], R0)
+        assert np.array_equal(rots_fwd[-1], R1)
+        assert np.array_equal(rots_rev[0], R1)
+        assert np.array_equal(rots_rev[-1], R0)
+
+        for idx, a in enumerate(alphas):
+            R_a = rots_fwd[idx]
+            assert np.allclose(R_a.T @ R_a, np.eye(3), atol=1e-12)
+            assert math.isclose(float(np.linalg.det(R_a)), 1.0, abs_tol=1e-12)
+            if delta_rad < math.pi - 1e-3:
+                R_exp = base_R @ Rotation.from_rotvec(np.array([0.0, float(a) * delta_rad, 0.0])).as_matrix()
+                assert np.allclose(R_a, R_exp, atol=1e-13), (delta_rad, a, np.max(np.abs(R_a - R_exp)))
+                assert np.allclose(rots_rev[len(alphas) - 1 - idx], R_exp, atol=1e-13)
+            else:
+                a0, _ = _so3_relative_angle_and_axis(R0, R_a)
+                a1, _ = _so3_relative_angle_and_axis(R_a, R1)
+                assert math.isclose(a0, float(a) * delta_rad, abs_tol=1e-5)
+                assert math.isclose(a1, (1.0 - float(a)) * delta_rad, abs_tol=1e-5)
+
+    # Verify both SE(3) interpolation helpers preserve small-rotation endpoints and interior poses
+    T0_s = np.eye(4, dtype=np.float64)
+    T0_s[:3, :3] = base_R
+    T0_s[:3, 3] = np.array([-0.25, 0.0, 0.24], dtype=np.float64)
+    T1_s = np.eye(4, dtype=np.float64)
+    T1_s[:3, :3] = base_R @ Rotation.from_rotvec(np.array([0.0, 8e-6, 0.0], dtype=np.float64)).as_matrix()
+    T1_s[:3, 3] = np.array([-0.20, 0.0, 0.24], dtype=np.float64)
+
+    rots_w, trans_w, _, _ = _interpolate_se3_at_alphas(T0_s, T1_s, np.array([0.0, 0.5, 1.0], dtype=np.float64))
+    assert np.array_equal(rots_w[0], T0_s[:3, :3]) and np.array_equal(rots_w[-1], T1_s[:3, :3])
+    assert np.array_equal(trans_w[0], T0_s[:3, 3]) and np.array_equal(trans_w[-1], T1_s[:3, 3])
+    R_mid_exp = base_R @ Rotation.from_rotvec(np.array([0.0, 4e-6, 0.0], dtype=np.float64)).as_matrix()
+    assert np.allclose(rots_w[1], R_mid_exp, atol=1e-14)
+
+    rots_seg, trans_seg, ts_seg, _ = _interpolate_se3_segment(T0_s, T1_s, step_m=0.025)
+    assert len(ts_seg) == 3
+    assert np.array_equal(rots_seg[0], T0_s[:3, :3]) and np.array_equal(rots_seg[-1], T1_s[:3, :3])
+    assert np.array_equal(trans_seg[0], T0_s[:3, 3]) and np.array_equal(trans_seg[-1], T1_s[:3, 3])
+    assert np.allclose(rots_seg[1], R_mid_exp, atol=1e-14)
+
+    # 2. Public SceneClient end-to-end counterexample: Ry(0) clear, Ry(8e-6) blocked
+    obs_box = ((0.244, 0.256, -0.004, 0.004, 0.0, 0.12), (210, 60, 50))
+    frames = [
+        _render_box_scene_frame(
+            cid,
+            cam_pos=(0.25, cy, 0.80),
+            target=(0.25, 0.0, 0.07),
+            boxes=[obs_box],
+            fx=340.0,
+            fy=340.0,
+            observation_ns=10_000_000_000,
+            clock_id="rig_clock",
+        )[0]
+        for cid, cy in (("cam_a", -0.15), ("cam_b", 0.15))
+    ]
+    held = OrientedBox3D(
+        center_xyz_m=(0.50, 0.0, -0.10),
+        extents_xyz_m=(0.012, 0.006, 0.012),
+        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        principal_axis_xyz=(0.0, 0.0, 1.0),
+        up_alignment_cos=1.0,
+    )
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            sc = client.open_scene("small_rotation_endpoint_preservation")
+            sc.writer.ingest_frames(
+                frames,
+                config=IngestConfig(stride=1, enable_clearance_field=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+
+            def _eval_angles(z_tcp: float, angles_rad: Sequence[float], step_m: float = 0.10):
+                poses = []
+                for ang_y in angles_rad:
+                    T = np.eye(4, dtype=np.float64)
+                    T[:3, 3] = np.array([-0.25, 0.0, z_tcp], dtype=np.float64)
+                    T[:3, :3] = Rotation.from_rotvec(np.array([0.0, float(ang_y), 0.0], dtype=np.float64)).as_matrix()
+                    poses.append(T.tolist())
+                cap = Capsule3D((0.25, 0.0, z_tcp + 0.03), (0.25, 0.0, z_tcp), 0.009)
+                return sc.queries.check_clearance(
+                    WholeArmTrajectoryQuery(
+                        link_capsule_frames=tuple((cap,) for _ in angles_rad),
+                        held_obb=held,
+                        held_obb_frame="tool",
+                        effector_poses_world=tuple(poses),
+                        step_m=step_m,
+                        exclude_initial_held_volume=False,
+                    )
+                )
+
+            # Bisect exact clear/blocked threshold at Ry(0) under default 8 mm margin
+            lo_z, hi_z = 0.20, 0.27
+            for _ in range(44):
+                mid_z = 0.5 * (lo_z + hi_z)
+                if _eval_angles(mid_z, (0.0,)).status == "blocked":
+                    lo_z = mid_z
+                else:
+                    hi_z = mid_z
+
+            # (a) Repro regime: Ry(0) clear, Ry(8e-6) blocked -> BOTH forward and reversed MUST be blocked
+            z_edge = hi_z + 2e-6
+            v_start = _eval_angles(z_edge, (0.0,))
+            v_end = _eval_angles(z_edge, (8e-6,))
+            v_fwd = _eval_angles(z_edge, (0.0, 8e-6))
+            v_rev = _eval_angles(z_edge, (8e-6, 0.0))
+            assert v_start.status == "clear", v_start
+            assert v_end.status == "blocked", v_end
+            assert v_fwd.status == "blocked", v_fwd
+            assert v_fwd.reason == "whole_arm_collision_with_measured_surface", v_fwd
+            assert v_fwd.metrics["pose_slice_count"] == 2, v_fwd.metrics
+            assert v_rev.status == "blocked", v_rev
+            assert v_rev.reason == "whole_arm_collision_with_measured_surface", v_rev
+            assert v_rev.metrics["pose_slice_count"] == 2, v_rev.metrics
+
+            # (b) Ultra-tiny rotation (1e-9 rad): neither acos cancellation nor eff_disp<=1e-9 may drop T1
+            z_tiny = hi_z + 2e-10
+            assert _eval_angles(z_tiny, (0.0,)).status == "clear"
+            assert _eval_angles(z_tiny, (1e-9,)).status == "blocked"
+            v_tiny_fwd = _eval_angles(z_tiny, (0.0, 1e-9))
+            v_tiny_rev = _eval_angles(z_tiny, (1e-9, 0.0))
+            assert v_tiny_fwd.status == "blocked" and v_tiny_fwd.metrics["pose_slice_count"] == 2, v_tiny_fwd
+            assert v_tiny_rev.status == "blocked" and v_tiny_rev.metrics["pose_slice_count"] == 2, v_tiny_rev
+
+            # (c) Safe controls above threshold: both forward and reversed small rotations are clear
+            z_safe = hi_z + 5e-4
+            v_safe_fwd = _eval_angles(z_safe, (0.0, 8e-6))
+            v_safe_rev = _eval_angles(z_safe, (8e-6, 0.0))
+            assert v_safe_fwd.status == "clear", v_safe_fwd
+            assert v_safe_rev.status == "clear", v_safe_rev
+    finally:
+        service.shutdown()

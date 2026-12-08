@@ -21,7 +21,6 @@ from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 from scipy.spatial import cKDTree
-from scipy.spatial.transform import Rotation, Slerp
 
 from evidencescene.volumetric.clearance_primitives import (
     HELD_OBB_FRAMES,
@@ -36,9 +35,11 @@ from evidencescene.volumetric.clearance_primitives import (
     _classify_probes_observed_free,
     _classify_probes_observed_free_detailed,
     _classify_unobserved_probes_cause,
+    _interpolate_so3_at_alphas,
     _normalize_waypoint_se3,
     _obb_local_probes_from_parts,
     _obb_obb_clearance_3d,
+    _so3_relative_angle_and_axis,
     mask_points_in_world_capsules,
     normalize_world_capsules,
     robot_capsule_pad_m,
@@ -63,33 +64,15 @@ def _interpolate_se3_at_alphas(
     p0 = T0[:3, 3]
     p1 = T1[:3, 3]
     seg_len = float(np.linalg.norm(p1 - p0))
-    R0 = T0[:3, :3]
-    R1 = T1[:3, :3]
-    dR = R0.T @ R1
-    tr = float(np.clip(0.5 * (dR[0, 0] + dR[1, 1] + dR[2, 2] - 1.0), -1.0, 1.0))
-    ang = float(math.acos(tr))
-
-    if ang <= 1e-5:
-        rots = np.repeat(R0[None, :, :], len(alphas), axis=0)
-    elif ang < (math.pi - 1e-3):
-        s_ang = math.sin(ang)
-        ax = np.array(
-            [dR[2, 1] - dR[1, 2], dR[0, 2] - dR[2, 0], dR[1, 0] - dR[0, 1]],
-            dtype=np.float64,
-        ) / (2.0 * s_ang)
-        K = np.array([[0.0, -ax[2], ax[1]], [ax[2], 0.0, -ax[0]], [-ax[1], ax[0], 0.0]], dtype=np.float64)
-        K2 = K @ K
-        thetas = alphas * ang
-        sin_t = np.sin(thetas)[:, None, None]
-        one_minus_cos = (1.0 - np.cos(thetas))[:, None, None]
-        eye3 = np.eye(3, dtype=np.float64)[None, :, :]
-        d_rots = eye3 + sin_t * K[None, :, :] + one_minus_cos * K2[None, :, :]
-        rots = R0[None, :, :] @ d_rots
-    else:
-        slerp = Slerp([0.0, 1.0], Rotation.from_matrix(np.stack([R0, R1], axis=0)))
-        rots = np.asarray(slerp(alphas).as_matrix(), dtype=np.float64)
-
+    rots, ang = _interpolate_so3_at_alphas(T0[:3, :3], T1[:3, :3], alphas)
     trans = (1.0 - alphas[:, None]) * p0[None, :] + alphas[:, None] * p1[None, :]
+    if len(alphas) > 0:
+        zero_mask = alphas == 0.0
+        if np.any(zero_mask):
+            trans[zero_mask] = p0
+        one_mask = alphas == 1.0
+        if np.any(one_mask):
+            trans[one_mask] = p1
     return rots, trans, seg_len, ang
 
 
@@ -165,7 +148,11 @@ def _verify_continuous_capsule_interval(
     """
     L_total = _capsule_motion_lipschitz_bound(c0, c1)
     min_c = min(float(d0), float(d1))
-    if L_total <= 1e-12 or 0.5 * (float(d0) + float(d1) - L_total) >= float(safety_margin_m):
+    if float(d0) < float(safety_margin_m):
+        return "blocked", float(d0), 0.0, None, 0
+    if float(d1) < float(safety_margin_m):
+        return "blocked", float(d1), 1.0, None, 0
+    if L_total == 0.0 or 0.5 * (float(d0) + float(d1) - L_total) >= float(safety_margin_m):
         return "clear", min_c, None, None, 0
 
     # DFS pushing right child first explores smallest u (earliest trajectory time) first.
@@ -217,9 +204,7 @@ def _obb_motion_arc_length_bound(
     ``2 * r * sin(theta / 2)``, which underestimates ``L(0, u) + L(u, 1)`` along a curved arc).
     """
     trans_len = float(np.linalg.norm(T1[:3, 3] - T0[:3, 3]))
-    dR = T0[:3, :3].T @ T1[:3, :3]
-    frob = float(np.linalg.norm(dR - np.eye(3, dtype=np.float64)))
-    ang_total = 2.0 * float(math.asin(min(1.0, frob / (2.0 * math.sqrt(2.0)))))
+    ang_total, _ = _so3_relative_angle_and_axis(T0[:3, :3], T1[:3, :3])
     L_full = trans_len + float(held_rot_bound_r) * ang_total
     return L_full, trans_len, ang_total
 
@@ -241,7 +226,11 @@ def _verify_continuous_obb_interval(
     """Verify continuous clearance of a rigidly carried OBB along SE(3) geodesic ``T0 -> T1``."""
     L_full, _, _ = _obb_motion_arc_length_bound(T0, T1, held_rot_bound_r)
     min_c = min(float(d0), float(d1))
-    if L_full <= 1e-12 or 0.5 * (float(d0) + float(d1) - L_full) >= float(safety_margin_m):
+    if float(d0) < float(safety_margin_m):
+        return "blocked", float(d0), 0.0, None, 0
+    if float(d1) < float(safety_margin_m):
+        return "blocked", float(d1), 1.0, None, 0
+    if L_full == 0.0 or 0.5 * (float(d0) + float(d1) - L_full) >= float(safety_margin_m):
         return "clear", min_c, None, None, 0
 
     stack: list[tuple[float, float, float, float]] = [(0.0, 1.0, float(d0), float(d1))]
@@ -521,8 +510,15 @@ def evaluate_whole_arm_clearance(
         p_start = len(pose_slices)
 
         max_disp = 0.0
+        has_cap_change = False
         seg_chord_exceeded = False
         for c0, c1 in zip(f0, f1):
+            if (
+                c0.p0_local_m != c1.p0_local_m
+                or c0.p1_local_m != c1.p1_local_m
+                or c0.radius_m != c1.radius_m
+            ):
+                has_cap_change = True
             p0_0 = np.asarray(c0.p0_local_m, dtype=np.float64)
             p1_0 = np.asarray(c0.p1_local_m, dtype=np.float64)
             p0_1 = np.asarray(c1.p0_local_m, dtype=np.float64)
@@ -535,9 +531,8 @@ def evaluate_whole_arm_clearance(
             l0 = float(np.linalg.norm(v0))
             l1 = float(np.linalg.norm(v1))
             if l0 > 1e-2 and l1 > 1e-2:
-                cos_t = float(np.clip(np.dot(v0, v1) / (l0 * l1), -1.0, 1.0))
-                theta = float(math.acos(cos_t))
-                chord_err = 0.5 * max(l0, l1) * (1.0 - math.cos(0.5 * theta))
+                theta = float(math.atan2(float(np.linalg.norm(np.cross(v0, v1))), float(np.dot(v0, v1))))
+                chord_err = max(l0, l1) * (math.sin(0.25 * theta) ** 2)
                 if theta > max_link_rot_obs:
                     max_link_rot_obs = theta
                 if chord_err > max_chord_err_obs:
@@ -547,41 +542,35 @@ def evaluate_whole_arm_clearance(
 
         eff_disp = max_disp
         n_rot_min = 1
+        has_eff_change = False
         if eff_wps is not None:
             T0_s = eff_wps[seg_idx]
             T1_s = eff_wps[seg_idx + 1] if len(eff_wps) > 1 else eff_wps[0]
             t_len = float(np.linalg.norm(T1_s[:3, 3] - T0_s[:3, 3]))
-            dR_s = T0_s[:3, :3].T @ T1_s[:3, :3]
-            ang_s = float(math.acos(float(np.clip(0.5 * (dR_s[0, 0] + dR_s[1, 1] + dR_s[2, 2] - 1.0), -1.0, 1.0))))
+            ang_s, _ = _so3_relative_angle_and_axis(T0_s[:3, :3], T1_s[:3, :3])
+            has_eff_change = bool(t_len > 0.0 or ang_s > 0.0 or not np.array_equal(T0_s, T1_s))
             held_rot_r = (
                 (float(np.linalg.norm(held_c_local)) + held_bound_r)
                 if held_c_local is not None
                 else held_bound_r
             )
             eff_disp = max(eff_disp, t_len, ang_s * held_rot_r)
-            if held_obb is not None and ang_s > 1e-6:
+            if held_obb is not None and ang_s > 0.0:
                 n_rot_min = max(2, int(math.ceil(ang_s / 0.12)) + 1)
 
-        n_sub = 1 if (eff_disp <= 1e-9 and n_rot_min <= 1) else max(2, n_rot_min, int(math.ceil(eff_disp / eff_step)) + 1)
+        if len(norm_frames) > 1 and (has_cap_change or has_eff_change):
+            n_sub = max(2, n_rot_min, int(math.ceil(eff_disp / eff_step)) + 1)
+        else:
+            n_sub = 1
         alphas = np.linspace(0.0, 1.0, n_sub, dtype=np.float64)
         for a in alphas:
             a_f = float(a)
-            frame_caps = tuple(
-                Capsule3D(
-                    p0_local_m=(
-                        float(c0.p0_local_m[0] + a_f * (c1.p0_local_m[0] - c0.p0_local_m[0])),
-                        float(c0.p0_local_m[1] + a_f * (c1.p0_local_m[1] - c0.p0_local_m[1])),
-                        float(c0.p0_local_m[2] + a_f * (c1.p0_local_m[2] - c0.p0_local_m[2])),
-                    ),
-                    p1_local_m=(
-                        float(c0.p1_local_m[0] + a_f * (c1.p1_local_m[0] - c0.p1_local_m[0])),
-                        float(c0.p1_local_m[1] + a_f * (c1.p1_local_m[1] - c0.p1_local_m[1])),
-                        float(c0.p1_local_m[2] + a_f * (c1.p1_local_m[2] - c0.p1_local_m[2])),
-                    ),
-                    radius_m=float(c0.radius_m + a_f * (c1.radius_m - c0.radius_m)),
-                )
-                for c0, c1 in zip(f0, f1)
-            )
+            if a_f == 0.0:
+                frame_caps = f0
+            elif a_f == 1.0:
+                frame_caps = f1
+            else:
+                frame_caps = tuple(_lerp_capsule(c0, c1, a_f) for c0, c1 in zip(f0, f1))
             pose_slices.append(frame_caps)
 
         if eff_wps is not None:
