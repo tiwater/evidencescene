@@ -202,6 +202,28 @@ def _verify_continuous_capsule_interval(
     return ("unproven" if any_unproven else "clear"), min_c, None, None, evals
 
 
+def _obb_motion_arc_length_bound(
+    T0: np.ndarray,
+    T1: np.ndarray,
+    held_rot_bound_r: float,
+) -> tuple[float, float, float]:
+    """Sound path-length upper bound ``trans_len + held_rot_bound_r * ang_total`` for SE(3) SLERP motion.
+
+    Along the SE(3) geodesic ``T(u) = (R(u), t(u))`` with ``u in [0, 1]``, every point ``p`` on the
+    carried OBB satisfies ``||p|| <= held_rot_bound_r`` in the effector frame, so its instantaneous
+    speed is bounded everywhere by ``trans_len + held_rot_bound_r * ang_total``. Integrating over any
+    sub-interval ``[u_lo, u_hi]`` gives the strictly additive bound ``L_sub = (u_hi - u_lo) * L_full``
+    required for ``min_{u in [u_lo, u_hi]} d(u) >= 0.5 * (d_lo + d_hi - L_sub)`` (unlike the chord
+    ``2 * r * sin(theta / 2)``, which underestimates ``L(0, u) + L(u, 1)`` along a curved arc).
+    """
+    trans_len = float(np.linalg.norm(T1[:3, 3] - T0[:3, 3]))
+    dR = T0[:3, :3].T @ T1[:3, :3]
+    frob = float(np.linalg.norm(dR - np.eye(3, dtype=np.float64)))
+    ang_total = 2.0 * float(math.asin(min(1.0, frob / (2.0 * math.sqrt(2.0)))))
+    L_full = trans_len + float(held_rot_bound_r) * ang_total
+    return L_full, trans_len, ang_total
+
+
 def _verify_continuous_obb_interval(
     T0: np.ndarray,
     T1: np.ndarray,
@@ -217,11 +239,7 @@ def _verify_continuous_obb_interval(
     max_evals: int = 128,
 ) -> tuple[str, float, float | None, tuple[float, float, float] | None, int]:
     """Verify continuous clearance of a rigidly carried OBB along SE(3) geodesic ``T0 -> T1``."""
-    trans_len = float(np.linalg.norm(T1[:3, 3] - T0[:3, 3]))
-    dR = T0[:3, :3].T @ T1[:3, :3]
-    tr = float(np.clip(0.5 * (dR[0, 0] + dR[1, 1] + dR[2, 2] - 1.0), -1.0, 1.0))
-    ang_total = float(math.acos(tr))
-    L_full = trans_len + 2.0 * float(held_rot_bound_r) * math.sin(0.5 * min(math.pi, ang_total))
+    L_full, _, _ = _obb_motion_arc_length_bound(T0, T1, held_rot_bound_r)
     min_c = min(float(d0), float(d1))
     if L_full <= 1e-12 or 0.5 * (float(d0) + float(d1) - L_full) >= float(safety_margin_m):
         return "clear", min_c, None, None, 0
@@ -231,8 +249,7 @@ def _verify_continuous_obb_interval(
     any_unproven = False
     while stack:
         u_lo, u_hi, d_lo, d_hi = stack.pop()
-        du = u_hi - u_lo
-        L_sub = du * trans_len + 2.0 * float(held_rot_bound_r) * math.sin(0.5 * min(math.pi, du * ang_total))
+        L_sub = (u_hi - u_lo) * L_full
         if 0.5 * (d_lo + d_hi - L_sub) >= float(safety_margin_m):
             continue
         if L_sub <= tol_m or evals >= max_evals:
@@ -1166,18 +1183,14 @@ def evaluate_whole_arm_clearance(
                 d0_hlb = held_vox_lb[pi0]
                 d1_hlb = held_vox_lb[pi1]
                 if d0_hlb >= s_margin and d1_hlb >= s_margin:
-                    trans_h = float(np.linalg.norm(trans_all[pi1] - trans_all[pi0]))
-                    dR_h = rots_all[pi0].T @ rots_all[pi1]
-                    tr_h = float(np.clip(0.5 * (dR_h[0, 0] + dR_h[1, 1] + dR_h[2, 2] - 1.0), -1.0, 1.0))
-                    ang_h = float(math.acos(tr_h))
-                    L_held_vox = trans_h + 2.0 * held_rot_bound_r * math.sin(0.5 * min(math.pi, ang_h))
+                    T_hv0 = np.eye(4, dtype=np.float64)
+                    T_hv0[:3, :3] = rots_all[pi0]
+                    T_hv0[:3, 3] = trans_all[pi0]
+                    T_hv1 = np.eye(4, dtype=np.float64)
+                    T_hv1[:3, :3] = rots_all[pi1]
+                    T_hv1[:3, 3] = trans_all[pi1]
+                    L_held_vox, _, _ = _obb_motion_arc_length_bound(T_hv0, T_hv1, held_rot_bound_r)
                     if 0.5 * (d0_hlb + d1_hlb - L_held_vox) < s_margin:
-                        T_hv0 = np.eye(4, dtype=np.float64)
-                        T_hv0[:3, :3] = rots_all[pi0]
-                        T_hv0[:3, 3] = trans_all[pi0]
-                        T_hv1 = np.eye(4, dtype=np.float64)
-                        T_hv1[:3, :3] = rots_all[pi1]
-                        T_hv1[:3, 3] = trans_all[pi1]
                         d0_hex, p0_hex = _eval_held_obb_vs_tree(
                             rots_all[pi0] @ held_c_local + trans_all[pi0],
                             rots_all[pi0] @ held_R_local,

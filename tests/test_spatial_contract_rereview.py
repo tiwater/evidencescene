@@ -1476,3 +1476,150 @@ def test_clearance_continuous_held_obb_vs_measured_voxels_coarse_fine_clear_and_
             assert v_graze.reobservation_hint is not None
     finally:
         service.shutdown()
+
+
+def test_clearance_continuous_obb_rotation_arc_length_bound_soundness() -> None:
+    """SE(3) SLERP rotation MUST use the additive arc-length bound ``trans_len + r * theta`` (not the
+    chord ``2 * r * sin(theta/2)``) in both the outer prune and recursive verifier so midpoint arc
+    intersections are caught, while clear rotated sweeps remain clear.
+    """
+    from evidencescene.volumetric.clearance_primitives import _box_sdf_points
+    from evidencescene.volumetric.whole_arm_clearance import (
+        _obb_motion_arc_length_bound,
+        _verify_continuous_obb_interval,
+    )
+
+    def _T_rz(theta: float, xyz: Sequence[float] = (0.0, 0.0, 0.0)) -> np.ndarray:
+        c, s = math.cos(theta), math.sin(theta)
+        T = np.eye(4, dtype=np.float64)
+        T[0, 0], T[0, 1] = c, -s
+        T[1, 0], T[1, 1] = s, c
+        T[:3, 3] = np.asarray(xyz, dtype=np.float64)
+        return T
+
+    # 1. Exact helper-level counterexample from rereview: Rz(-0.059) -> Rz(+0.059), lever r=0.5 m
+    T0 = _T_rz(-0.059)
+    T1 = _T_rz(+0.059)
+    held_c = np.array([0.5, 0.0, 0.0], dtype=np.float64)
+    held_R = np.eye(3, dtype=np.float64)
+    half_ext = np.array([1e-6, 1e-6, 1e-6], dtype=np.float64)
+    bound_r = float(np.linalg.norm(held_c) + np.linalg.norm(half_ext))
+    margin = 4e-6
+
+    L_full, trans_len, ang_total = _obb_motion_arc_length_bound(T0, T1, bound_r)
+    assert trans_len == 0.0
+    assert math.isclose(ang_total, 0.118, abs_tol=1e-12)
+    # Arc length strictly dominates chord 2*r*sin(theta/2)
+    L_chord = 2.0 * bound_r * math.sin(0.5 * ang_total)
+    assert L_full > L_chord
+
+    pt_mid = np.array([[0.5, 0.0, 0.0]], dtype=np.float64)
+
+    def _eval_pt(pt: np.ndarray):
+        def _fn(cw: np.ndarray, rw: np.ndarray) -> tuple[float, np.ndarray]:
+            return float(_box_sdf_points(pt, cw, rw, half_ext)[0]), pt[0]
+        return _fn
+
+    eval_hit = _eval_pt(pt_mid)
+    d0_hit, _ = eval_hit(T0[:3, :3] @ held_c, T0[:3, :3] @ held_R)
+    d1_hit, _ = eval_hit(T1[:3, :3] @ held_c, T1[:3, :3] @ held_R)
+    assert d0_hit > 0.029 and d1_hit > 0.029
+    # Confirm chord bound would falsely prune (>= margin) while arc-length bound triggers refinement (< margin)
+    assert 0.5 * (d0_hit + d1_hit - L_chord) >= margin
+    assert 0.5 * (d0_hit + d1_hit - L_full) < margin
+    st_hit, min_c_hit, hit_u, _, evals_hit = _verify_continuous_obb_interval(
+        T0, T1, held_c, held_R, bound_r, d0_hit, d1_hit, eval_hit, margin
+    )
+    assert st_hit == "blocked", (st_hit, min_c_hit, hit_u, evals_hit)
+    assert min_c_hit <= 1e-12 and hit_u is not None and math.isclose(hit_u, 0.5, abs_tol=1e-9)
+    assert evals_hit >= 1
+
+    # Positive control (far outside arc): proven clear in 0 bisection evals
+    pt_far = np.array([[0.55, 0.0, 0.0]], dtype=np.float64)
+    eval_far = _eval_pt(pt_far)
+    d0_far, _ = eval_far(T0[:3, :3] @ held_c, T0[:3, :3] @ held_R)
+    d1_far, _ = eval_far(T1[:3, :3] @ held_c, T1[:3, :3] @ held_R)
+    st_far, _, _, _, evals_far = _verify_continuous_obb_interval(
+        T0, T1, held_c, held_R, bound_r, d0_far, d1_far, eval_far, margin
+    )
+    assert st_far == "clear" and evals_far == 0
+
+    # Positive control (0.5 mm outside arc vs 0.2 mm margin): triggers bisection and mathematically proves clear
+    pt_near = np.array([[0.5005, 0.0, 0.0]], dtype=np.float64)
+    eval_near = _eval_pt(pt_near)
+    d0_near, _ = eval_near(T0[:3, :3] @ held_c, T0[:3, :3] @ held_R)
+    d1_near, _ = eval_near(T1[:3, :3] @ held_c, T1[:3, :3] @ held_R)
+    st_near, min_c_near, _, _, evals_near = _verify_continuous_obb_interval(
+        T0, T1, held_c, held_R, bound_r, d0_near, d1_near, eval_near, 2e-4
+    )
+    assert st_near == "clear" and min_c_near > 0.0004 and evals_near >= 1
+
+    # 2. Public SceneClient end-to-end rotating held_obb vs measured voxel obstacle regression
+    # Obstacle at (0.25, 0.0, 0..0.12), narrow in Y (+/- 4 mm); TCP rotates in place at (-0.25, 0, z_tcp)
+    # carrying an offset held_obb at (0.50, 0, -0.10) across Rz(-0.059) -> Rz(+0.059):
+    # - Endpoints sit at y = +/- 29.5 mm (strictly clear of obstacle by ~18 mm > safety_margin_m=8 mm)
+    # - Discrete slices stay endpoints-only (pose_slice_count == 2)
+    # - Continuous verifier catches the midpoint arc penetration at (0.25, 0.0, 0.10) with min_clearance_m < 0
+    obs_box = ((0.244, 0.256, -0.004, 0.004, 0.0, 0.12), (210, 60, 50))
+    frames = [
+        _render_box_scene_frame(
+            cid,
+            cam_pos=(0.25, cy, 0.80),
+            target=(0.25, 0.0, 0.07),
+            boxes=[obs_box],
+            fx=340.0,
+            fy=340.0,
+            observation_ns=10_000_000_000,
+            clock_id="rig_clock",
+        )[0]
+        for cid, cy in (("cam_a", -0.15), ("cam_b", 0.15))
+    ]
+    rot_payload = OrientedBox3D(
+        center_xyz_m=(0.50, 0.0, -0.10),
+        extents_xyz_m=(0.012, 0.006, 0.012),
+        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        principal_axis_xyz=(0.0, 0.0, 1.0),
+        up_alignment_cos=1.0,
+    )
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            sc = client.open_scene("continuous_obb_rotation_arc")
+            sc.writer.ingest_frames(
+                frames,
+                config=IngestConfig(stride=1, enable_clearance_field=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+
+            def _run_rot(z_tcp: float, held):
+                t_a = _T_rz(-0.059, (-0.25, 0.0, z_tcp))
+                t_b = _T_rz(+0.059, (-0.25, 0.0, z_tcp))
+                # Keep link capsule directly above scene center at x=0.25 (visible in camera FOV, well above box)
+                cap_a = Capsule3D((0.25, -0.015, z_tcp + 0.03), (0.25, -0.015, z_tcp), 0.009)
+                cap_b = Capsule3D((0.25, +0.015, z_tcp + 0.03), (0.25, +0.015, z_tcp), 0.009)
+                return sc.queries.check_clearance(
+                    WholeArmTrajectoryQuery(
+                        link_capsule_frames=((cap_a,), (cap_b,)),
+                        held_obb=held,
+                        held_obb_frame="tool",
+                        effector_poses_world=(t_a.tolist(), t_b.tolist()),
+                        step_m=0.10,
+                        exclude_initial_held_volume=False,
+                    )
+                )
+
+            v_rot_hit = _run_rot(0.20, rot_payload)
+            assert v_rot_hit.status == "blocked", v_rot_hit
+            assert v_rot_hit.reason == "whole_arm_collision_with_measured_surface", v_rot_hit
+            assert v_rot_hit.metrics["pose_slice_count"] == 2, v_rot_hit.metrics
+            assert int(v_rot_hit.metrics["continuous_bisection_evals"]) >= 3, v_rot_hit.metrics
+            assert v_rot_hit.min_clearance_m is not None and v_rot_hit.min_clearance_m < 0.0
+
+            v_rot_no_pay = _run_rot(0.20, None)
+            assert v_rot_no_pay.status == "clear", v_rot_no_pay
+
+            v_rot_over = _run_rot(0.27, rot_payload)
+            assert v_rot_over.status == "clear", v_rot_over
+            assert v_rot_over.metrics["pose_slice_count"] == 2, v_rot_over.metrics
+    finally:
+        service.shutdown()
