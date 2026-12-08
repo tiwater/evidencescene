@@ -1,6 +1,6 @@
 # Measured and persistent surface meshes
 
-This guide documents the reconstruction surface APIs (`evidencescene.surface`). For the stateful multi-client spatial state service architecture and Python SDK APIs, see [the service architecture specification](architecture/evidencescene-service-architecture.md) and [the Python SDK quickstart](python-quickstart.md).
+This guide documents the reconstruction surface APIs (`evidencescene.surface`). For the authoritative system architecture and Python SDK APIs, see [`ARCHITECTURE.md`](../ARCHITECTURE.md) and the [Python SDK Quickstart](python-quickstart.md).
 
 EvidenceScene reconstructs local triangle topology from measured surface
 samples. This is a library capability, independent of host applications, robot models,

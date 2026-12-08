@@ -5,7 +5,7 @@
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Python SDK Quickstart**](docs/python-quickstart.md) • [**Project Page & Live 3D Twin**](https://tiwater.github.io/evidencescene/) • [**Technical Report (PDF)**](https://tiwater.github.io/evidencescene/assets/papers/evidencescene.pdf) • [**Developer Guide**](docs/v4-developer-guide.md) • [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) • [**Benchmarks**](https://tiwater.github.io/evidencescene/benchmark/) • [**License (AGPL-3.0 / Commercial)**](LICENSING.md)
+[**Architecture (`ARCHITECTURE.md`)**](ARCHITECTURE.md) • [**Python SDK Quickstart**](docs/python-quickstart.md) • [**Measured Surfaces**](docs/measured-surfaces.md) • [**License (AGPL-3.0 / Commercial)**](LICENSING.md)
 
 </div>
 
@@ -18,7 +18,7 @@
 - **Strictly Orthogonal, First-Class Robot SDK (`v0.13.0`):** Closed `6 + 10 + 12 + 6 + 3` plane surface with zero `**options` escape hatches, first-class MVCC geometric `RobotSpec` / `RobotState` (3D Cartesian capsules & reach bounds only — zero URDF/IK coupling), typed algebraic specs (`SweptPathQuery | CorridorQuery | ToolTipQuery | WholeArmTrajectoryQuery`, `VerificationCheck`, `PrecisionQuery`), and immutable frozen Receipt dataclasses with `.to_dict()`, canonical `cursor` / `status`, and zero NLP task-verb or benchmark coupling—statically guarded by `tools/check_arch.py`.
 
 <div align="center">
-  <img src="docs/assets/figures/fig_v4_spatial_engine_arch.svg" alt="EvidenceScene Modular 5-Layer Spatial State Engine Architecture" width="96%"/>
+  <img src="docs/figures/spatial_engine_architecture.svg" alt="EvidenceScene Modular 5-Layer Spatial State Engine Architecture" width="96%"/>
 </div>
 
 ## Verified Single-Process CPU Performance (`v0.13.0`, Ryzen 9 9950X)
@@ -98,9 +98,8 @@ evidencescene scene-handoff --interactive
 
 ## Documentation & Reproducibility
 
+- [**System Architecture (`ARCHITECTURE.md`)**](ARCHITECTURE.md) — authoritative architectural design, 4-plane MVCC contracts, dataflow, invariants, and honest roadmap / open architectural gaps
 - [**Python SDK Quickstart & Recipes**](docs/python-quickstart.md) — copy-pasteable recipes, typed Receipt schemas, and parameter checklist for robot stacks (TAMP/MoveIt, ROS 2, VLA/RL, teleop, and CaP)
-- [**Developer Guide**](docs/v4-developer-guide.md) — 4-plane client API, epistemic guarantees, and optional perception adapters
-- [**Service Architecture**](docs/architecture/evidencescene-service-architecture.md) — 5-layer strict DAG, MVCC `SceneStore`, and binary/SHM/SSE wire specification
 - [**Measured Surfaces Guide**](docs/measured-surfaces.md) — persistent static surface reconstruction contracts
 - [**Examples**](examples/) & [**Verified Benchmark Receipts**](benchmarks/receipts/) — runnable scripts and archived measurements (`make perf`, `make tables`, `make paper`)
 

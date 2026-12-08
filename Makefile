@@ -1,7 +1,7 @@
 PYTHON ?= python3
 TECTONIC ?= tectonic
 
-.PHONY: test check-arch demo tables paper paper-short perf benchmark-versions leaderboard
+.PHONY: test check-arch demo tables paper paper-short perf benchmark-versions
 
 test:
 	$(PYTHON) -m pytest -q
@@ -19,9 +19,6 @@ perf:
 benchmark-versions:
 	./benchmarks/performance/run_versions.sh 04a1b6b HEAD
 
-leaderboard:
-	$(PYTHON) tools/render_performance_leaderboard.py
-
 # Regenerate the checked-in table fragments from the vendored receipts.
 # Receipt hashes are verified by the generators before rendering.
 tables:
@@ -32,6 +29,5 @@ tables:
 paper-short:
 	cd papers/evidencescene && $(TECTONIC) main.tex
 	mv papers/evidencescene/main.pdf papers/evidencescene/evidencescene.pdf
-	cp papers/evidencescene/evidencescene.pdf docs/assets/papers/evidencescene.pdf
 
 paper: paper-short
