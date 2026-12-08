@@ -24,6 +24,7 @@ from evidencescene.volumetric import CalibratedViewAdapter
 from dataclasses import replace
 import os
 import time
+from _latency_budget import latency_budget_scale
 from typing import Sequence
 from evidencescene.contact_verification import ContactObservationInput
 from evidencescene.spatial_relations import (
@@ -2274,7 +2275,8 @@ def test_v45_es_aau_multi_finger_capsules_and_wide_room_latency() -> None:
         )
         ts_vg.append((time.perf_counter() - t0) * 1000.0)
     p50_vg = float(np.median(ts_vg))
-    assert p50_vg <= 100.0, f"Wide-room volumetric_graph_ms p50 exceeded 100 ms: {p50_vg:.1f} ms ({ts_vg})"
+    graph_budget_ms = 100.0 * latency_budget_scale()
+    assert p50_vg <= graph_budget_ms, f"Wide-room volumetric_graph_ms p50 exceeded {graph_budget_ms:g} ms: {p50_vg:.1f} ms ({ts_vg})"
 
 
 

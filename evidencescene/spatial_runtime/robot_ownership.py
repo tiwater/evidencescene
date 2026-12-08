@@ -13,7 +13,7 @@ Strictly separates two distinct geometric roles:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace as _dc_replace
+from dataclasses import dataclass, field, replace as _dc_replace
 from types import MappingProxyType
 from typing import Any
 
@@ -359,7 +359,7 @@ class ClearanceOwnershipPlan:
     missing_sibling_payloads: tuple[str, ...]
     ambiguous_queried_effector: bool = False
     ambiguous_queried_robot: bool = False
-    untagged_multi_arm_capsules: Mapping[str, int] = MappingProxyType({})
+    untagged_multi_arm_capsules: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
     unsynced_components: tuple[str, ...] = ()
 
     def to_metrics(self) -> dict[str, Any]:
