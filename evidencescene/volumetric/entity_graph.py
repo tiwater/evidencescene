@@ -953,13 +953,18 @@ def build_volumetric_entity_graph(
         vgap_plane = float(a_h.z_min_m - local_z)
         if vgap_plane < -0.015:
             continue
-        directly_grounded = vgap_plane <= (support_gap_tol_m + 0.008)
         airborne_carved = (
-            not directly_grounded
+            vgap_plane >= 0.024
             and _is_underside_gap_observed_free(
-                a_obb.center_xyz_m[0], a_obb.center_xyz_m[1], local_z, a_h.z_min_m, views
+                a_obb.center_xyz_m[0],
+                a_obb.center_xyz_m[1],
+                local_z,
+                a_h.z_min_m,
+                views,
+                min_gap_m=0.024,
             )
         )
+        directly_grounded = (vgap_plane <= (support_gap_tol_m + 0.008)) and (not airborne_carved)
         if directly_grounded or (not airborne_carved and vgap_plane <= 0.16):
             supported_by_map[a_id].append(local_pid)
             # Extend self-occluded grounded OBB down to its supporting plane so center/extents reflect the solid body

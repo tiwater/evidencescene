@@ -426,6 +426,13 @@ class DropSlotsMixin:
                 valid &= ~view.exclude_mask[v, u]
             # Ray reaches cavity floor unobstructed (not blocked by a closer external occluder)
             ray_clear = valid & (z_meas >= (zp[idx] - float(occluder_margin_m)))
+            if view.far_plane_is_free_space and view.has_verified_finite_foreground_depth():
+                fp_ray = np.isnan(z_meas) | np.isposinf(z_meas)
+                if view.valid_mask is not None:
+                    fp_ray &= view.valid_mask[v, u]
+                if view.exclude_mask is not None:
+                    fp_ray &= ~view.exclude_mask[v, u]
+                ray_clear |= fp_ray
             # Mark certifying camera for both directly observed cavity cells and clear rays (vectorized)
             clear_idx = idx[ray_clear]
             if len(clear_idx):

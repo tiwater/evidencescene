@@ -3210,3 +3210,130 @@ def test_open_backdrop_support_plane_fallback_preserves_flat_objects_and_full_de
     assert z_est_closed >= 0.020, f"Closed-scene mode should remain on dominant flat peak, got {z_est_closed:.5f}"
 
 
+def test_open_backdrop_underside_gap_carving_and_ray_visibility() -> None:
+    """Open-backdrop far_plane_free_at carves airborne lifted objects (incl. 2.5-3.6 cm deadband) and ray-visibility without ungrounding solid objects."""
+    from dataclasses import replace as _dc_replace
+    from evidencescene.volumetric.geometry_ops import _evaluate_obb_ray_visibility, _is_underside_gap_observed_free
+    from evidencescene.volumetric.graph_types import CalibratedViewAdapter, OrientedBox3D
+
+    # Case 1a (+4.0 cm lift) & 1b (+3.3 cm lift inside old 0.024..0.036 m deadband):
+    # Compact 2.8 cm blue bowl lifted above open-backdrop NaN table beside a grounded cloth!
+    for lift_z, tag in ((0.042, "lift_4cm"), (0.035, "lift_3p3cm")):
+        boxes = [
+            {"id": "cloth", "bounds": (-0.22, -0.04, -0.08, 0.08, 0.002, 0.030), "rgb": (150, 95, 175)},
+            {"id": "blue_bowl", "bounds": (0.04, 0.11, -0.04, 0.03, lift_z, lift_z + 0.028), "rgb": (55, 115, 210)},
+        ]
+        f_full, m_fg = render_box_scene_rgbd(
+            camera_id="cam_open",
+            cam_pos=(0.0, -0.45, 0.34),
+            target=(0.0, 0.0, 0.04),
+            boxes=boxes,
+            width=220,
+            height=180,
+            fx=250.0,
+            fy=250.0,
+            observation_ns=1_000_000_000,
+        )
+        fg_u = m_fg["cloth"] | m_fg["blue_bowl"]
+        f_open = _dc_replace(
+            f_full,
+            depth_m=np.where(fg_u, f_full.depth_m, np.nan).astype(np.float32),
+            far_plane_is_free_space=True,
+        )
+        svc, _, sc = open_in_process_scene(f"open_backdrop_{tag}")
+        try:
+            sc.writer.ingest_frames(
+                [f_open],
+                mask_hints=[
+                    EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["cloth"], entity_id_hint="cloth"),
+                    EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["blue_bowl"], entity_id_hint="blue_bowl"),
+                ],
+                enable_entity_graph=True,
+                stride=1,
+            )
+            ents = sc.queries.entity_states()["entity_states_3d"]
+            bowl = ents["blue_bowl"]
+            # Must NOT be extruded down to table z=0.002 m as a tall stalactite!
+            assert float(bowl["obb"]["extents_xyz_m"][2]) <= 0.042, (tag, bowl["obb"], bowl["height"])
+            assert float(bowl["obb"]["center_xyz_m"][2]) >= lift_z + 0.004, (tag, bowl["obb"], bowl["height"])
+            assert "plane:0" not in (bowl.get("supported_by") or ()), (tag, bowl)
+            # Grounded cloth stays properly supported on plane:0!
+            assert "plane:0" in (ents["cloth"].get("supported_by") or ()), ents["cloth"]
+        finally:
+            svc.shutdown()
+
+    # Case 2 (Negative control): Grounded 6 cm solid block viewed steeply from overhead on open-backdrop
+    # -> underside rays hit the solid block itself (NOT far_plane_free_at) -> stays grounded & full height!
+    steep_boxes = [
+        {"id": "low_mat", "bounds": (-0.22, -0.06, -0.06, 0.06, 0.002, 0.014), "rgb": (150, 140, 120)},
+        {"id": "solid_blk", "bounds": (0.04, 0.14, -0.05, 0.05, 0.002, 0.064), "rgb": (190, 95, 65)},
+    ]
+    f_st_full, m_st = render_box_scene_rgbd(
+        camera_id="cam_top",
+        cam_pos=(0.08, -0.02, 0.72),
+        target=(0.08, 0.0, 0.03),
+        boxes=steep_boxes,
+        width=220,
+        height=180,
+        fx=250.0,
+        fy=250.0,
+        observation_ns=2_000_000_000,
+    )
+    fg_st = m_st["low_mat"] | m_st["solid_blk"]
+    f_st_open = _dc_replace(
+        f_st_full,
+        depth_m=np.where(fg_st, f_st_full.depth_m, np.nan).astype(np.float32),
+        far_plane_is_free_space=True,
+    )
+    svc2, _, sc2 = open_in_process_scene("open_backdrop_grounded_block")
+    try:
+        sc2.writer.ingest_frames(
+            [f_st_open],
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_st["low_mat"], entity_id_hint="low_mat"),
+                EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_st["solid_blk"], entity_id_hint="solid_blk"),
+            ],
+            enable_entity_graph=True,
+            stride=1,
+        )
+        blk = sc2.queries.entity_states()["entity_states_3d"]["solid_blk"]
+        assert "plane:0" in (blk.get("supported_by") or ()), blk
+        # Top-down view sees low_mat top at z=0.014 m and solid_blk top at z=0.064 m -> full 0.050 m height!
+        assert float(blk["obb"]["extents_xyz_m"][2]) >= 0.048, blk["obb"]
+    finally:
+        svc2.shutdown()
+
+    # Case 3 & 4: Direct helper checks — fail-closed when far_plane_is_free_space=False, and
+    # _evaluate_obb_ray_visibility reports "observed_free" (not "masked") when object is removed on open backdrop!
+    f_rem_full, m_rem = render_box_scene_rgbd(
+        camera_id="cam_open",
+        cam_pos=(0.0, -0.45, 0.34),
+        target=(0.0, 0.0, 0.04),
+        boxes=[{"id": "cloth", "bounds": (-0.22, -0.04, -0.08, 0.08, 0.002, 0.030), "rgb": (150, 95, 175)}],
+        width=220,
+        height=180,
+        fx=250.0,
+        fy=250.0,
+        observation_ns=3_000_000_000,
+    )
+    d_rem = np.where(m_rem["cloth"], f_rem_full.depth_m, np.nan).astype(np.float32)
+    v_open = CalibratedViewAdapter.from_calibrated_frame(_dc_replace(f_rem_full, depth_m=d_rem, far_plane_is_free_space=True))
+    v_closed = CalibratedViewAdapter.from_calibrated_frame(_dc_replace(f_rem_full, depth_m=d_rem, far_plane_is_free_space=False))
+
+    assert _is_underside_gap_observed_free(0.075, -0.005, 0.002, 0.032, [v_open], min_gap_m=0.024) is True
+    assert _is_underside_gap_observed_free(0.075, -0.005, 0.002, 0.032, [v_closed], min_gap_m=0.024) is False
+
+    old_bowl_obb = OrientedBox3D(
+        center_xyz_m=(0.075, -0.005, 0.020),
+        extents_xyz_m=(0.070, 0.070, 0.028),
+        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        principal_axis_xyz=(1.0, 0.0, 0.0),
+        up_alignment_cos=1.0,
+    )
+    st_open, _ = _evaluate_obb_ray_visibility(old_bowl_obb, [v_open])
+    st_closed, _ = _evaluate_obb_ray_visibility(old_bowl_obb, [v_closed])
+    assert st_open == "observed_free", st_open
+    assert st_closed == "masked", st_closed
+
+
+

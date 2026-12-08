@@ -663,12 +663,19 @@ def _is_vertical_gap_solid_bridge(
         ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
         vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
         val, z_obs_all = view.effective_valid_at(vi, ui)
-        if not np.any(val):
-            continue
-        dz = z_obs_all[val] - z_exp[in_fov][val]
-        if int(np.sum(dz > 0.016)) >= 2:
+        free_cnt = 0
+        solid_cnt = 0
+        if np.any(val):
+            dz = z_obs_all[val] - z_exp[in_fov][val]
+            free_cnt += int(np.sum(dz > 0.016))
+            solid_cnt += int(np.sum(np.abs(dz) <= 0.012))
+        if view.far_plane_is_free_space:
+            unval = ~val
+            if np.any(unval):
+                free_cnt += int(np.sum(view.far_plane_free_at(vi[unval], ui[unval])))
+        if free_cnt >= 2:
             free_cam_hits += 1
-        if int(np.sum(np.abs(dz) <= 0.012)) >= 2:
+        if solid_cnt >= 2:
             solid_cam_hits += 1
     return solid_cam_hits >= 1 and free_cam_hits == 0
 
@@ -837,22 +844,34 @@ def _evaluate_obb_ray_visibility(
         vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
         z_e = z_exp[in_fov]
         val, z_obs_all = view.effective_valid_at(vi, ui)
-        if float(np.mean(val)) < 0.45:
+        fp_free = np.zeros_like(val)
+        if view.far_plane_is_free_space:
+            unval = ~val
+            if np.any(unval):
+                fp_free[unval] = view.far_plane_free_at(vi[unval], ui[unval])
+        obs_ok = val | fp_free
+        if float(np.mean(obs_ok)) < 0.45:
             masked_cams.append(view.camera_id)
             continue
-        z_obs = z_obs_all[val]
-        z_e_v = z_e[val]
-        dz = z_obs - z_e_v
+        n_ok = float(int(np.sum(obs_ok)))
+        n_occ = 0
+        n_pres = 0
+        n_free = int(np.sum(fp_free))
+        if np.any(val):
+            dz = z_obs_all[val] - z_e[val]
+            n_occ = int(np.sum(dz < -occlude_margin_m))
+            n_pres = int(np.sum(np.abs(dz) <= surface_tol_m))
+            n_free += int(np.sum(dz > free_margin_m))
         # Foreground occlusion (strictly closer to camera than OBB front!)
-        if float(np.mean(dz < -occlude_margin_m)) >= 0.40:
+        if (n_occ / n_ok) >= 0.40:
             occluded_cams.append(view.camera_id)
             continue
         # Surface hit near expected OBB
-        if float(np.mean(np.abs(dz) <= surface_tol_m)) >= 0.40:
+        if (n_pres / n_ok) >= 0.40:
             present_cams.append(view.camera_id)
             continue
         # Clear ray penetrating strictly behind the OBB (observed free!)
-        if float(np.mean(dz > free_margin_m)) >= 0.70:
+        if (n_free / n_ok) >= 0.70:
             free_cams.append(view.camera_id)
             continue
         occluded_cams.append(view.camera_id)
@@ -904,14 +923,16 @@ def _is_underside_gap_observed_free(
     views: Sequence[CalibratedViewAdapter],
     *,
     free_margin_m: float = 0.018,
+    min_gap_m: float = 0.036,
 ) -> bool:
     """Return True when >=1 calibrated depth ray positively penetrates the underside air gap ``[z_low, z_high]``."""
     gap = float(z_high) - float(z_low)
-    if gap < 0.036 or not views:
+    if gap < float(min_gap_m) or not views:
         return False
-    margin = min(0.022, 0.25 * gap)
-    zs = np.linspace(float(z_low) + margin, float(z_high) - margin, 5)
-    probe = np.column_stack([np.full(5, float(cx)), np.full(5, float(cy)), zs])
+    bot_margin = min(0.016, 0.12 * gap)
+    top_margin = min(0.020, 0.22 * gap)
+    zs = np.linspace(float(z_low) + bot_margin, float(z_high) - top_margin, 6)
+    probe = np.column_stack([np.full(6, float(cx)), np.full(6, float(cy)), zs])
     for view in views:
         u, v, z_exp = view.project_world_points(probe)
         h, w = view.height, view.width
@@ -921,11 +942,15 @@ def _is_underside_gap_observed_free(
         ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
         vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
         val, z_obs_all = view.effective_valid_at(vi, ui)
-        if not np.any(val):
-            continue
-        z_obs = z_obs_all[val]
-        z_e = z_exp[in_fov][val]
-        carved = int(np.sum((z_obs - z_e) > free_margin_m))
+        carved = 0
+        if np.any(val):
+            z_obs = z_obs_all[val]
+            z_e = z_exp[in_fov][val]
+            carved += int(np.sum((z_obs - z_e) > free_margin_m))
+        if view.far_plane_is_free_space:
+            unval = ~val
+            if np.any(unval):
+                carved += int(np.sum(view.far_plane_free_at(vi[unval], ui[unval])))
         if carved >= 2 or (gap < 0.065 and carved >= 1):
             return True
     return False

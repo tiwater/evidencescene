@@ -259,13 +259,15 @@ def _resolve_grounded_z_lo(
     vgap = float(p_min_z) - float(support_z_m)
     if vgap <= 0.0:
         return float(p_min_z)
-    if vgap <= 0.065:
+    if vgap <= 0.024:
         return float(support_z_m)
     if vgap <= 0.16:
         if ref_extents_xyz_m is not None:
-            if (float(p_max_z) - float(support_z_m)) > (float(ref_extents_xyz_m[2]) + 0.030):
+            if (float(p_max_z) - float(support_z_m)) > (float(ref_extents_xyz_m[2]) + 0.025):
                 return float(p_min_z)
-        if views and _is_underside_gap_observed_free(cx, cy, float(support_z_m), float(p_min_z), views):
+        if views and _is_underside_gap_observed_free(
+            cx, cy, float(support_z_m), float(p_min_z), views, min_gap_m=0.024
+        ):
             return float(p_min_z)
         return float(support_z_m)
     return float(p_min_z)
@@ -344,13 +346,22 @@ def _extract_roi_cluster(
 
         eff_sub = view.effective_valid_submask(v0, v1, u0, u1)
         n_val = int(np.sum(eff_sub))
-        if n_val < 6:
+        d_sub = view.depth_m[v0:v1, u0:u1]
+        fp_sub_cnt = 0
+        if view.far_plane_is_free_space and view.has_verified_finite_foreground_depth():
+            fp_sub = np.isnan(d_sub) | np.isposinf(d_sub)
+            if view.valid_mask is not None:
+                fp_sub &= np.asarray(view.valid_mask[v0:v1, u0:u1], dtype=np.bool_)
+            if view.exclude_mask is not None:
+                fp_sub &= ~np.asarray(view.exclude_mask[v0:v1, u0:u1], dtype=np.bool_)
+            fp_sub_cnt = int(np.sum(fp_sub))
+        n_obs = n_val + fp_sub_cnt
+        if n_obs < 6:
             occ_cams.append(view.camera_id)
             continue
 
-        d_sub = view.depth_m[v0:v1, u0:u1]
         front_cut = zf - float(radius_m) - float(occluder_margin_m)
-        occ_frac = float(np.mean(d_sub[eff_sub] < front_cut))
+        occ_frac = (float(np.sum(d_sub[eff_sub] < front_cut)) / float(n_obs)) if n_val > 0 else 0.0
         if occ_frac >= 0.40:
             occ_cams.append(view.camera_id)
             continue
@@ -368,6 +379,13 @@ def _extract_roi_cluster(
             if np.any(val_p):
                 free_probe_total += int(np.sum(val_p))
                 free_probe_hits += int(np.sum(zo_p[val_p] > (zp[in_p][val_p] + 0.015)))
+            if view.far_plane_is_free_space:
+                unval_p = ~val_p
+                if np.any(unval_p):
+                    n_fp_p = int(np.sum(view.far_plane_free_at(vi_p[unval_p], ui_p[unval_p])))
+                    if n_fp_p > 0:
+                        free_probe_total += n_fp_p
+                        free_probe_hits += n_fp_p
 
         # Backproject strictly unoccluded pixels in ROI sub-window (global-parity aligned to prevent sub-pixel aliasing)
         roi_area = max(1, (v1 - v0) * (u1 - u0))

@@ -1063,6 +1063,12 @@ def _verify_preobserved_stationary_feature(
         val_c, z_obs_c = view.effective_valid_at(np.array([vi_c], dtype=np.int32), np.array([ui_c], dtype=np.int32))
         if bool(val_c[0]) and float(z_obs_c[0]) > zc + 0.015:
             any_free = True
+        elif (
+            not bool(val_c[0])
+            and view.far_plane_is_free_space
+            and bool(view.far_plane_free_at(np.array([vi_c], dtype=np.int32), np.array([ui_c], dtype=np.int32))[0])
+        ):
+            any_free = True
         vv, uu = np.mgrid[v0:v1, u0:u1]
         v_flat = vv.ravel().astype(np.int32)
         u_flat = uu.ravel().astype(np.int32)
