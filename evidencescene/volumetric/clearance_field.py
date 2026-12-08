@@ -34,6 +34,7 @@ from evidencescene.volumetric.clearance_primitives import (
     _OFFSETS_27,
     _ClearanceFieldSnapshot,
     _box_sdf_points,
+    _build_clearance_reobservation_hint,
     _capsule_sdf_points,
     _classify_probes_in_localized_exclude_mask,
     _classify_probes_in_self_robot_capsules,
@@ -1187,6 +1188,30 @@ class VolumetricClearanceField:
         safe_frac = float(np.clip(safe_frac, 0.0, 1.0))
 
         can_reposition, rec_cam_role, rec_cam_id = summarize_camera_repositioning(active_views)
+        rcap_occ_pad = robot_capsule_pad_m(self.voxel_size_m)
+        all_unobs_pts = (
+            probes_flat[~free_flat_all]
+            if (total_probes_all > free_probes_all and len(probes_flat) == total_probes_all)
+            else np.zeros((0, 3), dtype=np.float64)
+        )
+        all_unobs_cause: str | None = None
+        all_unobs_counts: dict[str, int] | None = None
+        if len(all_unobs_pts) > 0 and active_views:
+            all_unobs_cause, all_unobs_counts = _classify_unobserved_probes_cause(
+                all_unobs_pts,
+                active_views,
+                ray_free_margin_m=ray_free_margin_m,
+                robot_capsules=active_robot_caps,
+                ray_hit_pad_m=rcap_occ_pad,
+            )
+            self_occluded_ratio = all_unobs_counts["robot_self_occlusion"] / float(max(1, total_probes_all))
+            external_foreground_occluded_ratio = (
+                all_unobs_counts["foreground_occlusion"] / float(max(1, total_probes_all))
+            )
+        else:
+            self_occluded_ratio = 0.0
+            external_foreground_occluded_ratio = 0.0
+
         unknown_cause: str | None = None
         unknown_cause_counts: dict[str, int] | None = None
         reobs_hint: dict[str, Any] | None = None
@@ -1197,32 +1222,31 @@ class VolumetricClearanceField:
             else:
                 u_ctr = tuple(float(v) for v in wps[min(len(wps) - 1, (first_block_seg or 0) + 1)][:3, 3])
                 all_u = np.asarray([u_ctr], dtype=np.float64)
-            unknown_cause, unknown_cause_counts = _classify_unobserved_probes_cause(
-                all_u,
-                active_views,
-                ray_free_margin_m=ray_free_margin_m,
+            if (
+                unobserved_pocket_pts
+                and all_unobs_counts is not None
+                and all_unobs_cause is not None
+                and len(all_u) == len(all_unobs_pts)
+            ):
+                unknown_cause = all_unobs_cause
+                unknown_cause_counts = dict(all_unobs_counts)
+            else:
+                unknown_cause, unknown_cause_counts = _classify_unobserved_probes_cause(
+                    all_u,
+                    active_views,
+                    ray_free_margin_m=ray_free_margin_m,
+                    robot_capsules=active_robot_caps,
+                    ray_hit_pad_m=rcap_occ_pad,
+                )
+            reobs_hint = _build_clearance_reobservation_hint(
+                query_label="Swept trajectory",
+                missing_evidence=("unobserved_swept_corridor_volume",),
+                unknown_cause=unknown_cause,
+                can_reposition=can_reposition,
+                rec_cam_role=rec_cam_role,
+                rec_cam_id=rec_cam_id,
+                unobserved_centroid_xyz_m=u_ctr,
             )
-            hint_reason = (
-                "Inspect occluded/unobserved blind pocket along swept trajectory before execution."
-                if can_reposition
-                else f"Swept trajectory enters unobserved space ({unknown_cause}); all active cameras are fixed-mount so active camera repositioning is unavailable."
-            )
-            reobs_hint = {
-                "missing_evidence": ["unobserved_swept_corridor_volume"],
-                "target_entity_id": None,
-                "region_id": None,
-                "recommended_camera_role": rec_cam_role if can_reposition else None,
-                "recommended_camera_id": rec_cam_id if can_reposition else None,
-                "recommended_viewpoint_xyz_m": (
-                    [round(u_ctr[0], 4), round(u_ctr[1], 4), round(u_ctr[2] + 0.30, 4)]
-                    if can_reposition
-                    else None
-                ),
-                "reason": hint_reason,
-                "unobserved_centroid_xyz_m": [round(v, 5) for v in u_ctr],
-                "unknown_cause": unknown_cause,
-                "camera_repositioning_supported": can_reposition,
-            }
 
         collision_phase, dist_to_goal_m = _classify_swept_collision_phase(
             first_block_xyz if overall_decision == "blocked" else None,
@@ -1247,6 +1271,8 @@ class VolumetricClearanceField:
             "collision_phase": collision_phase,
             "distance_to_goal_m": round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
             "unknown_cause": unknown_cause,
+            "self_occluded_ratio": round(float(self_occluded_ratio), 5),
+            "external_foreground_occluded_ratio": round(float(external_foreground_occluded_ratio), 5),
             "camera_repositioning_supported": can_reposition,
             "excluded_robot_capsule_voxel_count": int(
                 excluded_robot_capsule_voxels + (snap.robot_capsule_filtered_points if snap is not None else 0)

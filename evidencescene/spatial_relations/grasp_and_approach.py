@@ -476,12 +476,30 @@ class GraspApproachMixin:
                     unobs_pts,
                     active_views_list,
                     ray_free_margin_m=0.015,
+                    robot_capsules=norm_robot_caps,
+                    ray_hit_pad_m=robot_cap_pad,
                 )
-                hint_reason = (
-                    "Observe unobserved segment of approach corridor before dispatching motion."
-                    if can_reposition
-                    else f"Approach corridor enters unobserved space ({u_cause}); all active cameras are fixed-mount so active camera repositioning is unavailable."
-                )
+                n_all_corr = max(1, int(len(all_pts)))
+                self_occ_r = round(float(u_counts.get("robot_self_occlusion", 0)) / float(n_all_corr), 5)
+                ext_occ_r = round(float(u_counts.get("foreground_occlusion", 0)) / float(n_all_corr), 5)
+                if u_cause == "robot_self_occlusion" and not can_reposition:
+                    hint_reason = (
+                        "Approach corridor enters space occluded by the robot's own registered links (robot_self_occlusion); "
+                        "all active cameras are fixed-mount, so move the occluding manipulator links to an unoccluding "
+                        "posture and re-ingest a fresh SceneCursor to certify the static workspace volume before transit."
+                    )
+                elif u_cause == "robot_self_occlusion" and can_reposition:
+                    hint_reason = (
+                        "Approach corridor enters space occluded by the robot's own registered links (robot_self_occlusion); "
+                        "reposition the movable camera or move the occluding manipulator links and re-ingest a fresh SceneCursor."
+                    )
+                elif can_reposition:
+                    hint_reason = "Observe unobserved segment of approach corridor before dispatching motion."
+                else:
+                    hint_reason = (
+                        f"Approach corridor enters unobserved space ({u_cause}); "
+                        "all active cameras are fixed-mount so active camera repositioning is unavailable."
+                    )
                 return ApproachClearanceVerdict(
                     decision="unknown",
                     start_xyz_m=tuple(float(v) for v in start),
@@ -519,6 +537,8 @@ class GraspApproachMixin:
                         "unobserved_step_index": step_i,
                         "unknown_cause": u_cause,
                         "unknown_cause_counts": u_counts,
+                        "self_occluded_ratio": self_occ_r,
+                        "external_foreground_occluded_ratio": ext_occ_r,
                     },
                     unknown_cause=u_cause,
                     camera_repositioning_supported=can_reposition,

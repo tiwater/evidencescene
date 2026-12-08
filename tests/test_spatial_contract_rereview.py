@@ -1783,3 +1783,272 @@ def test_clearance_small_rotation_preserves_endpoints_and_interpolates_stably() 
             assert v_safe_rev.status == "clear", v_safe_rev
     finally:
         service.shutdown()
+
+
+def test_clearance_robot_self_occlusion_vs_external_foreground_occlusion() -> None:
+    """Swept & whole-arm clearance MUST partition robot link self-occlusion from external foreground
+    occlusion while preserving fail-closed ``status='unknown'``, exposing ``self_occluded_ratio`` and
+    ``external_foreground_occluded_ratio``, and emitting fixed-camera link-repositioning hints.
+    """
+    from evidencescene.volumetric.clearance_primitives import _classify_unobserved_probes_cause
+    from evidencescene.volumetric.graph_types import CalibratedViewAdapter
+
+    cam_pos = (0.0, -0.55, 0.36)
+    cam_target = (0.0, 0.0, 0.14)
+    # Robot forearm link positioned along the camera ray from cam_pos to swept corridor (x in [-0.05, 0.05], y=0.05, z=0.12)
+    arm_box = ((-0.12, 0.12, -0.185, -0.135, 0.179, 0.229), (120, 125, 130))
+    arm_cap = Capsule3D((-0.12, -0.16, 0.204), (0.12, -0.16, 0.204), 0.032)
+    # External foreground wall sitting IN FRONT of the robot arm along the same camera rays
+    ext_wall_box = ((-0.16, 0.16, -0.36, -0.32, 0.22, 0.33), (180, 90, 70))
+    # Side-by-side external obstacle (10 cm clear of arm_cap end at x=0.12) for mixed partition verification
+    ext_side_box = ((0.22, 0.30, -0.185, -0.135, 0.179, 0.229), (190, 80, 60))
+
+    f_arm, wpts_arm = _render_box_scene_frame(
+        "cam_fixed",
+        cam_pos=cam_pos,
+        target=cam_target,
+        boxes=[arm_box],
+        width=160,
+        height=120,
+        fx=320.0,
+        fy=320.0,
+        observation_ns=10_000_000_000,
+        clock_id="rig_clock",
+    )
+    # Masked variant where robot pixels are stripped via exclude_mask AND zeroed in depth_m
+    arm_mask = np.isfinite(wpts_arm[..., 2]) & (wpts_arm[..., 2] > 0.10)
+    assert int(np.count_nonzero(arm_mask)) > 20
+    depth_masked_zero = np.array(f_arm.depth_m, dtype=np.float32, copy=True)
+    depth_masked_zero[arm_mask] = 0.0
+    f_arm_masked = CalibratedRGBDFrame(
+        camera_id="cam_fixed",
+        rgb_u8=f_arm.rgb_u8,
+        depth_m=depth_masked_zero,
+        intrinsics_3x3=f_arm.intrinsics_3x3,
+        world_from_camera_4x4=f_arm.world_from_camera_4x4,
+        observation_ns=10_000_000_000,
+        sensor_clock_id="rig_clock",
+        exclude_mask=arm_mask,
+        mount="fixed_world",
+        min_depth_m=0.05,
+        max_depth_m=3.0,
+    )
+    f_arm_wrist = CalibratedRGBDFrame(
+        camera_id="wrist_cam",
+        rgb_u8=f_arm.rgb_u8,
+        depth_m=f_arm.depth_m,
+        intrinsics_3x3=f_arm.intrinsics_3x3,
+        world_from_camera_4x4=f_arm.world_from_camera_4x4,
+        observation_ns=10_000_000_000,
+        sensor_clock_id="rig_clock",
+        mount="wrist",
+        min_depth_m=0.05,
+        max_depth_m=3.0,
+    )
+    f_wall_front, _ = _render_box_scene_frame(
+        "cam_fixed",
+        cam_pos=cam_pos,
+        target=cam_target,
+        boxes=[arm_box, ext_wall_box],
+        width=160,
+        height=120,
+        fx=320.0,
+        fy=320.0,
+        observation_ns=10_000_000_000,
+        clock_id="rig_clock",
+    )
+    # Unoccluding posture: robot arm moved high above the camera line of sight (fresh SceneCursor)
+    arm_cap_clear = Capsule3D((-0.12, -0.16, 0.44), (0.12, -0.16, 0.44), 0.032)
+    f_recovered, _ = _render_box_scene_frame(
+        "cam_fixed",
+        cam_pos=cam_pos,
+        target=cam_target,
+        boxes=[],
+        width=160,
+        height=120,
+        fx=320.0,
+        fy=320.0,
+        observation_ns=11_000_000_000,
+        clock_id="rig_clock",
+    )
+
+    def _pose(xyz: tuple[float, float, float]) -> list[list[float]]:
+        T = np.eye(4, dtype=np.float64)
+        T[:3, 3] = np.asarray(xyz, dtype=np.float64)
+        return T.tolist()
+
+    sw_query = SweptPathQuery(
+        waypoints=(_pose((-0.05, 0.05, 0.12)), _pose((0.05, 0.05, 0.12))),
+        tool_capsule=Capsule3D((0.0, 0.0, -0.015), (0.0, 0.0, 0.015), 0.012),
+        held_obb=None,
+        step_m=0.02,
+    )
+    wa_query = WholeArmTrajectoryQuery(
+        link_capsule_frames=(
+            (Capsule3D((-0.05, 0.05, 0.105), (-0.05, 0.05, 0.135), 0.012),),
+            (Capsule3D((0.05, 0.05, 0.105), (0.05, 0.05, 0.135), 0.012),),
+        ),
+        held_obb=None,
+        step_m=0.02,
+    )
+    robot_synced = RobotState(
+        robot_id="default",
+        link_capsules_world=(arm_cap,),
+        timestamp_ns=10_000_000_000,
+        clock_id="rig_clock",
+    )
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            # 1. Fixed camera + robot link shadow (raw depth) -> unknown(robot_self_occlusion) + link-reposition hint
+            sc_self = client.open_scene("self_occ_fixed_raw")
+            sc_self.writer.ingest_frames(
+                [f_arm],
+                config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=True),
+                robot_state=robot_synced,
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            for q_label, q_obj in (("swept", sw_query), ("whole_arm", wa_query)):
+                v = sc_self.queries.check_clearance(q_obj)
+                assert v.status == "unknown", (q_label, v)
+                assert v.unknown_cause == "robot_self_occlusion", (q_label, v)
+                assert v.camera_repositioning_supported is False, (q_label, v)
+                assert float(v.metrics["self_occluded_ratio"]) > 0.5, (q_label, v.metrics)
+                assert float(v.metrics["external_foreground_occluded_ratio"]) == 0.0, (q_label, v.metrics)
+                assert (
+                    float(v.observed_free_ratio or 0.0)
+                    + float(v.metrics["self_occluded_ratio"])
+                    + float(v.metrics["external_foreground_occluded_ratio"])
+                ) <= 1.0 + 1e-5
+                assert v.reobservation_hint is not None, (q_label, v)
+                assert v.reobservation_hint["unknown_cause"] == "robot_self_occlusion"
+                assert v.reobservation_hint["camera_repositioning_supported"] is False
+                assert v.reobservation_hint["recommended_camera_role"] is None
+                assert v.reobservation_hint["recommended_viewpoint_xyz_m"] is None
+                assert v.reobservation_hint["recovery_action"] == "reposition_occluding_robot_links_and_reingest"
+                assert "SceneCursor" in v.reobservation_hint["reason"]
+
+            # 1b. Recovery: move occluding link out of camera line of sight + re-ingest fresh SceneCursor -> clear
+            sc_self.writer.ingest_frames(
+                [f_recovered],
+                config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=True),
+                robot_state=RobotState(
+                    robot_id="default",
+                    link_capsules_world=(arm_cap_clear,),
+                    timestamp_ns=11_000_000_000,
+                    clock_id="rig_clock",
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            for q_label, q_obj in (("swept", sw_query), ("whole_arm", wa_query)):
+                v_rec = sc_self.queries.check_clearance(q_obj)
+                assert v_rec.status == "clear", (q_label, v_rec)
+                assert v_rec.unknown_cause is None
+                assert float(v_rec.metrics["self_occluded_ratio"]) == 0.0
+                assert float(v_rec.metrics["external_foreground_occluded_ratio"]) == 0.0
+
+            # 2. Fixed camera + 2D exclude_mask with zeroed depth -> ray-vs-capsule still classifies robot_self_occlusion
+            sc_mask = client.open_scene("self_occ_fixed_masked")
+            sc_mask.writer.ingest_frames(
+                [f_arm_masked],
+                config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=True),
+                robot_state=robot_synced,
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            for q_label, q_obj in (("swept", sw_query), ("whole_arm", wa_query)):
+                v_m = sc_mask.queries.check_clearance(q_obj)
+                assert v_m.status == "unknown", (q_label, v_m)
+                assert v_m.unknown_cause == "robot_self_occlusion", (q_label, v_m)
+                assert float(v_m.metrics["self_occluded_ratio"]) > 0.5, (q_label, v_m.metrics)
+                assert float(v_m.metrics["external_foreground_occluded_ratio"]) == 0.0, (q_label, v_m.metrics)
+                assert v_m.reobservation_hint is not None
+                assert v_m.reobservation_hint["recovery_action"] == "reposition_occluding_robot_links_and_reingest"
+
+            # 3. External wall IN FRONT of robot arm -> MUST classify external foreground_occlusion (NOT self-occlusion!)
+            sc_wall = client.open_scene("ext_wall_in_front_of_arm")
+            sc_wall.writer.ingest_frames(
+                [f_wall_front],
+                config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=True),
+                robot_state=robot_synced,
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            for q_label, q_obj in (("swept", sw_query), ("whole_arm", wa_query)):
+                v_w = sc_wall.queries.check_clearance(q_obj)
+                assert v_w.status == "unknown", (q_label, v_w)
+                assert v_w.unknown_cause == "foreground_occlusion", (q_label, v_w)
+                assert float(v_w.metrics["self_occluded_ratio"]) == 0.0, (q_label, v_w.metrics)
+                assert float(v_w.metrics["external_foreground_occluded_ratio"]) > 0.5, (q_label, v_w.metrics)
+                assert v_w.reobservation_hint is not None
+                assert v_w.reobservation_hint["unknown_cause"] == "foreground_occlusion"
+                assert v_w.reobservation_hint["recovery_action"] == "reobservation_unavailable_fixed_cameras"
+
+            # 4. Movable wrist camera + robot self-occlusion -> camera_repositioning_supported=True + wrist hint
+            sc_wrist = client.open_scene("self_occ_wrist_cam")
+            sc_wrist.writer.ingest_frames(
+                [f_arm_wrist],
+                config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=True),
+                robot_state=robot_synced,
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            v_wr = sc_wrist.queries.check_clearance(sw_query)
+            assert v_wr.status == "unknown", v_wr
+            assert v_wr.unknown_cause == "robot_self_occlusion", v_wr
+            assert v_wr.camera_repositioning_supported is True
+            assert v_wr.reobservation_hint is not None
+            assert v_wr.reobservation_hint["recommended_camera_role"] == "wrist"
+            assert v_wr.reobservation_hint["recommended_viewpoint_xyz_m"] is not None
+            assert v_wr.reobservation_hint["recovery_action"] == "reposition_camera_or_occluding_robot_links"
+    finally:
+        service.shutdown()
+
+    # 5. Direct mixed partition + conservative tie-breaking check on _classify_unobserved_probes_cause
+    f_mixed, _ = _render_box_scene_frame(
+        "cam_fixed",
+        cam_pos=cam_pos,
+        target=cam_target,
+        boxes=[arm_box, ext_side_box],
+        width=320,
+        height=160,
+        fx=180.0,
+        fy=180.0,
+        observation_ns=10_000_000_000,
+        clock_id="rig_clock",
+    )
+    view_mix = CalibratedViewAdapter(
+        camera_id="cam_fixed",
+        rgb_u8=f_mixed.rgb_u8,
+        depth_m=f_mixed.depth_m,
+        intrinsics_3x3=f_mixed.intrinsics_3x3,
+        world_from_camera_4x4=f_mixed.world_from_camera_4x4,
+        camera_role="fixed",
+    )
+    # 3 probes behind robot arm (x in [-0.04, 0.0, 0.04]) and 2 probes behind ext_side_box (x in [0.38, 0.42])
+    self_pts = np.array([[-0.04, 0.05, 0.12], [0.0, 0.05, 0.12], [0.04, 0.05, 0.12]], dtype=np.float64)
+    ext_pts = np.array([[0.38, 0.05, 0.12], [0.42, 0.05, 0.12]], dtype=np.float64)
+
+    c_self_dom, cnt_self_dom = _classify_unobserved_probes_cause(
+        np.vstack([self_pts, ext_pts]),
+        [view_mix],
+        robot_capsules=(arm_cap,),
+    )
+    assert c_self_dom == "robot_self_occlusion", (c_self_dom, cnt_self_dom)
+    assert cnt_self_dom["robot_self_occlusion"] == 3 and cnt_self_dom["foreground_occlusion"] == 2
+
+    # Exact 2-vs-2 tie fails conservatively to external foreground_occlusion
+    c_tie, cnt_tie = _classify_unobserved_probes_cause(
+        np.vstack([self_pts[:2], ext_pts]),
+        [view_mix],
+        robot_capsules=(arm_cap,),
+    )
+    assert c_tie == "foreground_occlusion", (c_tie, cnt_tie)
+    assert cnt_tie["robot_self_occlusion"] == 2 and cnt_tie["foreground_occlusion"] == 2
+
+    # External dominant (1 self vs 2 external) -> foreground_occlusion
+    c_ext_dom, cnt_ext_dom = _classify_unobserved_probes_cause(
+        np.vstack([self_pts[:1], ext_pts]),
+        [view_mix],
+        robot_capsules=(arm_cap,),
+    )
+    assert c_ext_dom == "foreground_occlusion", (c_ext_dom, cnt_ext_dom)
+    assert cnt_ext_dom["robot_self_occlusion"] == 1 and cnt_ext_dom["foreground_occlusion"] == 2

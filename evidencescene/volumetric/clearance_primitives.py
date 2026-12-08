@@ -27,6 +27,7 @@ CLEARANCE_UNKNOWN_CAUSES = frozenset(
     {
         "out_of_camera_fov",
         "foreground_occlusion",
+        "robot_self_occlusion",
         "depth_dropout",
         "no_observation",
         "robot_state_unsynchronized",
@@ -61,16 +62,139 @@ def summarize_camera_repositioning(views: Sequence[Any]) -> tuple[bool, str | No
     return False, None, None
 
 
+def _rays_intersect_world_capsules(
+    origin_w: np.ndarray,
+    targets_w: np.ndarray,
+    capsules: Sequence[Capsule3D],
+    *,
+    pad_m: float = 0.0,
+    ray_margin_m: float = 0.0,
+) -> np.ndarray:
+    """Return boolean mask ``(M,)`` where segment ``[origin_w, target_i]`` intersects any world capsule."""
+    pts = np.asarray(targets_w, dtype=np.float64).reshape(-1, 3)
+    m = int(len(pts))
+    if m == 0 or not capsules:
+        return np.zeros((m,), dtype=bool)
+    orig = np.asarray(origin_w, dtype=np.float64).reshape(3)
+    vec = pts - orig[None, :]
+    if ray_margin_m > 0.0:
+        vlen = np.linalg.norm(vec, axis=1)
+        safe_vlen = np.where(vlen > 1e-9, vlen, 1.0)
+        scale = np.where(vlen > 1e-9, (vlen + float(ray_margin_m)) / safe_vlen, 1.0)
+        d1 = vec * scale[:, None]
+    else:
+        d1 = vec
+    a = np.sum(d1 * d1, axis=1)
+    safe_a = np.where(a > 1e-12, a, 1.0)
+    hit = np.zeros((m,), dtype=bool)
+    eps = 1e-12
+    pad_f = max(0.0, float(pad_m))
+
+    for cap in capsules:
+        rem = np.flatnonzero(~hit)
+        if len(rem) == 0:
+            break
+        q0 = np.asarray(cap.p0_local_m, dtype=np.float64)
+        q1 = np.asarray(cap.p1_local_m, dtype=np.float64)
+        r_eff = float(cap.radius_m) + pad_f
+        r_eff2 = r_eff * r_eff
+        d2 = q1 - q0
+        r = orig - q0
+        e = float(np.dot(d2, d2))
+        f = float(np.dot(d2, r))
+        d1_r = d1[rem]
+        a_r = a[rem]
+        sa_r = safe_a[rem]
+        c = d1_r @ r
+        if e <= eps:
+            t = np.zeros((len(rem),), dtype=np.float64)
+            s = np.where(a_r > eps, np.clip(-c / sa_r, 0.0, 1.0), 0.0)
+        else:
+            b = d1_r @ d2
+            denom = a_r * e - b * b
+            safe_denom = np.where(denom > eps, denom, 1.0)
+            s = np.where(denom > eps, np.clip((b * f - c * e) / safe_denom, 0.0, 1.0), 0.0)
+            t_nom = b * s + f
+            t = np.clip(t_nom / e, 0.0, 1.0)
+            s = np.where(t_nom < 0.0, np.where(a_r > eps, np.clip(-c / sa_r, 0.0, 1.0), 0.0), s)
+            s = np.where(t_nom > e, np.where(a_r > eps, np.clip((b - c) / sa_r, 0.0, 1.0), 0.0), s)
+        c1 = orig[None, :] + s[:, None] * d1_r
+        c2 = q0[None, :] + t[:, None] * d2[None, :]
+        diff = c1 - c2
+        hit[rem] |= np.sum(diff * diff, axis=1) <= r_eff2
+    return hit
+
+
+def _build_clearance_reobservation_hint(
+    *,
+    query_label: str,
+    missing_evidence: Sequence[str],
+    unknown_cause: str,
+    can_reposition: bool,
+    rec_cam_role: str | None,
+    rec_cam_id: str | None,
+    unobserved_centroid_xyz_m: Sequence[float],
+) -> dict[str, Any]:
+    """Build structured reobservation hint distinguishing robot self-occlusion from external occlusion."""
+    u_ctr = [float(v) for v in unobserved_centroid_xyz_m[:3]]
+    is_self_occ = unknown_cause == "robot_self_occlusion"
+    if is_self_occ and not can_reposition:
+        recovery_action = "reposition_occluding_robot_links_and_reingest"
+        hint_reason = (
+            f"{query_label} enters space occluded by the robot's own registered links (robot_self_occlusion); "
+            "all active cameras are fixed-mount, so move the occluding manipulator links to an unoccluding "
+            "posture and re-ingest a fresh SceneCursor to certify the static workspace volume before transit."
+        )
+    elif is_self_occ and can_reposition:
+        recovery_action = "reposition_camera_or_occluding_robot_links"
+        hint_reason = (
+            f"{query_label} enters space occluded by the robot's own registered links (robot_self_occlusion); "
+            "reposition the movable camera or move the occluding manipulator links and re-ingest a fresh "
+            "SceneCursor to certify the static workspace volume before transit."
+        )
+    elif can_reposition:
+        recovery_action = "reposition_camera_and_reingest"
+        hint_reason = f"Inspect occluded/unobserved blind pocket along {query_label.lower()} before execution."
+    else:
+        recovery_action = "reobservation_unavailable_fixed_cameras"
+        hint_reason = (
+            f"{query_label} enters unobserved space ({unknown_cause}); "
+            "all active cameras are fixed-mount so active camera repositioning is unavailable."
+        )
+    return {
+        "missing_evidence": list(missing_evidence),
+        "target_entity_id": None,
+        "region_id": None,
+        "recommended_camera_role": rec_cam_role if can_reposition else None,
+        "recommended_camera_id": rec_cam_id if can_reposition else None,
+        "recommended_viewpoint_xyz_m": (
+            [round(u_ctr[0], 4), round(u_ctr[1], 4), round(u_ctr[2] + 0.30, 4)]
+            if can_reposition
+            else None
+        ),
+        "recovery_action": recovery_action,
+        "reason": hint_reason,
+        "unobserved_centroid_xyz_m": [round(v, 5) for v in u_ctr],
+        "unknown_cause": unknown_cause,
+        "camera_repositioning_supported": can_reposition,
+    }
+
+
 def _classify_unobserved_probes_cause(
     probes_w: np.ndarray,
     views: Sequence[Any],
     *,
     ray_free_margin_m: float = 0.012,
+    robot_capsules: Sequence[Capsule3D] = (),
+    ray_hit_pad_m: float = 0.018,
 ) -> tuple[str, dict[str, int]]:
     """Classify unobserved 3D probe points by projective geometry cause across active views.
 
     Returns ``(unknown_cause, counts_by_cause)`` with closed enum values:
-    ``"out_of_camera_fov" | "foreground_occlusion" | "depth_dropout" | "no_observation"``.
+    ``"out_of_camera_fov" | "foreground_occlusion" | "robot_self_occlusion" | "depth_dropout" | "no_observation"``.
+    When ``robot_capsules`` is provided, foreground/masked occlusions are partitioned by 3D
+    projective surface/ray intersection against ``robot_capsules`` so the robot's own static link
+    shadow is distinguished from external foreground obstacles.
     Works on both ``CalibratedViewAdapter`` and ``CalibratedCameraObservation``.
     """
     pts = np.asarray(probes_w, dtype=np.float64).reshape(-1, 3)
@@ -79,12 +203,15 @@ def _classify_unobserved_probes_cause(
         return "no_observation", {
             "out_of_camera_fov": 0,
             "foreground_occlusion": 0,
+            "robot_self_occlusion": 0,
             "depth_dropout": 0,
             "no_observation": n,
         }
 
+    norm_rcaps = tuple(robot_capsules) if robot_capsules else ()
     any_in_fov = np.zeros((n,), dtype=bool)
-    any_fg_occ = np.zeros((n,), dtype=bool)
+    any_self_occ = np.zeros((n,), dtype=bool)
+    any_ext_fg_occ = np.zeros((n,), dtype=bool)
 
     for view in views:
         if hasattr(view, "project_world_points") and hasattr(view, "effective_valid_at"):
@@ -92,6 +219,11 @@ def _classify_unobserved_probes_cause(
             h, w = int(view.height), int(view.width)
             min_d = float(view.min_depth_m)
             max_d = float(view.max_depth_m)
+            K = view.intrinsics_3x3
+            fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
+            T_wc = np.asarray(view.world_from_camera_4x4, dtype=np.float64)
+            R_opt_wc = T_wc[:3, :3]
+            t_wc = T_wc[:3, 3]
             in_fov = (
                 (z_exp >= min_d)
                 & (z_exp <= max_d)
@@ -105,19 +237,25 @@ def _classify_unobserved_probes_cause(
             any_in_fov |= in_fov
             ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
             vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
-            val, z_sampled = view.effective_valid_at(vi, ui)
-            fg_occ = val & (z_sampled <= (z_exp[in_fov] + float(ray_free_margin_m)))
+            z_e = z_exp[in_fov]
+            val_eff, z_sampled = view.effective_valid_at(vi, ui)
+            fg_depth_occ = val_eff & (z_sampled <= (z_e + float(ray_free_margin_m)))
             excl = getattr(view, "exclude_mask", None)
-            if excl is not None:
-                fg_occ |= np.asarray(excl[vi, ui], dtype=np.bool_)
-            any_fg_occ[in_fov] |= fg_occ
+            excl_s = np.asarray(excl[vi, ui], dtype=np.bool_) if excl is not None else np.zeros((len(ui),), dtype=bool)
         else:
             opt = view.world_to_optical(pts)
             z_exp = opt[:, 2]
-            fx, fy, cx, cy = view.intrinsics_tuple
+            fx, fy, cx, cy = (float(val_k) for val_k in view.intrinsics_tuple)
             h, w = int(view.image_height), int(view.image_width)
             min_d = float(view.min_depth_m)
             max_d = float(view.max_depth_m)
+            R_cam_wc = np.asarray(view._rot_wc(), dtype=np.float64)
+            R_opt_wc = (
+                R_cam_wc @ np.diag([1.0, -1.0, -1.0])
+                if getattr(view, "camera_convention", "opencv") == "opengl"
+                else R_cam_wc
+            )
+            t_wc = np.asarray(view.camera_position_m, dtype=np.float64).reshape(3)
             safe_z = np.where(z_exp > 1e-6, z_exp, 1.0)
             u = opt[:, 0] * (fx / safe_z) + cx
             v = opt[:, 1] * (fy / safe_z) + cy
@@ -134,32 +272,104 @@ def _classify_unobserved_probes_cause(
             any_in_fov |= in_fov
             ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
             vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
-            d_raw = np.asarray(view.depth_m[vi, ui], dtype=np.float64)
-            val = np.isfinite(d_raw) & (d_raw >= min_d) & (d_raw <= max_d)
+            z_e = z_exp[in_fov]
+            z_sampled = np.asarray(view.depth_m[vi, ui], dtype=np.float64)
+            val_eff = np.isfinite(z_sampled) & (z_sampled >= min_d) & (z_sampled <= max_d)
             vm = getattr(view, "valid_mask", None)
             if vm is not None:
-                val &= np.asarray(vm[vi, ui], dtype=np.bool_)
+                val_eff &= np.asarray(vm[vi, ui], dtype=np.bool_)
             excl = getattr(view, "exclude_mask", None)
             if excl is not None:
                 excl_s = np.asarray(excl[vi, ui], dtype=np.bool_)
-                val &= ~excl_s
+                val_eff &= ~excl_s
             else:
-                excl_s = None
-            fg_occ = val & (d_raw <= (z_exp[in_fov] + float(ray_free_margin_m)))
-            if excl_s is not None:
-                fg_occ |= excl_s
-            any_fg_occ[in_fov] |= fg_occ
+                excl_s = np.zeros((len(ui),), dtype=bool)
+            fg_depth_occ = val_eff & (z_sampled <= (z_e + float(ray_free_margin_m)))
 
-    n_occ = int(np.count_nonzero(any_in_fov & any_fg_occ))
-    n_drop = int(np.count_nonzero(any_in_fov & (~any_fg_occ)))
+        fg_any = fg_depth_occ | excl_s
+        if not np.any(fg_any):
+            continue
+
+        if not norm_rcaps or abs(fx) < 1e-9 or abs(fy) < 1e-9:
+            any_ext_fg_occ[in_fov] |= fg_any
+            continue
+
+        self_occ_v = np.zeros((len(ui),), dtype=bool)
+        ext_occ_v = np.zeros((len(ui),), dtype=bool)
+
+        # 1. Unmasked foreground-occluded pixels: check whether the measured surface point q_obs
+        #    belongs to the robot's own registered capsules (an external obstacle in front of the
+        #    robot unprojects outside robot_capsules and remains external foreground_occlusion).
+        if np.any(fg_depth_occ):
+            idx_d = np.flatnonzero(fg_depth_occ)
+            z_d = z_sampled[idx_d].astype(np.float64)
+            x_c = (ui[idx_d].astype(np.float64) - cx) * z_d / fx
+            y_c = (vi[idx_d].astype(np.float64) - cy) * z_d / fy
+            q_obs = np.column_stack([x_c, y_c, z_d]) @ R_opt_wc.T + t_wc[None, :]
+            hit_r = mask_points_in_world_capsules(q_obs, norm_rcaps, pad_m=float(ray_hit_pad_m))
+            self_occ_v[idx_d[hit_r]] = True
+            ext_occ_v[idx_d[~hit_r]] = True
+
+        # 2. Masked pixels (`exclude_mask`): prefer raw depth surface verification when available,
+        #    and fall back to 3D camera-ray vs robot-capsule intersection when masked depth is
+        #    zeroed/invalid or dilated around the robot silhouette.
+        if np.any(excl_s):
+            idx_e = np.flatnonzero(excl_s)
+            depth_arr = getattr(view, "depth_m", None)
+            if depth_arr is not None:
+                z_raw = np.asarray(depth_arr[vi[idx_e], ui[idx_e]], dtype=np.float64)
+                val_raw = np.isfinite(z_raw) & (z_raw >= min_d) & (z_raw <= max_d)
+                vm_raw = getattr(view, "valid_mask", None)
+                if vm_raw is not None:
+                    val_raw &= np.asarray(vm_raw[vi[idx_e], ui[idx_e]], dtype=np.bool_)
+                front_raw = val_raw & (z_raw <= (z_e[idx_e] + float(ray_free_margin_m)))
+            else:
+                z_raw = np.zeros((len(idx_e),), dtype=np.float64)
+                front_raw = np.zeros((len(idx_e),), dtype=bool)
+
+            if np.any(front_raw):
+                loc_f = np.flatnonzero(front_raw)
+                idx_f = idx_e[loc_f]
+                z_f = z_raw[loc_f]
+                x_cf = (ui[idx_f].astype(np.float64) - cx) * z_f / fx
+                y_cf = (vi[idx_f].astype(np.float64) - cy) * z_f / fy
+                q_raw = np.column_stack([x_cf, y_cf, z_f]) @ R_opt_wc.T + t_wc[None, :]
+                hit_rf = mask_points_in_world_capsules(q_raw, norm_rcaps, pad_m=float(ray_hit_pad_m))
+                self_occ_v[idx_f[hit_rf]] = True
+                ext_occ_v[idx_f[~hit_rf]] = True
+
+            rem_mask = ~front_raw
+            if np.any(rem_mask):
+                idx_rem = idx_e[rem_mask]
+                pts_fov = pts[in_fov]
+                hit_ray = _rays_intersect_world_capsules(
+                    t_wc,
+                    pts_fov[idx_rem],
+                    norm_rcaps,
+                    pad_m=float(ray_hit_pad_m),
+                    ray_margin_m=float(ray_free_margin_m),
+                )
+                self_occ_v[idx_rem[hit_ray]] = True
+                ext_occ_v[idx_rem[~hit_ray]] = True
+
+        any_self_occ[in_fov] |= self_occ_v
+        any_ext_fg_occ[in_fov] |= ext_occ_v
+
+    n_self_occ = int(np.count_nonzero(any_in_fov & any_self_occ))
+    n_ext_occ = int(np.count_nonzero(any_in_fov & any_ext_fg_occ & (~any_self_occ)))
+    n_occ_total = n_self_occ + n_ext_occ
+    n_drop = int(np.count_nonzero(any_in_fov & (~any_self_occ) & (~any_ext_fg_occ)))
     n_oof = int(np.count_nonzero(~any_in_fov))
     counts = {
         "out_of_camera_fov": n_oof,
-        "foreground_occlusion": n_occ,
+        "foreground_occlusion": n_ext_occ,
+        "robot_self_occlusion": n_self_occ,
         "depth_dropout": n_drop,
         "no_observation": 0,
     }
-    if n_occ > 0 and n_occ >= n_oof and n_occ >= n_drop:
+    if n_occ_total > 0 and n_occ_total >= n_oof and n_occ_total >= n_drop:
+        if n_self_occ > n_ext_occ:
+            return "robot_self_occlusion", counts
         return "foreground_occlusion", counts
     if n_oof > 0 and n_oof >= n_drop:
         return "out_of_camera_fov", counts
@@ -282,7 +492,7 @@ class SweptCollisionVerdict:
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     collision_phase: str | None = None  # "transit" | "terminal_target" | None
     distance_to_goal_m: float | None = None
-    unknown_cause: str | None = None  # "out_of_camera_fov" | "foreground_occlusion" | "depth_dropout" | "no_observation" | None
+    unknown_cause: str | None = None  # "out_of_camera_fov" | "foreground_occlusion" | "robot_self_occlusion" | "depth_dropout" | "no_observation" | ... | None
     camera_repositioning_supported: bool = False
 
     def __post_init__(self) -> None:
