@@ -3281,3 +3281,98 @@ def test_flat_beveled_object_lower_skirt_never_false_blocks_lateral_jaw_clearanc
         svc.shutdown()
 
 
+def test_overhang_horizontal_side_approach_and_handle_side_radial_es_oun() -> None:
+    """Regression for es-oun: objects under overhangs get collision-free horizontal 6-DoF grasps while fully boxed objects stay blocked."""
+    from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
+
+    svc, client, sc = open_in_process_scene("es_oun_overhang")
+    try:
+        # 1. Vertical object sitting directly underneath a low shelf/brew-head overhang (blocks vertical -Z, open in front -Y/+X)
+        overhang_boxes = [
+            {"id": "target_cup", "bounds": (-0.028, 0.028, -0.028, 0.028, 0.0, 0.110), "rgb": (210, 155, 95)},
+            {"id": "shelf_overhang", "bounds": (-0.10, 0.10, -0.10, 0.10, 0.135, 0.210), "rgb": (60, 65, 72)},
+        ]
+        f_front, m_front = render_box_scene_rgbd(
+            camera_id="cam_front",
+            cam_pos=(0.0, -0.45, 0.12),
+            target=(0.0, 0.0, 0.06),
+            boxes=overhang_boxes,
+            width=220,
+            height=180,
+            fx=240.0,
+            fy=240.0,
+            observation_ns=1_000_000_000,
+        )
+        f_side, m_side = render_box_scene_rgbd(
+            camera_id="cam_side",
+            cam_pos=(0.45, -0.18, 0.12),
+            target=(0.0, 0.0, 0.06),
+            boxes=overhang_boxes,
+            width=220,
+            height=180,
+            fx=240.0,
+            fy=240.0,
+            observation_ns=1_000_000_000,
+        )
+        sc.writer.ingest_frames(
+            [f_front, f_side],
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m_front["target_cup"], entity_id_hint="target_cup"),
+                EntityMaskHint2D(camera_id="cam_side", mask_bool_hw=m_side["target_cup"], entity_id_hint="target_cup"),
+            ],
+        )
+        res = sc.queries.propose_contacts(
+            "target_cup",
+            contact_mode="auto",
+            gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012),
+        )
+        assert res.status == "ready", res
+        assert res.best_candidate is not None
+        assert res.best_candidate["approach_mode"] == "side_radial", res.best_candidate
+        app = res.best_candidate["approach_axis_xyz"]
+        assert abs(float(app[2])) < 0.2, f"Expected horizontal side approach under overhang, got {app}"
+        p4 = np.asarray(res.best_candidate["grasp_pose_4x4"], dtype=np.float64)
+        assert p4.shape == (4, 4) and abs(float(np.linalg.det(p4[:3, :3])) - 1.0) < 1e-4
+
+        # 2. Control: object enclosed by overhang + 4 tight surrounding walls MUST remain blocked/unknown (never fabricated)
+        sc_blk = client.open_scene("es_oun_enclosed")
+        enclosed_boxes = [
+            {"id": "boxed_obj", "bounds": (-0.025, 0.025, -0.025, 0.025, 0.0, 0.100), "rgb": (210, 155, 95)},
+            {"id": "roof", "bounds": (-0.09, 0.09, -0.09, 0.09, 0.125, 0.180), "rgb": (60, 65, 72)},
+            {"id": "w_front", "bounds": (-0.09, 0.09, -0.075, -0.040, 0.0, 0.125), "rgb": (70, 90, 130)},
+            {"id": "w_back", "bounds": (-0.09, 0.09, 0.040, 0.075, 0.0, 0.125), "rgb": (70, 90, 130)},
+            {"id": "w_left", "bounds": (-0.075, -0.040, -0.075, 0.075, 0.0, 0.125), "rgb": (70, 90, 130)},
+            {"id": "w_right", "bounds": (0.040, 0.075, -0.075, 0.075, 0.0, 0.125), "rgb": (70, 90, 130)},
+        ]
+        f_b, m_b = render_box_scene_rgbd(
+            camera_id="cam_front",
+            cam_pos=(0.0, -0.45, 0.12),
+            target=(0.0, 0.0, 0.06),
+            boxes=enclosed_boxes,
+            width=220,
+            height=180,
+            fx=240.0,
+            fy=240.0,
+            observation_ns=2_000_000_000,
+        )
+        sc_blk.writer.ingest_frames(
+            [f_b],
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m_b["boxed_obj"], entity_id_hint="boxed_obj")],
+        )
+        res_blk = sc_blk.queries.propose_contacts(
+            "boxed_obj",
+            contact_mode="auto",
+            seed_world_xyz_m=(0.0, 0.0, 0.05),
+            gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012),
+        )
+        assert res_blk.status in ("blocked", "unknown"), res_blk
+        assert not res_blk.candidates
+    finally:
+        svc.shutdown()
+
+
+

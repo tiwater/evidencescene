@@ -101,17 +101,20 @@ def _evaluate_6dof_finger_pads_world(
         return False, sup_clr, 0.0, x_t, z_t, "finger_pad_collides_with_support_plane"
 
     # 2. Check object-volume engagement: BOTH closed fingertips must straddle observed entity height (no floating over 1cm fork!)
+    # Sample at center AND both closed fingertip XY projections so hollow/side-viewed vessels aren't misread at their empty core.
     nx_g, ny_g = entity_mask.shape
-    ix_g = int(math.floor((g[0] - gx0) / pitch_m))
-    iy_g = int(math.floor((g[1] - gy0) / pitch_m))
     local_zs: list[float] = []
-    for di in range(-2, 3):
-        for dj in range(-2, 3):
-            ii, jj = ix_g + di, iy_g + dj
-            if 0 <= ii < nx_g and 0 <= jj < ny_g and entity_mask[ii, jj]:
-                zv = float(zmax[ii, jj])
-                if math.isfinite(zv):
-                    local_zs.append(zv)
+    sample_pts = (g, g + 0.5 * eff_closed * x_ax, g - 0.5 * eff_closed * x_ax)
+    for sp in sample_pts:
+        ix_s = int(math.floor((sp[0] - gx0) / pitch_m))
+        iy_s = int(math.floor((sp[1] - gy0) / pitch_m))
+        for di in range(-2, 3):
+            for dj in range(-2, 3):
+                ii, jj = ix_s + di, iy_s + dj
+                if 0 <= ii < nx_g and 0 <= jj < ny_g and entity_mask[ii, jj]:
+                    zv = float(zmax[ii, jj])
+                    if math.isfinite(zv):
+                        local_zs.append(zv)
     if not local_zs:
         return False, sup_clr, 0.0, x_t, z_t, "grasp_point_misses_entity_volume"
     local_top_z = float(max(local_zs))
