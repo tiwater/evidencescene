@@ -159,6 +159,7 @@ class IngestReceipt(_FrozenReceiptBase):
     status: str = "ok"
     stale_dropped: bool = False
     support_plane_z_m: float = 0.0
+    support_planes: tuple[Mapping[str, Any], ...] = ()
     entity_states_3d: Mapping[str, Any] = field(default_factory=_empty_mapping)
     entity_lifecycles: Mapping[str, Any] = field(default_factory=_empty_mapping)
     relation_edges: tuple[Mapping[str, Any], ...] = ()
@@ -176,6 +177,7 @@ class IngestReceipt(_FrozenReceiptBase):
             "status": str(self.status),
             "stale_dropped": bool(self.stale_dropped),
             "support_plane_z_m": float(self.support_plane_z_m),
+            "support_planes": [json_sanitize(pl) for pl in self.support_planes],
             "entity_states_3d": json_sanitize(self.entity_states_3d),
             "entity_lifecycles": json_sanitize(self.entity_lifecycles),
             "relation_edges": [json_sanitize(e) for e in self.relation_edges],
@@ -214,6 +216,7 @@ class IngestReceipt(_FrozenReceiptBase):
             status=status,
             stale_dropped=stale,
             support_plane_z_m=float(payload.get("support_plane_z_m", 0.0) or 0.0),
+            support_planes=tuple(dict(pl) for pl in (payload.get("support_planes") or ())),
             entity_states_3d=dict(payload.get("entity_states_3d") or {}),
             entity_lifecycles=dict(payload.get("entity_lifecycles") or {}),
             relation_edges=tuple(dict(e) for e in edges_raw),
@@ -405,6 +408,7 @@ class EntitiesReceipt(_FrozenReceiptBase):
     entity_lifecycles: Mapping[str, Any] = field(default_factory=_empty_mapping)
     entity_tracks: Mapping[str, Any] = field(default_factory=_empty_mapping)
     support_plane_z_m: float | None = None
+    support_planes: tuple[Mapping[str, Any], ...] = ()
     camera_ids: tuple[str, ...] = ()
     ambiguous_entity_ids: tuple[str, ...] = ()
     relation_edges: tuple[Mapping[str, Any], ...] = ()
@@ -419,6 +423,7 @@ class EntitiesReceipt(_FrozenReceiptBase):
             "entity_lifecycles": json_sanitize(self.entity_lifecycles),
             "entity_tracks": json_sanitize(self.entity_tracks),
             "support_plane_z_m": self.support_plane_z_m,
+            "support_planes": [json_sanitize(pl) for pl in self.support_planes],
             "camera_ids": list(self.camera_ids),
             "ambiguous_entity_ids": list(self.ambiguous_entity_ids),
             "relation_edges": [json_sanitize(e) for e in self.relation_edges],
@@ -436,6 +441,7 @@ class EntitiesReceipt(_FrozenReceiptBase):
             entity_lifecycles=dict(payload.get("entity_lifecycles") or {}),
             entity_tracks=dict(payload.get("entity_tracks") or {}),
             support_plane_z_m=_opt_float(payload.get("support_plane_z_m")),
+            support_planes=tuple(dict(pl) for pl in (payload.get("support_planes") or ())),
             camera_ids=tuple(str(c) for c in (payload.get("camera_ids") or ())),
             ambiguous_entity_ids=tuple(str(c) for c in (payload.get("ambiguous_entity_ids") or ())),
             relation_edges=tuple(dict(e) for e in (payload.get("relation_edges") or ())),
@@ -796,6 +802,8 @@ class ClearanceReceipt(_FrozenReceiptBase):
     blocking_entity_id: str | None = None
     collision_phase: str | None = None
     distance_to_goal_m: float | None = None
+    unknown_cause: str | None = None
+    camera_repositioning_supported: bool = False
     segments: tuple[Mapping[str, Any], ...] = ()
     reobservation_hint: Mapping[str, Any] | None = None
     reason: str = ""
@@ -816,6 +824,8 @@ class ClearanceReceipt(_FrozenReceiptBase):
             "blocking_entity_id": self.blocking_entity_id,
             "collision_phase": self.collision_phase,
             "distance_to_goal_m": self.distance_to_goal_m,
+            "unknown_cause": self.unknown_cause,
+            "camera_repositioning_supported": bool(self.camera_repositioning_supported),
             "segments": [json_sanitize(s) for s in self.segments],
             "reobservation_hint": json_sanitize(self.reobservation_hint),
             "reason": str(self.reason),
@@ -842,6 +852,8 @@ class ClearanceReceipt(_FrozenReceiptBase):
                 "blocking_entity_id",
                 "collision_phase",
                 "distance_to_goal_m",
+                "unknown_cause",
+                "camera_repositioning_supported",
                 "segments",
                 "reobservation_hint",
                 "reason",
@@ -861,6 +873,16 @@ class ClearanceReceipt(_FrozenReceiptBase):
         dist_goal = payload.get("distance_to_goal_m")
         if dist_goal is None:
             dist_goal = metrics.get("distance_to_goal_m")
+        u_cause = payload.get("unknown_cause")
+        if u_cause is None:
+            u_cause = metrics.get("unknown_cause")
+        if u_cause is None and isinstance(rh, Mapping):
+            u_cause = rh.get("unknown_cause")
+        can_reposition = payload.get("camera_repositioning_supported")
+        if can_reposition is None:
+            can_reposition = metrics.get("camera_repositioning_supported")
+        if can_reposition is None and isinstance(rh, Mapping):
+            can_reposition = rh.get("camera_repositioning_supported")
         return cls(
             cursor=cur,
             status=status,
@@ -874,6 +896,8 @@ class ClearanceReceipt(_FrozenReceiptBase):
             blocking_entity_id=str(payload["blocking_entity_id"]) if payload.get("blocking_entity_id") is not None else None,
             collision_phase=str(col_phase) if col_phase is not None else None,
             distance_to_goal_m=_opt_float(dist_goal),
+            unknown_cause=str(u_cause) if u_cause is not None else None,
+            camera_repositioning_supported=bool(can_reposition) if can_reposition is not None else False,
             segments=tuple(dict(s) for s in (payload.get("segments") or ())),
             reobservation_hint=dict(rh) if isinstance(rh, Mapping) else None,
             reason=str(payload.get("reason", "")),

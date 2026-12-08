@@ -36,6 +36,7 @@ from evidencescene import (
     SweptPathQuery,
     ToolTipQuery,
     TrackConfig,
+    WholeArmTrajectoryQuery,
 )
 from evidencescene.affordance import AffordanceAnalyzer
 from evidencescene.cli import main as cli_main
@@ -1483,4 +1484,139 @@ def test_http_shm_cursor_pin_unpin_reclamation_and_eviction_boundaries() -> None
             assert c_after.epoch < sc.cursor.epoch
         finally:
             client.close()
+
+
+def test_auto_held_obb_waypoint0_transform_drift_clamping_and_sam3_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
+    """held_obb='auto' transforms pose-less held entities into waypoints[0] with drift clamping, and SAM3ConceptSegmenter.check_dependencies preflights cleanly."""
+    import importlib
+    import importlib.util
+    import types
+    from evidencescene.perception.sam3_segmenter import SAM3ConceptSegmenter
+
+    # --- Part A: Native held_obb="auto" when RobotState binds held_entity_id WITHOUT pose_se3 ---
+    boxes = [
+        {"id": "carried_block", "bounds": (-0.03, 0.03, -0.03, 0.03, 0.0, 0.06), "rgb": (215, 70, 50)},
+        {"id": "side_pillar", "bounds": (0.14, 0.22, -0.04, 0.04, 0.0, 0.16), "rgb": (60, 120, 200)},
+    ]
+    obs0, masks0 = render_box_scene_rgbd(
+        camera_id="cam0",
+        cam_pos=(0.0, -0.52, 0.56),
+        target=(0.05, 0.0, 0.05),
+        boxes=boxes,
+        camera_role="fixed_world",
+        observation_ns=1_000_000_000,
+    )
+    f0 = obs0.to_calibrated_frame()
+    tool_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.03), 0.014)
+
+    svc = SceneService()
+    with SceneClient.in_process(svc) as client:
+        sc = client.open_scene("auto_held_obb_drift")
+        sc.writer.ingest_frames(
+            [f0],
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D("cam0", mask_bool_hw=masks0["carried_block"], entity_id_hint="carried_block"),
+                EntityMaskHint2D("cam0", mask_bool_hw=masks0["side_pillar"], entity_id_hint="side_pillar"),
+            ],
+        )
+        # Bind held_entity_id via RobotState WITHOUT pose_se3 (forces fallback to entity_states_3d.obb at query time)
+        sc.writer.update_robot(
+            RobotState(
+                robot_id="default",
+                effectors={"default": EffectorState(held_entity_id="carried_block")},
+            )
+        )
+
+        # 1. Normal near-object start pose: OBB transformed into waypoints[0] frame (not clamped),
+        #    clears upward lift in open air AND detects real collision when swinging into side_pillar.
+        T_near0 = np.eye(4, dtype=np.float64)
+        T_near0[:3, 3] = (0.0, 0.0, 0.045)
+        T_lift = np.eye(4, dtype=np.float64)
+        T_lift[:3, 3] = (0.0, 0.0, 0.16)
+        T_hit_pillar = np.eye(4, dtype=np.float64)
+        T_hit_pillar[:3, 3] = (0.14, 0.0, 0.08)
+
+        sw_lift = sc.queries.check_clearance(
+            SweptPathQuery(waypoints=(T_near0, T_lift), tool_capsule=tool_cap, held_obb="auto")
+        )
+        assert sw_lift.status == "clear", sw_lift
+        assert sw_lift.metrics["auto_held_obb_entity_id"] == "carried_block"
+        assert sw_lift.metrics["held_obb_transformed_to_waypoint0"] is True
+        assert sw_lift.metrics.get("held_obb_offset_clamped") is not True
+
+        sw_hit = sc.queries.check_clearance(
+            SweptPathQuery(waypoints=(T_near0, T_hit_pillar), tool_capsule=tool_cap, held_obb="auto")
+        )
+        assert sw_hit.status == "blocked", sw_hit
+        assert sw_hit.metrics["auto_held_obb_entity_id"] == "carried_block"
+
+        # 2. Drifted effector pose far from stale tracked OBB (offset > 0.25 m):
+        #    outlier clamping centers the carried OBB on waypoints[0] so it does NOT swing a giant phantom offset
+        #    back across side_pillar while moving in clear space on the opposite side (x=-0.16).
+        T_drift0 = np.eye(4, dtype=np.float64)
+        T_drift0[:3, 3] = (-0.22, 0.0, 0.16)
+        T_drift1 = np.eye(4, dtype=np.float64)
+        T_drift1[:3, 3] = (-0.18, 0.0, 0.20)
+        sw_drift = sc.queries.check_clearance(
+            SweptPathQuery(waypoints=(T_drift0, T_drift1), tool_capsule=tool_cap, held_obb="auto")
+        )
+        assert sw_drift.status == "clear", sw_drift
+        assert sw_drift.metrics["auto_held_obb_entity_id"] == "carried_block"
+        assert sw_drift.metrics["held_obb_transformed_to_waypoint0"] is True
+        assert sw_drift.metrics["held_obb_offset_clamped"] is True
+        assert sw_drift.metrics["held_obb_raw_offset_m"] > 0.20
+
+        # 3. WholeArmTrajectoryQuery with held_obb="auto" applies the exact same waypoint0 transform & drift guard.
+        wa_drift = sc.queries.check_clearance(
+            WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    (Capsule3D((-0.22, 0.0, 0.16), (-0.22, 0.0, 0.20), 0.012),),
+                    (Capsule3D((-0.18, 0.0, 0.20), (-0.18, 0.0, 0.24), 0.012),),
+                ),
+                effector_poses_world=(T_drift0, T_drift1),
+                held_obb="auto",
+            )
+        )
+        assert wa_drift.status == "clear", wa_drift
+        assert wa_drift.metrics["auto_held_obb_entity_id"] == "carried_block"
+        assert wa_drift.metrics["held_obb_offset_clamped"] is True
+
+    svc.shutdown()
+
+    # --- Part B: SAM3ConceptSegmenter.check_dependencies() preflight (zero weight loading) ---
+    ok_real, reason_real = SAM3ConceptSegmenter.check_dependencies()
+    assert isinstance(ok_real, bool)
+    assert (reason_real is None) if ok_real else (isinstance(reason_real, str) and len(reason_real) > 0)
+
+    real_find_spec = importlib.util.find_spec
+    real_import_module = importlib.import_module
+
+    # 1. Missing torch
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None if name == "torch" else object())
+    ok1, msg1 = SAM3ConceptSegmenter.check_dependencies()
+    assert ok1 is False and msg1 is not None and "torch" in msg1
+
+    # 2. Missing transformers
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None if name == "transformers" else object())
+    ok2, msg2 = SAM3ConceptSegmenter.check_dependencies()
+    assert ok2 is False and msg2 is not None and "transformers" in msg2
+
+    # 3. transformers present but lacks Sam3Model / Sam3Processor
+    fake_old_tf = types.ModuleType("transformers")
+    fake_old_tf.__version__ = "4.49.0"
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object() if name in ("torch", "transformers") else real_find_spec(name))
+    monkeypatch.setattr(importlib, "import_module", lambda name: fake_old_tf if name == "transformers" else real_import_module(name))
+    ok3, msg3 = SAM3ConceptSegmenter.check_dependencies()
+    assert ok3 is False and msg3 is not None and "Sam3Model" in msg3 and "Sam3Processor" in msg3
+
+    # 4. torch + transformers with Sam3Model & Sam3Processor present -> (True, None)
+    fake_sam3_tf = types.ModuleType("transformers")
+    fake_sam3_tf.__version__ = "5.1.0"
+    fake_sam3_tf.Sam3Model = type("Sam3Model", (), {})  # type: ignore[attr-defined]
+    fake_sam3_tf.Sam3Processor = type("Sam3Processor", (), {})  # type: ignore[attr-defined]
+    monkeypatch.setattr(importlib, "import_module", lambda name: fake_sam3_tf if name == "transformers" else real_import_module(name))
+    ok4, msg4 = SAM3ConceptSegmenter.check_dependencies()
+    assert ok4 is True and msg4 is None
 

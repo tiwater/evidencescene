@@ -93,8 +93,24 @@ class VolumetricQueriesMixin:
             else:
                 snap = head
             sup_z_raw = getattr(snap, "support_plane_z_m", None)
+            sup_planes_out: tuple[dict[str, Any], ...] = ()
+            sp_map = getattr(self, "_support_planes_by_cursor", None)
+            if sp_map:
+                ep_s = int(snap.cursor.epoch)
+                rev_s = int(snap.cursor.revision)
+                direct_sp = sp_map.get((ep_s, rev_s))
+                if direct_sp is None:
+                    prior_revs = [r for (e, r) in sp_map.keys() if e == ep_s and r <= rev_s]
+                    if prior_revs:
+                        direct_sp = sp_map.get((ep_s, max(prior_revs)))
+                if direct_sp is not None:
+                    if sup_z_raw is None:
+                        sup_z_raw = direct_sp[0]
+                    sup_planes_out = tuple(dict(pl) for pl in direct_sp[1])
             if sup_z_raw is None:
                 sup_z_raw = self._last_support_plane_z_m
+            if not sup_planes_out and snap.cursor == head.cursor:
+                sup_planes_out = tuple(dict(pl) for pl in getattr(self, "_last_support_planes", ()))
             sup_z_out = round(float(sup_z_raw), 6) if sup_z_raw is not None else None
             if snap.cursor == head.cursor and self._last_camera_views:
                 cam_ids = sorted(str(c) for c in self._last_camera_views.keys())
@@ -115,6 +131,7 @@ class VolumetricQueriesMixin:
                 return {
                     "cursor": self._cursor_dict(snap.cursor),
                     "support_plane_z_m": sup_z_out,
+                    "support_planes": [dict(pl) for pl in sup_planes_out],
                     "camera_ids": cam_ids,
                     "entity_state": _ser_state(st),
                 }
@@ -134,6 +151,7 @@ class VolumetricQueriesMixin:
             return {
                 "cursor": self._cursor_dict(snap.cursor),
                 "support_plane_z_m": sup_z_out,
+                "support_planes": [dict(pl) for pl in sup_planes_out],
                 "camera_ids": cam_ids,
                 "ambiguous_entity_ids": ambiguous_ids,
                 "entity_states_3d": ser_entities,
@@ -380,13 +398,14 @@ class VolumetricQueriesMixin:
             )
             eff_held_ids: list[str] = list(dict.fromkeys([*(str(e) for e in held_entity_ids), *auto_held_ids]))
             waypoints_pos_only = bool(waypoints) and all(np.asarray(wp).shape == (3,) for wp in waypoints)
-            resolved_held_obb, resolved_held_obb_frame, auto_held_obb_entity, _ = self._resolve_held_obb_locked(
+            resolved_held_obb, resolved_held_obb_frame, auto_held_obb_entity, _, held_resolve_meta = self._resolve_held_obb_locked(
                 snap,
                 held_obb,
                 eff_held_ids=eff_held_ids,
                 held_obb_frame=held_obb_frame,
                 waypoints_pos_only=waypoints_pos_only,
                 allow_entity_id_string=False,
+                first_effector_pose_se3=(waypoints[0] if waypoints else None),
             )
             eff_support_z = (
                 float(support_plane_z_m)
@@ -469,7 +488,9 @@ class VolumetricQueriesMixin:
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
                     verdict,
-                    metrics=MappingProxyType({**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity}),
+                    metrics=MappingProxyType(
+                        {**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity, **held_resolve_meta}
+                    ),
                 )
             return verdict
 
@@ -512,7 +533,9 @@ class VolumetricQueriesMixin:
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
                     verdict,
-                    metrics=MappingProxyType({**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity}),
+                    metrics=MappingProxyType(
+                        {**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity, **held_resolve_meta}
+                    ),
                 )
             return verdict
         except KeyError as exc:

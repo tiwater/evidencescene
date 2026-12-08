@@ -157,11 +157,150 @@ def _estimate_open_backdrop_support_z(pts_w: np.ndarray) -> float:
     return float(z_p05)
 
 
+def _plane_xy_bounds_from_points(pts_w: np.ndarray, z_m: float, tol_m: float = 0.025) -> tuple[float, float, float, float] | None:
+    n = len(pts_w)
+    if n < 3:
+        return None
+    step = 4 if n > 4096 else 1
+    sub = pts_w[::step] if step > 1 else pts_w
+    m = np.abs(sub[:, 2] - float(z_m)) <= float(tol_m)
+    if int(np.count_nonzero(m)) < 3:
+        return None
+    xs = sub[:, 0][m]
+    ys = sub[:, 1][m]
+    return (
+        round(float(xs.min()), 5),
+        round(float(xs.max()), 5),
+        round(float(ys.min()), 5),
+        round(float(ys.max()), 5),
+    )
+
+
+def _eval_plane_reach_intersection(
+    plane: Mapping[str, Any],
+    reach_envelopes: Sequence[Mapping[str, Any]],
+) -> tuple[bool, float, bool, float | None]:
+    """Compute exact 2D/3D reach-envelope intersection for a detected horizontal plane.
+
+    Returns ``(intersects_reach, reachable_area_m2, intersects_3d, min_effector_z_gap_m)``.
+    """
+    pz = float(plane["z_m"])
+    sheet_mask = plane.get("_sheet_mask_2d")
+    if sheet_mask is None:
+        sheet_mask = plane.get("mask_2d")
+    eff_c = float(plane.get("cell_m", 0.018))
+    area_total = float(plane.get("inlier_area_m2", plane.get("area_m2", 0.0)))
+    has_eff_xyz = any(env.get("effector_xyz_m") is not None for env in reach_envelopes)
+
+    min_eff_z_gap: float | None = None
+    for env in reach_envelopes:
+        ez_raw = env.get("effector_xyz_m")
+        if ez_raw is not None:
+            gap = float(ez_raw[2]) - pz
+            if min_eff_z_gap is None or abs(gap) < abs(min_eff_z_gap):
+                min_eff_z_gap = gap
+
+    if sheet_mask is not None and np.any(sheet_mask):
+        ox, oy = plane["origin_xy"]
+        ys, xs = np.nonzero(sheet_mask)
+        cx_cells = float(ox) + (xs.astype(np.float64) + 0.5) * eff_c
+        cy_cells = float(oy) + (ys.astype(np.float64) + 0.5) * eff_c
+        in_xy = np.zeros(len(xs), dtype=bool)
+        in_3d = np.zeros(len(xs), dtype=bool)
+        for env in reach_envelopes:
+            cxy = env.get("center_xy_m")
+            if cxy is None:
+                continue
+            ecx, ecy = float(cxy[0]), float(cxy[1])
+            r_min = max(0.0, float(env.get("r_min_m", 0.0)))
+            r_max = max(r_min + 0.02, float(env.get("r_max_m", 0.85)))
+            d_xy = np.hypot(cx_cells - ecx, cy_cells - ecy)
+            env_xy = (d_xy >= max(0.0, r_min - 0.02)) & (d_xy <= (r_max + 0.02))
+            in_xy |= env_xy
+            eff_xyz = env.get("effector_xyz_m")
+            if eff_xyz is not None:
+                ex, ey, ez = float(eff_xyz[0]), float(eff_xyz[1]), float(eff_xyz[2])
+                r_3d_max = max(0.75, r_max)
+                d_3d = np.sqrt((cx_cells - ex) ** 2 + (cy_cells - ey) ** 2 + (pz - ez) ** 2)
+                # Work surface must lie at/below effector (+12 cm tolerance) and within 3D arm envelope
+                env_3d = env_xy & (pz <= ez + 0.12) & (d_3d <= r_3d_max)
+                in_3d |= env_3d
+            else:
+                in_3d |= env_xy
+        cell_area = eff_c * eff_c
+        xy_area = float(np.count_nonzero(in_xy)) * cell_area
+        area_3d = float(np.count_nonzero(in_3d)) * cell_area
+        min_hit_area = min(0.010, max(cell_area, 0.25 * max(area_total, cell_area)))
+        inter_xy = bool(xy_area >= min_hit_area and np.any(in_xy))
+        inter_3d = bool(area_3d >= min_hit_area and np.any(in_3d))
+        eff_area = area_3d if has_eff_xyz else xy_area
+        eff_inter = inter_3d if has_eff_xyz else inter_xy
+        return eff_inter, round(eff_area, 5), inter_3d, min_eff_z_gap
+
+    # Fallback when no 2D sheet mask exists (e.g. explicit plane_hint or sparse points): check AABB-annulus overlap.
+    xy_b = plane.get("xy_bounds_m")
+    if xy_b is None or len(xy_b) != 4:
+        return False, 0.0, False, min_eff_z_gap
+    x0, x1, y0, y1 = (float(v) for v in xy_b)
+    inter_xy = False
+    inter_3d = False
+    for env in reach_envelopes:
+        cxy = env.get("center_xy_m")
+        if cxy is None:
+            continue
+        ecx, ecy = float(cxy[0]), float(cxy[1])
+        r_min = max(0.0, float(env.get("r_min_m", 0.0)))
+        r_max = max(r_min + 0.02, float(env.get("r_max_m", 0.85)))
+        nx = min(max(ecx, x0), x1)
+        ny = min(max(ecy, y0), y1)
+        d_min = math.hypot(nx - ecx, ny - ecy)
+        d_max = max(
+            math.hypot(px - ecx, py - ecy)
+            for px in (x0, x1)
+            for py in (y0, y1)
+        )
+        if d_min <= (r_max + 0.02) and d_max >= max(0.0, r_min - 0.02):
+            inter_xy = True
+            eff_xyz = env.get("effector_xyz_m")
+            if eff_xyz is not None:
+                ex, ey, ez = float(eff_xyz[0]), float(eff_xyz[1]), float(eff_xyz[2])
+                nx_e = min(max(ex, x0), x1)
+                ny_e = min(max(ey, y0), y1)
+                d3_min = math.sqrt((nx_e - ex) ** 2 + (ny_e - ey) ** 2 + (pz - ez) ** 2)
+                if pz <= ez + 0.12 and d3_min <= max(0.75, r_max):
+                    inter_3d = True
+            else:
+                inter_3d = True
+    eff_inter = inter_3d if has_eff_xyz else inter_xy
+    return eff_inter, round(area_total if eff_inter else 0.0, 5), inter_3d, min_eff_z_gap
+
+
+def serialize_support_planes(planes: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], ...]:
+    """Serialize detected horizontal support planes into JSON-safe Layer-0 descriptors."""
+    out: list[dict[str, Any]] = []
+    for pl in planes:
+        xy_b = pl.get("xy_bounds_m")
+        out.append(
+            {
+                "plane_id": str(pl.get("plane_id", "plane:0")),
+                "z_m": round(float(pl.get("z_m", 0.0)), 5),
+                "xy_bounds_m": [round(float(v), 5) for v in xy_b[:4]] if xy_b is not None and len(xy_b) == 4 else None,
+                "inlier_area_m2": round(float(pl.get("inlier_area_m2", pl.get("area_m2", 0.0))), 5),
+                "intersects_reach_envelope": pl.get("intersects_reach_envelope"),
+                "reachable_area_m2": (
+                    round(float(pl["reachable_area_m2"]), 5) if pl.get("reachable_area_m2") is not None else None
+                ),
+            }
+        )
+    return tuple(out)
+
+
 def _detect_support_planes(
     pts_w: np.ndarray,
     *,
     explicit_support_z_m: float | None = None,
     open_backdrop: bool = False,
+    reach_envelopes: Sequence[Mapping[str, Any]] | None = None,
     min_plane_area_m2: float = 0.035,
     min_plane_major_span_m: float = 0.20,
     min_plane_minor_span_m: float = 0.12,
@@ -172,10 +311,72 @@ def _detect_support_planes(
 
     Uses 4-connected planar-sheet area, span, and compactness checks so collections of small
     same-height objects (e.g. tabletop blocks) or thin vertical walls are never mistaken for a shelf.
+    When ``reach_envelopes`` is supplied (derived from registered ``RobotSpec`` / ``RobotState``)
+    and ``explicit_support_z_m`` is ``None``, selects the primary support plane from horizontal
+    sheets intersecting the reachable workspace rather than an unreachable room floor or backdrop.
     """
+    env_list = [dict(e) for e in (reach_envelopes or ()) if isinstance(e, Mapping) and e.get("center_xy_m") is not None]
+
+    def _finalize_planes(planes_in: list[dict[str, Any]], *, explicit_primary: bool) -> tuple[float, list[dict[str, Any]]]:
+        if not env_list:
+            for k, pl in enumerate(planes_in):
+                pl["plane_id"] = f"plane:{k}"
+                pl.setdefault("inlier_area_m2", round(float(pl.get("area_m2", 0.0)), 5))
+                pl.setdefault("xy_bounds_m", None)
+                pl["intersects_reach_envelope"] = None
+                pl["reachable_area_m2"] = None
+                pl.pop("_sheet_mask_2d", None)
+            return float(planes_in[0]["z_m"]), planes_in
+
+        scored: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        has_eff = any(e.get("effector_xyz_m") is not None for e in env_list)
+        for idx_p, pl in enumerate(planes_in):
+            inter, r_area, inter_3d, eff_z_gap = _eval_plane_reach_intersection(pl, env_list)
+            pl["intersects_reach_envelope"] = bool(inter)
+            pl["reachable_area_m2"] = round(float(r_area), 5)
+            pl.setdefault("inlier_area_m2", round(float(pl.get("area_m2", 0.0)), 5))
+            pl.setdefault("xy_bounds_m", None)
+            pl.pop("_sheet_mask_2d", None)
+            if explicit_primary and idx_p == 0:
+                rank_key: tuple[Any, ...] = (-1, 0, 0, 0.0, float(pl["z_m"]))
+            elif inter:
+                # Prefer reachable sheets; bucket reachable area in 4 cm^2*100 = 0.04 m^2 bands so a dominant
+                # reachable work surface wins over a tiny floor edge, while near-equal reachable tiers break
+                # ties by closeness below effector Z (when effector poses are known) or lower Z.
+                area_bucket = -int(round(r_area / 0.04))
+                gap_key = (
+                    (0 if eff_z_gap >= -0.02 else 1, abs(eff_z_gap))
+                    if (has_eff and eff_z_gap is not None)
+                    else (0, float(pl["z_m"]))
+                )
+                rank_key = (0, 0 if inter_3d else 1, area_bucket, gap_key[0], gap_key[1], float(pl["z_m"]))
+            else:
+                rank_key = (1, 1, 0, 0, float(pl["z_m"]), float(pl["z_m"]))
+            scored.append((rank_key, pl))
+
+        scored.sort(key=lambda item: item[0])
+        ordered = [pl for _, pl in scored]
+        for k, pl in enumerate(ordered):
+            pl["plane_id"] = f"plane:{k}"
+        return float(ordered[0]["z_m"]), ordered
+
     if len(pts_w) < 16:
         z0 = float(explicit_support_z_m) if explicit_support_z_m is not None else (float(np.min(pts_w[:, 2])) if len(pts_w) else 0.0)
-        return z0, [{"plane_id": "plane:0", "z_m": z0, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}]
+        return _finalize_planes(
+            [
+                {
+                    "plane_id": "plane:0",
+                    "z_m": z0,
+                    "mask_2d": None,
+                    "origin_xy": (0.0, 0.0),
+                    "cell_m": sheet_cell_m,
+                    "area_m2": 0.0,
+                    "inlier_area_m2": 0.0,
+                    "xy_bounds_m": _plane_xy_bounds_from_points(pts_w, z0),
+                }
+            ],
+            explicit_primary=explicit_support_z_m is not None,
+        )
 
     z = pts_w[:, 2]
     min_bin_pts = max(48, int(0.025 * len(pts_w)))
@@ -184,7 +385,21 @@ def _detect_support_planes(
         # Fast path: if too few points lie separated from the explicit support plane to form
         # a secondary shelf/tier, skip 2D planar-sheet labeling completely (bit-exact behavior).
         if int(np.count_nonzero(np.abs(z - exp_z) >= (min_plane_separation_m - 0.015))) < min_bin_pts:
-            return exp_z, [{"plane_id": "plane:0", "z_m": exp_z, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}]
+            return _finalize_planes(
+                [
+                    {
+                        "plane_id": "plane:0",
+                        "z_m": exp_z,
+                        "mask_2d": None,
+                        "origin_xy": (0.0, 0.0),
+                        "cell_m": sheet_cell_m,
+                        "area_m2": 0.0,
+                        "inlier_area_m2": 0.0,
+                        "xy_bounds_m": _plane_xy_bounds_from_points(pts_w, exp_z),
+                    }
+                ],
+                explicit_primary=True,
+            )
 
     z_lo, z_hi = _fast_quantiles_1d(z, (0.005, 0.995))
     detected: list[dict[str, Any]] = []
@@ -268,15 +483,25 @@ def _detect_support_planes(
             z_med = float(np.median(z_sheet))
             if any(abs(z_med - d["z_m"]) < min_plane_separation_m for d in detected):
                 continue
+            ys_s, xs_s = np.nonzero(keep_sheet_mask)
+            xy_bounds = (
+                round(ox + int(xs_s.min()) * eff_c, 5),
+                round(ox + (int(xs_s.max()) + 1) * eff_c, 5),
+                round(oy + int(ys_s.min()) * eff_c, 5),
+                round(oy + (int(ys_s.max()) + 1) * eff_c, 5),
+            )
             dil_mask = ndimage.binary_dilation(keep_sheet_mask, iterations=1)
             detected.append(
                 {
                     "plane_id": "",
                     "z_m": z_med,
                     "mask_2d": dil_mask,
+                    "_sheet_mask_2d": keep_sheet_mask,
                     "origin_xy": (ox, oy),
                     "cell_m": eff_c,
                     "area_m2": float(total_sheet_area),
+                    "inlier_area_m2": round(float(total_sheet_area), 5),
+                    "xy_bounds_m": xy_bounds,
                 }
             )
 
@@ -291,20 +516,42 @@ def _detect_support_planes(
             base_pl = detected.pop(matched_idx)
             base_pl["z_m"] = exp_z
         else:
-            base_pl = {"plane_id": "plane:0", "z_m": exp_z, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}
+            base_pl = {
+                "plane_id": "plane:0",
+                "z_m": exp_z,
+                "mask_2d": None,
+                "origin_xy": (0.0, 0.0),
+                "cell_m": sheet_cell_m,
+                "area_m2": 0.0,
+                "inlier_area_m2": 0.0,
+                "xy_bounds_m": _plane_xy_bounds_from_points(pts_w, exp_z),
+            }
         extras = [pl for pl in detected if abs(pl["z_m"] - exp_z) >= min_plane_separation_m]
         extras.sort(key=lambda pl: pl["z_m"])
-        base_pl["plane_id"] = "plane:0"
-        planes = [base_pl]
-        for k, pl in enumerate(extras, start=1):
-            pl["plane_id"] = f"plane:{k}"
-            planes.append(pl)
-        return exp_z, planes
+        return _finalize_planes([base_pl, *extras], explicit_primary=True)
 
     if not detected:
         if open_backdrop:
             z0 = _estimate_open_backdrop_support_z(pts_w)
-            return z0, [
+            return _finalize_planes(
+                [
+                    {
+                        "plane_id": "plane:0",
+                        "z_m": z0,
+                        "mask_2d": None,
+                        "origin_xy": (0.0, 0.0),
+                        "cell_m": sheet_cell_m,
+                        "area_m2": 0.0,
+                        "inlier_area_m2": 0.0,
+                        "xy_bounds_m": _plane_xy_bounds_from_points(pts_w, z0),
+                        "unrendered_open_backdrop": True,
+                    }
+                ],
+                explicit_primary=False,
+            )
+        z0 = _estimate_support_plane_z(pts_w)
+        return _finalize_planes(
+            [
                 {
                     "plane_id": "plane:0",
                     "z_m": z0,
@@ -312,11 +559,12 @@ def _detect_support_planes(
                     "origin_xy": (0.0, 0.0),
                     "cell_m": sheet_cell_m,
                     "area_m2": 0.0,
-                    "unrendered_open_backdrop": True,
+                    "inlier_area_m2": 0.0,
+                    "xy_bounds_m": _plane_xy_bounds_from_points(pts_w, z0),
                 }
-            ]
-        z0 = _estimate_support_plane_z(pts_w)
-        return z0, [{"plane_id": "plane:0", "z_m": z0, "mask_2d": None, "origin_xy": (0.0, 0.0), "cell_m": sheet_cell_m, "area_m2": 0.0}]
+            ],
+            explicit_primary=False,
+        )
 
     detected.sort(key=lambda pl: pl["z_m"])
     if open_backdrop:
@@ -342,17 +590,13 @@ def _detect_support_planes(
                 "origin_xy": (0.0, 0.0),
                 "cell_m": sheet_cell_m,
                 "area_m2": 0.0,
+                "inlier_area_m2": 0.0,
+                "xy_bounds_m": _plane_xy_bounds_from_points(pts_w, z_bot),
                 "unrendered_open_backdrop": True,
             }
             elevated = [pl for pl in detected if float(pl["z_m"]) >= z_bot + min_plane_separation_m]
-            planes_ob = [base_ob]
-            for k, pl in enumerate(elevated, start=1):
-                pl["plane_id"] = f"plane:{k}"
-                planes_ob.append(pl)
-            return float(z_bot), planes_ob
-    for k, pl in enumerate(detected):
-        pl["plane_id"] = f"plane:{k}"
-    return float(detected[0]["z_m"]), detected
+            return _finalize_planes([base_ob, *elevated], explicit_primary=False)
+    return _finalize_planes(detected, explicit_primary=False)
 
 
 

@@ -481,6 +481,40 @@ def prune_sam3_tracker_session(
 class SAM3ConceptSegmenter:
     """Single-frame open-vocabulary Promptable Concept Segmentation backed by `facebook/sam3`."""
 
+    @classmethod
+    def check_dependencies(cls) -> tuple[bool, str | None]:
+        """Preflight optional runtime dependencies without loading model weights or touching network."""
+        import importlib
+        import importlib.util
+
+        if importlib.util.find_spec("torch") is None:
+            return (
+                False,
+                "Missing required dependency `torch`. Install optional extra `evidencescene[sam3]`.",
+            )
+        if importlib.util.find_spec("transformers") is None:
+            return (
+                False,
+                "Missing required dependency `transformers >= 5.0` with Sam3Model/Sam3Processor support. "
+                "Install optional extra `evidencescene[sam3]`.",
+            )
+        try:
+            tf = importlib.import_module("transformers")
+            missing = [name for name in ("Sam3Model", "Sam3Processor") if not hasattr(tf, name)]
+            if missing:
+                tf_ver = getattr(tf, "__version__", "unknown")
+                return (
+                    False,
+                    f"`transformers` ({tf_ver}) does not expose {', '.join(missing)}; "
+                    "requires `transformers >= 5.0` (`evidencescene[sam3]`).",
+                )
+        except Exception as exc:
+            return (
+                False,
+                f"Failed to import `transformers` Sam3Model/Sam3Processor: {type(exc).__name__}: {exc}",
+            )
+        return (True, None)
+
     def __init__(
         self,
         *,

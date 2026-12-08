@@ -100,6 +100,8 @@ class EvidenceSceneRuntime(
         self._tracker_4d = DynamicTracker4D()
         self._vo_adapter = RgbdVisualOdometryAdapter(schur_gate_fn=evaluate_schur_observability_gate)
         self._last_support_plane_z_m: float = 0.0
+        self._last_support_planes: tuple[dict[str, Any], ...] = ()
+        self._support_planes_by_cursor: dict[tuple[int, int], tuple[float, tuple[dict[str, Any], ...]]] = {}
         self._geom_epoch = 1
         self._geom_version = 0
         self._ingest_seq = 0
@@ -314,6 +316,8 @@ class EvidenceSceneRuntime(
             self._tracker_4d.reset()
             self._vo_adapter.reset()
             self._last_support_plane_z_m = 0.0
+            self._last_support_planes = ()
+            self._support_planes_by_cursor.clear()
             self._geom_epoch += 1
             self._geom_version = 0
             self._next_entity_seq = 0

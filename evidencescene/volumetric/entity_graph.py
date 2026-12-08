@@ -50,6 +50,7 @@ from evidencescene.volumetric.geometry_ops import (
     _xy_overlap_ratio,
     _xy_pca_extents,
     fit_oriented_box_3d,
+    serialize_support_planes,
 )
 from evidencescene.volumetric.graph_types import (
     DELTA_CLASSES,
@@ -112,6 +113,7 @@ def build_volumetric_entity_graph(
     registered_receptacles: Sequence[Mapping[str, Any]] = (),
     receptacle_residual_min_height_m: float | None = None,
     anti_split_3d: str | bool = "annotate",
+    reach_envelopes: Sequence[Mapping[str, Any]] | None = None,
 ) -> VolumetricEntityGraphResult:
     """Build persistent multi-view ``ObjectState3D`` map + physical ``VolumetricRelationEdge`` graph.
 
@@ -201,6 +203,7 @@ def build_volumetric_entity_graph(
         all_pts,
         explicit_support_z_m=support_plane_z_m,
         open_backdrop=has_open_backdrop,
+        reach_envelopes=reach_envelopes,
     )
     unrendered_open_backdrop = bool(support_planes and support_planes[0].get("unrendered_open_backdrop", False))
 
@@ -1222,12 +1225,14 @@ def build_volumetric_entity_graph(
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     pile_unmerged_count = sum(1 for st in states_3d.values() if "rgbd_pile_unmerged" in st.provenance_sources)
+    serialized_planes = serialize_support_planes(support_planes)
     return VolumetricEntityGraphResult(
         entity_states_3d=MappingProxyType(states_3d),
         relation_edges=tuple(relation_edges),
         support_plane_z_m=z_plane,
         mode=mode,
         latency_ms=elapsed_ms,
+        support_planes=serialized_planes,
         metrics={
             "camera_count": len(views),
             "resolutions": resolutions,
@@ -1253,6 +1258,7 @@ def build_volumetric_entity_graph(
             "monocular_2d_table_contacts": monocular_contacts,
             "roi_clipped": roi_bounds_m is not None,
             "support_planes_z_m": [round(float(pl["z_m"]), 5) for pl in support_planes],
+            "support_planes": list(serialized_planes),
             "open_backdrop_support_fallback": bool(unrendered_open_backdrop),
             "next_entity_seq": int(next_seq),
         },

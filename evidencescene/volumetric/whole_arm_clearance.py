@@ -33,11 +33,13 @@ from evidencescene.volumetric.clearance_primitives import (
     _classify_probes_in_self_robot_capsules,
     _classify_probes_observed_free,
     _classify_probes_observed_free_detailed,
+    _classify_unobserved_probes_cause,
     _normalize_waypoint_se3,
     _obb_local_probes_from_parts,
     mask_points_in_world_capsules,
     normalize_world_capsules,
     robot_capsule_pad_m,
+    summarize_camera_repositioning,
 )
 from evidencescene.volumetric.geometry_ops import (
     _classify_swept_collision_phase,
@@ -707,9 +709,13 @@ def evaluate_whole_arm_clearance(
     safe_frac = (safe_dist / total_length) if total_length > 1e-9 else (1.0 if overall_decision == "clear" else 0.0)
     safe_frac = float(np.clip(safe_frac, 0.0, 1.0))
 
+    can_reposition, rec_cam_role, rec_cam_id = summarize_camera_repositioning(active_views)
+    unknown_cause: str | None = None
+    unknown_cause_counts: dict[str, int] | None = None
     reobs_hint: dict[str, Any] | None = None
     if overall_decision == "unknown":
         if overall_reason == "whole_arm_keyframe_rotation_exceeds_chord_bound":
+            unknown_cause = "no_observation"
             reobs_hint = {
                 "missing_evidence": ["dense_whole_arm_fk_keyframes"],
                 "target_entity_id": None,
@@ -722,21 +728,41 @@ def evaluate_whole_arm_clearance(
                     f"(limit {math.degrees(max_rot_limit):.1f} deg, est. chord error {max_chord_err_obs * 1000.0:.1f} mm). "
                     "Densify FK keyframes along rotational arcs before certifying clearance."
                 ),
+                "unknown_cause": unknown_cause,
+                "camera_repositioning_supported": can_reposition,
             }
         else:
             if unobserved_pocket_pts:
-                u_ctr = tuple(float(v) for v in np.median(np.vstack(unobserved_pocket_pts), axis=0))
+                all_u = np.vstack(unobserved_pocket_pts)
+                u_ctr = tuple(float(v) for v in np.median(all_u, axis=0))
             else:
                 u_ctr = tuple(float(v) for v in last_tip)
+                all_u = np.asarray([u_ctr], dtype=np.float64)
+            unknown_cause, unknown_cause_counts = _classify_unobserved_probes_cause(
+                all_u,
+                active_views,
+                ray_free_margin_m=ray_free_margin_m,
+            )
+            hint_reason = (
+                "Inspect occluded/unobserved volume along whole-arm trajectory before execution."
+                if can_reposition
+                else f"Whole-arm trajectory enters unobserved space ({unknown_cause}); all active cameras are fixed-mount so active camera repositioning is unavailable."
+            )
             reobs_hint = {
                 "missing_evidence": ["unobserved_whole_arm_corridor_volume"],
                 "target_entity_id": None,
                 "region_id": None,
-                "recommended_camera_role": "mobile",
-                "recommended_camera_id": None,
-                "recommended_viewpoint_xyz_m": [round(u_ctr[0], 4), round(u_ctr[1], 4), round(u_ctr[2] + 0.30, 4)],
-                "reason": "Inspect occluded/unobserved volume along whole-arm trajectory before execution.",
+                "recommended_camera_role": rec_cam_role if can_reposition else None,
+                "recommended_camera_id": rec_cam_id if can_reposition else None,
+                "recommended_viewpoint_xyz_m": (
+                    [round(u_ctr[0], 4), round(u_ctr[1], 4), round(u_ctr[2] + 0.30, 4)]
+                    if can_reposition
+                    else None
+                ),
+                "reason": hint_reason,
                 "unobserved_centroid_xyz_m": [round(v, 5) for v in u_ctr],
+                "unknown_cause": unknown_cause,
+                "camera_repositioning_supported": can_reposition,
             }
 
     collision_phase, dist_to_goal_m = _classify_swept_collision_phase(
@@ -750,6 +776,33 @@ def evaluate_whole_arm_clearance(
         max_capsule_radius_m=max_rad,
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    wa_metrics: dict[str, Any] = {
+        "query_kind": "whole_arm",
+        "frame_count": len(norm_frames),
+        "pose_slice_count": p_tot,
+        "clearance_field_version": resolved_version,
+        "occupied_voxel_count": int(len(occ_xyz)),
+        "excluded_held_voxel_count": int(excluded_held_voxels),
+        "excluded_held_entity_ids": list(effective_exclude_ids),
+        "swept_held_obb": held_obb is not None,
+        "max_link_rotation_rad": round(float(max_link_rot_obs), 5),
+        "max_link_rotation_limit_rad": round(float(max_rot_limit), 5),
+        "max_chord_error_m": round(float(max_chord_err_obs), 5),
+        "excluded_robot_capsule_voxel_count": int(
+            excluded_robot_capsule_voxels + snap_robot_filtered_points
+        ),
+        "excluded_support_voxel_count": int(excluded_support_voxels),
+        "excluded_goal_voxel_count": int(excluded_goal_voxels),
+        "excluded_goal_entity_ids": sorted(goal_excl_ids),
+        "far_plane_free_probe_count": int(far_plane_free_probes),
+        "collision_phase": collision_phase,
+        "distance_to_goal_m": round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
+        "unknown_cause": unknown_cause,
+        "camera_repositioning_supported": can_reposition,
+        "elapsed_ms": round(float(elapsed_ms), 3),
+    }
+    if unknown_cause_counts is not None:
+        wa_metrics["unknown_cause_counts"] = unknown_cause_counts
     return SweptCollisionVerdict(
         cursor=cursor,
         decision=overall_decision,
@@ -767,29 +820,7 @@ def evaluate_whole_arm_clearance(
         reason=overall_reason,
         collision_phase=collision_phase,
         distance_to_goal_m=round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
-        metrics=MappingProxyType(
-            {
-                "query_kind": "whole_arm",
-                "frame_count": len(norm_frames),
-                "pose_slice_count": p_tot,
-                "clearance_field_version": resolved_version,
-                "occupied_voxel_count": int(len(occ_xyz)),
-                "excluded_held_voxel_count": int(excluded_held_voxels),
-                "excluded_held_entity_ids": list(effective_exclude_ids),
-                "swept_held_obb": held_obb is not None,
-                "max_link_rotation_rad": round(float(max_link_rot_obs), 5),
-                "max_link_rotation_limit_rad": round(float(max_rot_limit), 5),
-                "max_chord_error_m": round(float(max_chord_err_obs), 5),
-                "excluded_robot_capsule_voxel_count": int(
-                    excluded_robot_capsule_voxels + snap_robot_filtered_points
-                ),
-                "excluded_support_voxel_count": int(excluded_support_voxels),
-                "excluded_goal_voxel_count": int(excluded_goal_voxels),
-                "excluded_goal_entity_ids": sorted(goal_excl_ids),
-                "far_plane_free_probe_count": int(far_plane_free_probes),
-                "collision_phase": collision_phase,
-                "distance_to_goal_m": round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
-                "elapsed_ms": round(float(elapsed_ms), 3),
-            }
-        ),
+        unknown_cause=unknown_cause,
+        camera_repositioning_supported=can_reposition,
+        metrics=MappingProxyType(wa_metrics),
     )

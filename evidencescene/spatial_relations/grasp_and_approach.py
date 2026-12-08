@@ -24,9 +24,11 @@ from evidencescene.spatial_relations.types import (
 )
 from evidencescene.spatial_state import SceneCursor
 from evidencescene.volumetric.clearance_primitives import (
+    _classify_unobserved_probes_cause,
     mask_points_in_world_capsules,
     normalize_world_capsules,
     robot_capsule_pad_m,
+    summarize_camera_repositioning,
 )
 
 
@@ -102,9 +104,13 @@ class GraspApproachMixin:
                 freshness_status="unknown",
                 reason="no_published_scene_revision",
                 missing_evidence=("scene_observation",),
+                unknown_cause="no_observation",
+                camera_repositioning_supported=False,
             )
 
         active_cams = list(rec.views.keys())
+        active_views_list = [rec.views[c] for c in active_cams]
+        can_reposition, rec_cam_role, rec_cam_id = summarize_camera_repositioning(active_views_list)
         supporting = tuple(rec.supporting[c] for c in active_cams)
         fresh_status, fresh_missing, fresh_metrics = self._check_freshness(
             rec, active_cams, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns
@@ -124,7 +130,9 @@ class GraspApproachMixin:
                 freshness_status=fresh_status,
                 reason="observation_not_fresh_for_approach_clearance",
                 missing_evidence=tuple(fresh_missing),
-                metrics=fresh_metrics,
+                metrics={**fresh_metrics, "unknown_cause": "no_observation", "camera_repositioning_supported": can_reposition},
+                unknown_cause="no_observation",
+                camera_repositioning_supported=can_reposition,
             )
 
         self._verify_registered_depths(rec, active_cams)
@@ -426,6 +434,7 @@ class GraspApproachMixin:
             "effective_corridor_radius_m": round(eff_corridor_radius, 5),
             "observed_free_far_plane_samples": int(far_plane_free_samples),
             "far_plane_free_space_used": bool(far_plane_free_samples > 0),
+            "camera_repositioning_supported": can_reposition,
             "fabricated_depth": False,
         }
         max_safe = 0.0
@@ -449,8 +458,24 @@ class GraspApproachMixin:
                     freshness_status=fresh_status,
                     reason="obstacle_surface_measured_in_approach_corridor",
                     metrics={**fresh_metrics, **held_meta, "corridor_steps": len(dists), "blocked_step_index": step_i},
+                    unknown_cause=None,
+                    camera_repositioning_supported=can_reposition,
                 )
             if not free_any[sl].all():
+                unobs_pts = all_pts[~free_any]
+                if len(unobs_pts) == 0:
+                    unobs_pts = all_pts[sl]
+                u_ctr = tuple(round(float(v), 5) for v in np.median(unobs_pts, axis=0))
+                u_cause, u_counts = _classify_unobserved_probes_cause(
+                    unobs_pts,
+                    active_views_list,
+                    ray_free_margin_m=0.015,
+                )
+                hint_reason = (
+                    "Observe unobserved segment of approach corridor before dispatching motion."
+                    if can_reposition
+                    else f"Approach corridor enters unobserved space ({u_cause}); all active cameras are fixed-mount so active camera repositioning is unavailable."
+                )
                 return ApproachClearanceVerdict(
                     decision="unknown",
                     start_xyz_m=tuple(float(v) for v in start),
@@ -469,12 +494,28 @@ class GraspApproachMixin:
                         missing_evidence=("corridor_depth_coverage",),
                         target_entity_id=None,
                         region_id=None,
-                        recommended_camera_role="mobile",
-                        recommended_camera_id=self._select_mobile_camera_id(rec),
-                        recommended_viewpoint_xyz_m=tuple(float(v) for v in (start + 0.5 * delta + np.array([0.0, 0.0, 0.15]))),
-                        reason="Observe unobserved segment of approach corridor before dispatching motion.",
+                        recommended_camera_role=rec_cam_role if can_reposition else None,
+                        recommended_camera_id=rec_cam_id if can_reposition else None,
+                        recommended_viewpoint_xyz_m=(
+                            tuple(float(v) for v in (start + 0.5 * delta + np.array([0.0, 0.0, 0.15])))
+                            if can_reposition
+                            else None
+                        ),
+                        reason=hint_reason,
+                        unknown_cause=u_cause,
+                        camera_repositioning_supported=can_reposition,
+                        unobserved_centroid_xyz_m=u_ctr,
                     ),
-                    metrics={**fresh_metrics, **held_meta, "corridor_steps": len(dists), "unobserved_step_index": step_i},
+                    metrics={
+                        **fresh_metrics,
+                        **held_meta,
+                        "corridor_steps": len(dists),
+                        "unobserved_step_index": step_i,
+                        "unknown_cause": u_cause,
+                        "unknown_cause_counts": u_counts,
+                    },
+                    unknown_cause=u_cause,
+                    camera_repositioning_supported=can_reposition,
                 )
             max_safe = float(d)
 
@@ -492,6 +533,8 @@ class GraspApproachMixin:
             freshness_status=fresh_status,
             reason="approach_corridor_certified_free",
             metrics={**fresh_metrics, **held_meta, "corridor_steps": len(dists)},
+            unknown_cause=None,
+            camera_repositioning_supported=can_reposition,
         )
 
 

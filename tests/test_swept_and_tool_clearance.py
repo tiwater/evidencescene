@@ -52,6 +52,7 @@ from evidencescene.protocol import (
     SweptPathQuery,
     ToolTipQuery,
     TrackConfig,
+    WholeArmTrajectoryQuery,
 )
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.service import SceneHTTPServer, SceneService
@@ -2859,6 +2860,201 @@ def test_far_plane_invalid_mask_negative_and_out_of_range_depth_fail_closed() ->
             assert sw.metrics["fabricated_depth"] is False, (name, sw.metrics)
     finally:
         client.close()
+
+
+def test_clearance_unknown_cause_disambiguation_and_camera_mount_awareness() -> None:
+    """ClearanceReceipt natively disambiguates out_of_camera_fov / foreground_occlusion / depth_dropout / no_observation and camera mount capability."""
+    # Foreground opaque barrier wall at x in [0.12, 0.16], y in [-0.14, 0.14], z in [0.0, 0.24]
+    # Seen from fixed_world camera at (-0.30, 0.0, 0.20) looking toward (0.25, 0.0, 0.10):
+    # - Space strictly behind wall (x=0.28, y=0.0, z=0.10) is in-FOV and shadowed -> foreground_occlusion
+    # - Space far outside frustum (x=0.25, y=0.95, z=0.60) is outside FOV -> out_of_camera_fov
+    # - Open sky with NaN depth under far_plane_is_free_space=False (x=0.25, y=0.0, z=0.26) -> depth_dropout
+    wall = ((0.12, 0.16, -0.14, 0.14, 0.0, 0.24), (95, 115, 145))
+    cam_pos = (-0.30, 0.0, 0.20)
+    target = (0.25, 0.0, 0.10)
+    table_xy = (0.04, 0.45, -0.22, 0.22)
+
+    f_fixed_base = _render_open_backdrop_scene(
+        "fixed_cam",
+        cam_pos=cam_pos,
+        target=target,
+        table_xy=table_xy,
+        boxes=[wall],
+        backdrop_value=float("nan"),
+        far_plane_is_free_space=False,
+        observation_ns=1_000_000,
+    )
+    f_fixed = replace(f_fixed_base, mount="fixed_world")
+    f_wrist = replace(
+        _render_open_backdrop_scene(
+            "wrist_cam",
+            cam_pos=(-0.28, -0.02, 0.20),
+            target=target,
+            table_xy=table_xy,
+            boxes=[wall],
+            backdrop_value=float("nan"),
+            far_plane_is_free_space=False,
+            observation_ns=1_000_000,
+        ),
+        mount="wrist",
+    )
+
+    tool_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.025), 0.012)
+    occ_start, occ_end = (0.28, -0.02, 0.10), (0.28, 0.02, 0.10)
+    oof_start, oof_end = (0.25, 0.90, 0.65), (0.25, 0.96, 0.65)
+    drop_start, drop_end = (0.25, -0.02, 0.28), (0.25, 0.02, 0.28)
+    clear_start, clear_end = (0.02, -0.02, 0.12), (0.02, 0.02, 0.12)
+
+    svc = SceneService()
+    with SceneHTTPServer(svc, host="127.0.0.1", port=0) as srv:
+        client = SceneClient.connect(srv.url, use_shm=True)
+        try:
+            # 1. Empty scene (no ingested observations) -> no_observation, camera_repositioning_supported=False
+            sc_empty = client.open_scene("clr_cause_empty")
+            sw_empty = sc_empty.queries.check_clearance(
+                SweptPathQuery(waypoints=(_make_pose_at(clear_start), _make_pose_at(clear_end)), tool_capsule=tool_cap, held_obb=None)
+            )
+            assert sw_empty.status == "unknown", sw_empty
+            assert sw_empty.unknown_cause == "no_observation", sw_empty
+            assert sw_empty.camera_repositioning_supported is False
+            assert sw_empty.reobservation_hint is not None
+            assert sw_empty.reobservation_hint["unknown_cause"] == "no_observation"
+            assert sw_empty.reobservation_hint["camera_repositioning_supported"] is False
+            assert sw_empty.reobservation_hint["recommended_camera_role"] is None
+
+            tt_empty = sc_empty.queries.check_clearance(ToolTipQuery(tool_center_xyz_m=clear_start))
+            assert tt_empty.unknown_cause == "no_observation"
+            assert tt_empty.camera_repositioning_supported is False
+
+            # 2. Fixed-only rig (mount="fixed_world"): disambiguates all 3 projective causes & suppresses mobile hints
+            sc_fixed = client.open_scene("clr_cause_fixed")
+            sc_fixed.writer.ingest_frames(
+                [f_fixed],
+                config=IngestConfig(enable_entity_graph=False, enable_clearance_field=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+
+            # 2a. Clear baseline -> unknown_cause=None, camera_repositioning_supported=False
+            sw_clr = sc_fixed.queries.check_clearance(
+                SweptPathQuery(waypoints=(_make_pose_at(clear_start), _make_pose_at(clear_end)), tool_capsule=tool_cap, held_obb=None)
+            )
+            assert sw_clr.status == "clear", sw_clr
+            assert sw_clr.unknown_cause is None
+            assert sw_clr.camera_repositioning_supported is False
+
+            # 2b. Foreground occlusion behind opaque wall (SweptPathQuery + WholeArmTrajectoryQuery + CorridorQuery + ToolTipQuery)
+            sw_occ = sc_fixed.queries.check_clearance(
+                SweptPathQuery(waypoints=(_make_pose_at(occ_start), _make_pose_at(occ_end)), tool_capsule=tool_cap, held_obb=None)
+            )
+            assert sw_occ.status == "unknown", sw_occ
+            assert sw_occ.unknown_cause == "foreground_occlusion", sw_occ
+            assert sw_occ.camera_repositioning_supported is False
+            assert sw_occ.reobservation_hint is not None
+            assert sw_occ.reobservation_hint["unknown_cause"] == "foreground_occlusion"
+            assert sw_occ.reobservation_hint["camera_repositioning_supported"] is False
+            assert sw_occ.reobservation_hint["recommended_camera_role"] is None
+            assert sw_occ.reobservation_hint["recommended_camera_id"] is None
+            assert sw_occ.reobservation_hint["recommended_viewpoint_xyz_m"] is None
+
+            wa_occ = sc_fixed.queries.check_clearance(
+                WholeArmTrajectoryQuery(
+                    link_capsule_frames=(
+                        (Capsule3D(occ_start, (occ_start[0], occ_start[1], occ_start[2] + 0.03), 0.012),),
+                        (Capsule3D(occ_end, (occ_end[0], occ_end[1], occ_end[2] + 0.03), 0.012),),
+                    ),
+                    held_obb=None,
+                )
+            )
+            assert wa_occ.status == "unknown", wa_occ
+            assert wa_occ.unknown_cause == "foreground_occlusion", wa_occ
+            assert wa_occ.camera_repositioning_supported is False
+            assert wa_occ.reobservation_hint is not None
+            assert wa_occ.reobservation_hint["recommended_camera_role"] is None
+
+            corr_occ = sc_fixed.queries.check_clearance(
+                CorridorQuery(start_xyz_m=occ_start, target_xyz_m=occ_end, corridor_radius_m=0.012)
+            )
+            assert corr_occ.status == "unknown", corr_occ
+            assert corr_occ.unknown_cause == "foreground_occlusion", corr_occ
+            assert corr_occ.camera_repositioning_supported is False
+            assert corr_occ.reobservation_hint is not None
+            assert corr_occ.reobservation_hint["recommended_camera_role"] is None
+
+            tt_occ = sc_fixed.queries.check_clearance(ToolTipQuery(tool_center_xyz_m=occ_start))
+            assert tt_occ.status == "occluded_unknown", tt_occ
+            assert tt_occ.unknown_cause == "foreground_occlusion", tt_occ
+            assert tt_occ.camera_repositioning_supported is False
+
+            # 2c. Out of camera FOV
+            sw_oof = sc_fixed.queries.check_clearance(
+                SweptPathQuery(waypoints=(_make_pose_at(oof_start), _make_pose_at(oof_end)), tool_capsule=tool_cap, held_obb=None)
+            )
+            assert sw_oof.status == "unknown", sw_oof
+            assert sw_oof.unknown_cause == "out_of_camera_fov", sw_oof
+            assert sw_oof.camera_repositioning_supported is False
+            assert sw_oof.reobservation_hint is not None
+            assert sw_oof.reobservation_hint["unknown_cause"] == "out_of_camera_fov"
+
+            corr_oof = sc_fixed.queries.check_clearance(
+                CorridorQuery(start_xyz_m=oof_start, target_xyz_m=oof_end, corridor_radius_m=0.012)
+            )
+            assert corr_oof.status == "unknown", corr_oof
+            assert corr_oof.unknown_cause == "out_of_camera_fov", corr_oof
+            assert corr_oof.camera_repositioning_supported is False
+
+            tt_oof = sc_fixed.queries.check_clearance(ToolTipQuery(tool_center_xyz_m=oof_start))
+            assert tt_oof.status == "occluded_unknown", tt_oof
+            assert tt_oof.unknown_cause == "out_of_camera_fov", tt_oof
+            assert tt_oof.camera_repositioning_supported is False
+
+            # 2d. Depth dropout (in-FOV NaN without far_plane_is_free_space=True)
+            sw_drop = sc_fixed.queries.check_clearance(
+                SweptPathQuery(waypoints=(_make_pose_at(drop_start), _make_pose_at(drop_end)), tool_capsule=tool_cap, held_obb=None)
+            )
+            assert sw_drop.status == "unknown", sw_drop
+            assert sw_drop.unknown_cause == "depth_dropout", sw_drop
+            assert sw_drop.camera_repositioning_supported is False
+
+            corr_drop = sc_fixed.queries.check_clearance(
+                CorridorQuery(start_xyz_m=drop_start, target_xyz_m=drop_end, corridor_radius_m=0.012)
+            )
+            assert corr_drop.status == "unknown", corr_drop
+            assert corr_drop.unknown_cause == "depth_dropout", corr_drop
+
+            tt_drop = sc_fixed.queries.check_clearance(ToolTipQuery(tool_center_xyz_m=drop_start))
+            assert tt_drop.status == "occluded_unknown", tt_drop
+            assert tt_drop.unknown_cause == "depth_dropout", tt_drop
+
+            # 3. Mobile/wrist camera present -> camera_repositioning_supported=True and actionable wrist hint populated
+            sc_mob = client.open_scene("clr_cause_wrist")
+            sc_mob.writer.ingest_frames(
+                [f_fixed, f_wrist],
+                config=IngestConfig(enable_entity_graph=False, enable_clearance_field=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            sw_mob = sc_mob.queries.check_clearance(
+                SweptPathQuery(waypoints=(_make_pose_at(occ_start), _make_pose_at(occ_end)), tool_capsule=tool_cap, held_obb=None)
+            )
+            assert sw_mob.status == "unknown", sw_mob
+            assert sw_mob.unknown_cause == "foreground_occlusion"
+            assert sw_mob.camera_repositioning_supported is True
+            assert sw_mob.reobservation_hint is not None
+            assert sw_mob.reobservation_hint["camera_repositioning_supported"] is True
+            assert sw_mob.reobservation_hint["recommended_camera_role"] == "wrist"
+            assert sw_mob.reobservation_hint["recommended_camera_id"] == "wrist_cam"
+            assert sw_mob.reobservation_hint["recommended_viewpoint_xyz_m"] is not None
+
+            corr_mob = sc_mob.queries.check_clearance(
+                CorridorQuery(start_xyz_m=occ_start, target_xyz_m=occ_end, corridor_radius_m=0.012)
+            )
+            assert corr_mob.status == "unknown"
+            assert corr_mob.unknown_cause == "foreground_occlusion"
+            assert corr_mob.camera_repositioning_supported is True
+            assert corr_mob.reobservation_hint is not None
+            assert corr_mob.reobservation_hint["recommended_camera_role"] == "wrist"
+            assert corr_mob.reobservation_hint["recommended_camera_id"] == "wrist_cam"
+        finally:
+            client.close()
 
 
 

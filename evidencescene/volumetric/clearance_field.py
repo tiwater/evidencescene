@@ -39,6 +39,7 @@ from evidencescene.volumetric.clearance_primitives import (
     _classify_probes_in_self_robot_capsules,
     _classify_probes_observed_free,
     _classify_probes_observed_free_detailed,
+    _classify_unobserved_probes_cause,
     _freeze_view_adapter,
     _interpolate_se3_segment,
     _normalize_waypoint_se3,
@@ -50,6 +51,7 @@ from evidencescene.volumetric.clearance_primitives import (
     mask_points_in_world_capsules,
     normalize_world_capsules,
     robot_capsule_pad_m,
+    summarize_camera_repositioning,
 )
 from evidencescene.volumetric.geometry_ops import (
     _backproject_view_points,
@@ -1184,6 +1186,9 @@ class VolumetricClearanceField:
         safe_frac = (safe_dist / total_length) if total_length > 1e-9 else (1.0 if overall_decision == "clear" else 0.0)
         safe_frac = float(np.clip(safe_frac, 0.0, 1.0))
 
+        can_reposition, rec_cam_role, rec_cam_id = summarize_camera_repositioning(active_views)
+        unknown_cause: str | None = None
+        unknown_cause_counts: dict[str, int] | None = None
         reobs_hint: dict[str, Any] | None = None
         if overall_decision == "unknown":
             if unobserved_pocket_pts:
@@ -1191,15 +1196,32 @@ class VolumetricClearanceField:
                 u_ctr = tuple(float(v) for v in np.median(all_u, axis=0))
             else:
                 u_ctr = tuple(float(v) for v in wps[min(len(wps) - 1, (first_block_seg or 0) + 1)][:3, 3])
+                all_u = np.asarray([u_ctr], dtype=np.float64)
+            unknown_cause, unknown_cause_counts = _classify_unobserved_probes_cause(
+                all_u,
+                active_views,
+                ray_free_margin_m=ray_free_margin_m,
+            )
+            hint_reason = (
+                "Inspect occluded/unobserved blind pocket along swept trajectory before execution."
+                if can_reposition
+                else f"Swept trajectory enters unobserved space ({unknown_cause}); all active cameras are fixed-mount so active camera repositioning is unavailable."
+            )
             reobs_hint = {
                 "missing_evidence": ["unobserved_swept_corridor_volume"],
                 "target_entity_id": None,
                 "region_id": None,
-                "recommended_camera_role": "mobile",
-                "recommended_camera_id": None,
-                "recommended_viewpoint_xyz_m": [round(u_ctr[0], 4), round(u_ctr[1], 4), round(u_ctr[2] + 0.30, 4)],
-                "reason": "Inspect occluded/unobserved blind pocket along swept trajectory before execution.",
+                "recommended_camera_role": rec_cam_role if can_reposition else None,
+                "recommended_camera_id": rec_cam_id if can_reposition else None,
+                "recommended_viewpoint_xyz_m": (
+                    [round(u_ctr[0], 4), round(u_ctr[1], 4), round(u_ctr[2] + 0.30, 4)]
+                    if can_reposition
+                    else None
+                ),
+                "reason": hint_reason,
                 "unobserved_centroid_xyz_m": [round(v, 5) for v in u_ctr],
+                "unknown_cause": unknown_cause,
+                "camera_repositioning_supported": can_reposition,
             }
 
         collision_phase, dist_to_goal_m = _classify_swept_collision_phase(
@@ -1224,6 +1246,8 @@ class VolumetricClearanceField:
             "exclude_target_xyz_m": [round(float(v), 5) for v in goal_ref_xyz] if (exclude_target_xyz_m is not None or goal_excl_r > 0.0) else None,
             "collision_phase": collision_phase,
             "distance_to_goal_m": round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
+            "unknown_cause": unknown_cause,
+            "camera_repositioning_supported": can_reposition,
             "excluded_robot_capsule_voxel_count": int(
                 excluded_robot_capsule_voxels + (snap.robot_capsule_filtered_points if snap is not None else 0)
             ),
@@ -1246,6 +1270,8 @@ class VolumetricClearanceField:
             "safety_margin_m": float(safety_margin_m),
             "held_obb_frame": held_obb_frame,
         }
+        if unknown_cause_counts is not None:
+            verdict_metrics["unknown_cause_counts"] = unknown_cause_counts
         if held_obb_local_offset_m is not None:
             verdict_metrics["held_obb_local_offset_m"] = round(held_obb_local_offset_m, 5)
         if held_obb_frame_warning is not None:
@@ -1269,6 +1295,8 @@ class VolumetricClearanceField:
             metrics=verdict_metrics,
             collision_phase=collision_phase,
             distance_to_goal_m=dist_to_goal_m,
+            unknown_cause=unknown_cause,
+            camera_repositioning_supported=can_reposition,
         )
 
     def get_occupied_points_world(

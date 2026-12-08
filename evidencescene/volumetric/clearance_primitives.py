@@ -23,8 +23,141 @@ from evidencescene.volumetric.graph_types import (
 )
 
 CLEARANCE_DECISIONS = frozenset({"clear", "blocked", "unknown"})
+CLEARANCE_UNKNOWN_CAUSES = frozenset(
+    {"out_of_camera_fov", "foreground_occlusion", "depth_dropout", "no_observation"}
+)
 UNKNOWN_POLICIES = frozenset({"conservative", "allow_unknown_with_ratio"})
 HELD_OBB_FRAMES = frozenset({"tool", "world"})
+REPOSITIONABLE_CAMERA_ROLES = frozenset(
+    {"wrist", "mobile", "hand", "eye_in_hand", "mobile_wrist", "tool_facing", "pan_tilt", "arm"}
+)
+
+
+def is_repositionable_camera_role(role: str | None) -> bool:
+    """Return True iff a camera mount/role supports active camera repositioning."""
+    return str(role or "").strip().lower() in REPOSITIONABLE_CAMERA_ROLES
+
+
+def summarize_camera_repositioning(views: Sequence[Any]) -> tuple[bool, str | None, str | None]:
+    """Return ``(camera_repositioning_supported, recommended_camera_role, recommended_camera_id)``."""
+    for v in views:
+        role = str(getattr(v, "camera_role", None) or getattr(v, "mount", None) or "").strip().lower()
+        if is_repositionable_camera_role(role):
+            cid = getattr(v, "camera_id", None)
+            rec_role = (
+                "wrist"
+                if role in ("wrist", "eye_in_hand", "hand", "mobile_wrist", "tool_facing")
+                else "mobile"
+            )
+            return True, rec_role, (str(cid) if cid is not None else None)
+    return False, None, None
+
+
+def _classify_unobserved_probes_cause(
+    probes_w: np.ndarray,
+    views: Sequence[Any],
+    *,
+    ray_free_margin_m: float = 0.012,
+) -> tuple[str, dict[str, int]]:
+    """Classify unobserved 3D probe points by projective geometry cause across active views.
+
+    Returns ``(unknown_cause, counts_by_cause)`` with closed enum values:
+    ``"out_of_camera_fov" | "foreground_occlusion" | "depth_dropout" | "no_observation"``.
+    Works on both ``CalibratedViewAdapter`` and ``CalibratedCameraObservation``.
+    """
+    pts = np.asarray(probes_w, dtype=np.float64).reshape(-1, 3)
+    n = int(len(pts))
+    if not views or n == 0:
+        return "no_observation", {
+            "out_of_camera_fov": 0,
+            "foreground_occlusion": 0,
+            "depth_dropout": 0,
+            "no_observation": n,
+        }
+
+    any_in_fov = np.zeros((n,), dtype=bool)
+    any_fg_occ = np.zeros((n,), dtype=bool)
+
+    for view in views:
+        if hasattr(view, "project_world_points") and hasattr(view, "effective_valid_at"):
+            u, v, z_exp = view.project_world_points(pts)
+            h, w = int(view.height), int(view.width)
+            min_d = float(view.min_depth_m)
+            max_d = float(view.max_depth_m)
+            in_fov = (
+                (z_exp >= min_d)
+                & (z_exp <= max_d)
+                & (u >= 0.0)
+                & (u < float(w))
+                & (v >= 0.0)
+                & (v < float(h))
+            )
+            if not np.any(in_fov):
+                continue
+            any_in_fov |= in_fov
+            ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
+            vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
+            val, z_sampled = view.effective_valid_at(vi, ui)
+            fg_occ = val & (z_sampled <= (z_exp[in_fov] + float(ray_free_margin_m)))
+            excl = getattr(view, "exclude_mask", None)
+            if excl is not None:
+                fg_occ |= np.asarray(excl[vi, ui], dtype=np.bool_)
+            any_fg_occ[in_fov] |= fg_occ
+        else:
+            opt = view.world_to_optical(pts)
+            z_exp = opt[:, 2]
+            fx, fy, cx, cy = view.intrinsics_tuple
+            h, w = int(view.image_height), int(view.image_width)
+            min_d = float(view.min_depth_m)
+            max_d = float(view.max_depth_m)
+            safe_z = np.where(z_exp > 1e-6, z_exp, 1.0)
+            u = opt[:, 0] * (fx / safe_z) + cx
+            v = opt[:, 1] * (fy / safe_z) + cy
+            in_fov = (
+                (z_exp >= min_d)
+                & (z_exp <= max_d)
+                & (u >= 0.0)
+                & (u < float(w))
+                & (v >= 0.0)
+                & (v < float(h))
+            )
+            if not np.any(in_fov):
+                continue
+            any_in_fov |= in_fov
+            ui = np.clip(np.rint(u[in_fov]).astype(np.int32), 0, w - 1)
+            vi = np.clip(np.rint(v[in_fov]).astype(np.int32), 0, h - 1)
+            d_raw = np.asarray(view.depth_m[vi, ui], dtype=np.float64)
+            val = np.isfinite(d_raw) & (d_raw >= min_d) & (d_raw <= max_d)
+            vm = getattr(view, "valid_mask", None)
+            if vm is not None:
+                val &= np.asarray(vm[vi, ui], dtype=np.bool_)
+            excl = getattr(view, "exclude_mask", None)
+            if excl is not None:
+                excl_s = np.asarray(excl[vi, ui], dtype=np.bool_)
+                val &= ~excl_s
+            else:
+                excl_s = None
+            fg_occ = val & (d_raw <= (z_exp[in_fov] + float(ray_free_margin_m)))
+            if excl_s is not None:
+                fg_occ |= excl_s
+            any_fg_occ[in_fov] |= fg_occ
+
+    n_occ = int(np.count_nonzero(any_in_fov & any_fg_occ))
+    n_drop = int(np.count_nonzero(any_in_fov & (~any_fg_occ)))
+    n_oof = int(np.count_nonzero(~any_in_fov))
+    counts = {
+        "out_of_camera_fov": n_oof,
+        "foreground_occlusion": n_occ,
+        "depth_dropout": n_drop,
+        "no_observation": 0,
+    }
+    if n_occ > 0 and n_occ >= n_oof and n_occ >= n_drop:
+        return "foreground_occlusion", counts
+    if n_oof > 0 and n_oof >= n_drop:
+        return "out_of_camera_fov", counts
+    if n_drop > 0:
+        return "depth_dropout", counts
+    return "no_observation", counts
 
 
 def robot_capsule_pad_m(voxel_size_m: float) -> float:
@@ -141,11 +274,16 @@ class SweptCollisionVerdict:
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     collision_phase: str | None = None  # "transit" | "terminal_target" | None
     distance_to_goal_m: float | None = None
+    unknown_cause: str | None = None  # "out_of_camera_fov" | "foreground_occlusion" | "depth_dropout" | "no_observation" | None
+    camera_repositioning_supported: bool = False
 
     def __post_init__(self) -> None:
         if self.decision not in CLEARANCE_DECISIONS:
             raise ValueError(f"Invalid clearance decision {self.decision!r}")
+        if self.unknown_cause is not None and self.unknown_cause not in CLEARANCE_UNKNOWN_CAUSES:
+            raise ValueError(f"Invalid unknown_cause {self.unknown_cause!r}")
         object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
+        object.__setattr__(self, "camera_repositioning_supported", bool(self.camera_repositioning_supported))
 
     def to_dict(self) -> dict[str, Any]:
         hint_d = (
@@ -166,6 +304,8 @@ class SweptCollisionVerdict:
             "blocking_entity_id": self.blocking_entity_id,
             "collision_phase": self.collision_phase,
             "distance_to_goal_m": round(float(self.distance_to_goal_m), 5) if self.distance_to_goal_m is not None else None,
+            "unknown_cause": self.unknown_cause,
+            "camera_repositioning_supported": bool(self.camera_repositioning_supported),
             "segments": [seg.to_dict() for seg in self.segments],
             "reobservation_hint": hint_d,
             "latency_ms": round(float(self.latency_ms), 4),

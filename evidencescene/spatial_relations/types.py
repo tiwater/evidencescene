@@ -38,10 +38,13 @@ class ReobservationHint:
     missing_evidence: tuple[str, ...]
     target_entity_id: str | None
     region_id: str | None
-    recommended_camera_role: str
+    recommended_camera_role: str | None
     recommended_camera_id: str | None
     recommended_viewpoint_xyz_m: tuple[float, float, float] | None
     reason: str
+    unknown_cause: str | None = None
+    camera_repositioning_supported: bool | None = None
+    unobserved_centroid_xyz_m: tuple[float, float, float] | None = None
 
 
 
@@ -132,6 +135,8 @@ class ApproachClearanceVerdict:
     reobservation_hint: ReobservationHint | None = None
     metrics: dict[str, Any] = field(default_factory=dict)
     hardware_approval: bool = False
+    unknown_cause: str | None = None
+    camera_repositioning_supported: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -121,6 +121,7 @@ def _handle_entities(scene: Any, p: Mapping[str, Any], default_cur: SceneCursor)
             "entity_lifecycles": lifecycles_map,
             "entity_tracks": tracks_map,
             "support_plane_z_m": st_raw.get("support_plane_z_m"),
+            "support_planes": list(st_raw.get("support_planes") or ()),
             "camera_ids": list(st_raw.get("camera_ids") or ()),
             "ambiguous_entity_ids": list(st_raw.get("ambiguous_entity_ids") or ()),
             "relation_edges": list(st_raw.get("relation_edges") or ()),

@@ -618,6 +618,135 @@ class RobotOpsMixin:
             return self._last_robot_link_capsules_world
         return ()
 
+    def _extract_reach_envelopes_locked(
+        self,
+        snap: SpatialSnapshot,
+        *,
+        incoming_robot_state: RobotState | Mapping[str, Any] | None = None,
+        effector_poses_world: Mapping[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Extract pure geometric XY/3D reach envelopes from registered ``RobotSpec`` + ``RobotState``."""
+        inc_rs: RobotState | None = None
+        if incoming_robot_state is not None:
+            inc_rs = (
+                incoming_robot_state
+                if isinstance(incoming_robot_state, RobotState)
+                else RobotState.from_payload(incoming_robot_state)
+            )
+        robot_ids = sorted(
+            set(str(k) for k in (snap.robot_specs or {}).keys())
+            | set(str(k) for k in (snap.robot_states or {}).keys())
+            | ({inc_rs.robot_id} if inc_rs is not None else set())
+        )
+        envelopes: list[dict[str, Any]] = []
+        used_eff_xyzs: set[tuple[float, float, float]] = set()
+
+        def _pose_to_xyz(raw_pose: Any) -> tuple[float, float, float] | None:
+            if raw_pose is None:
+                return None
+            arr = np.asarray(raw_pose, dtype=np.float64)
+            if arr.shape == (4, 4) and np.isfinite(arr[:3, 3]).all():
+                return (float(arr[0, 3]), float(arr[1, 3]), float(arr[2, 3]))
+            if arr.size >= 3:
+                flat = arr.reshape(-1)[:3]
+                if np.isfinite(flat).all():
+                    return (float(flat[0]), float(flat[1]), float(flat[2]))
+            return None
+
+        for rid in robot_ids:
+            spec_raw = (snap.robot_specs or {}).get(rid)
+            st_raw = (snap.robot_states or {}).get(rid)
+            base_xy: tuple[float, float] | None = None
+            if inc_rs is not None and inc_rs.robot_id == rid and inc_rs.base_pose_xyyaw is not None:
+                base_xy = (float(inc_rs.base_pose_xyyaw[0]), float(inc_rs.base_pose_xyyaw[1]))
+            elif isinstance(st_raw, Mapping) and st_raw.get("base_pose_xyyaw") is not None:
+                b_raw = st_raw["base_pose_xyyaw"]
+                base_xy = (float(b_raw[0]), float(b_raw[1]))
+            elif snap.station_xyyaw is not None:
+                base_xy = (float(snap.station_xyyaw[0]), float(snap.station_xyyaw[1]))
+
+            eff_xyz_by_id: dict[str, tuple[float, float, float]] = {}
+            if isinstance(st_raw, Mapping) and isinstance(st_raw.get("effectors"), Mapping):
+                for eid, est in st_raw["effectors"].items():
+                    if isinstance(est, Mapping):
+                        xyz = _pose_to_xyz(est.get("pose_se3"))
+                        if xyz is not None:
+                            eff_xyz_by_id[str(eid)] = xyz
+            if inc_rs is not None and inc_rs.robot_id == rid and inc_rs.effectors:
+                for eid, est in inc_rs.effectors.items():
+                    xyz = _pose_to_xyz(est.pose_se3)
+                    if xyz is not None:
+                        eff_xyz_by_id[str(eid)] = xyz
+            if effector_poses_world and (rid == "default" or len(robot_ids) == 1):
+                for eid, raw_p in effector_poses_world.items():
+                    xyz = _pose_to_xyz(raw_p)
+                    if xyz is not None and str(eid) not in eff_xyz_by_id:
+                        eff_xyz_by_id[str(eid)] = xyz
+
+            spec_effs = spec_raw.get("effectors") if isinstance(spec_raw, Mapping) else None
+            matched_eids: set[str] = set()
+            if isinstance(spec_effs, Mapping):
+                for eid, es in spec_effs.items():
+                    if not isinstance(es, Mapping):
+                        continue
+                    pref = es.get("preferred_reach_range_m")
+                    r_rad = es.get("reachable_radius_m")
+                    r_vert = es.get("r_vertical_max_m")
+                    r_min_spec = es.get("min_reach_radius_m")
+                    r_min: float | None = None
+                    r_max: float | None = None
+                    if isinstance(pref, (list, tuple)) and len(pref) == 2:
+                        r_min = max(0.0, float(pref[0]))
+                        r_max = max(r_min + 0.02, float(pref[1]))
+                    elif r_rad is not None:
+                        r_min = max(0.0, float(r_min_spec or 0.0))
+                        r_max = max(r_min + 0.02, float(r_rad))
+                    elif r_vert is not None:
+                        r_min = max(0.0, float(r_min_spec or 0.0))
+                        r_max = max(r_min + 0.02, float(r_vert))
+                    eff_xyz = eff_xyz_by_id.get(str(eid))
+                    if r_max is not None:
+                        cxy = base_xy if base_xy is not None else (0.0, 0.0)
+                        envelopes.append(
+                            {
+                                "center_xy_m": cxy,
+                                "r_min_m": float(r_min or 0.0),
+                                "r_max_m": float(r_max),
+                                "effector_xyz_m": eff_xyz,
+                            }
+                        )
+                        matched_eids.add(str(eid))
+                        if eff_xyz is not None:
+                            used_eff_xyzs.add(eff_xyz)
+
+            for eid, eff_xyz in eff_xyz_by_id.items():
+                if eid in matched_eids or eff_xyz in used_eff_xyzs:
+                    continue
+                envelopes.append(
+                    {
+                        "center_xy_m": (eff_xyz[0], eff_xyz[1]),
+                        "r_min_m": 0.0,
+                        "r_max_m": 0.45,
+                        "effector_xyz_m": eff_xyz,
+                    }
+                )
+                used_eff_xyzs.add(eff_xyz)
+
+        if not robot_ids and effector_poses_world:
+            for raw_p in effector_poses_world.values():
+                xyz = _pose_to_xyz(raw_p)
+                if xyz is not None and xyz not in used_eff_xyzs:
+                    envelopes.append(
+                        {
+                            "center_xy_m": (xyz[0], xyz[1]),
+                            "r_min_m": 0.0,
+                            "r_max_m": 0.45,
+                            "effector_xyz_m": xyz,
+                        }
+                    )
+                    used_eff_xyzs.add(xyz)
+        return envelopes
+
     def _snapshot_effector_pose_locked(
         self,
         snap: SpatialSnapshot,
@@ -651,11 +780,13 @@ class RobotOpsMixin:
         held_obb_frame: str = "world",
         waypoints_pos_only: bool = False,
         allow_entity_id_string: bool = False,
-    ) -> tuple[OrientedBox3D | None, str, str | None, list[str]]:
+        first_effector_pose_se3: Any = None,
+    ) -> tuple[OrientedBox3D | None, str, str | None, list[str], dict[str, Any]]:
         """Shared canonical carried-OBB resolver for both swept-tool and whole-arm clearance queries."""
         extra_ids: list[str] = []
+        resolve_meta: dict[str, Any] = {}
         if not isinstance(held_obb, str):
-            return held_obb, str(held_obb_frame), None, extra_ids
+            return held_obb, str(held_obb_frame), None, extra_ids, resolve_meta
 
         raw_key = held_obb.strip()
         if raw_key.lower() == "auto":
@@ -690,6 +821,8 @@ class RobotOpsMixin:
                                 pa_n = float(np.linalg.norm(pa_vec))
                                 if pa_n > 1e-9:
                                     pa_vec = pa_vec / pa_n
+                    if (lc.metrics or {}).get("held_obb_offset_clamped"):
+                        resolve_meta["held_obb_offset_clamped"] = True
                     return (
                         OrientedBox3D(
                             center_xyz_m=(float(c_vec[0]), float(c_vec[1]), float(c_vec[2])),
@@ -701,13 +834,82 @@ class RobotOpsMixin:
                         "tool",
                         cand_eid,
                         extra_ids,
+                        resolve_meta,
                     )
             st_h = snap.entity_states_3d.get(cand_eid)
             if st_h is not None and hasattr(st_h, "obb"):
-                return st_h.obb, "world", cand_eid, extra_ids
+                obb_w = st_h.obb
+                if first_effector_pose_se3 is not None:
+                    wp_arr = np.asarray(first_effector_pose_se3, dtype=np.float64)
+                    if wp_arr.shape == (3,) and np.isfinite(wp_arr).all():
+                        R_eff = np.eye(3, dtype=np.float64)
+                        t_eff = wp_arr.reshape(3)
+                    elif wp_arr.shape == (4, 4) and np.isfinite(wp_arr).all():
+                        T_eff = _normalize_se3(wp_arr)
+                        R_eff = T_eff[:3, :3]
+                        t_eff = T_eff[:3, 3]
+                    else:
+                        R_eff = None
+                        t_eff = None
+                    if R_eff is not None and t_eff is not None:
+                        raw_offset = float(np.linalg.norm(np.asarray(obb_w.center_xyz_m, dtype=np.float64) - t_eff))
+                        max_reasonable_offset = max(0.14, 0.75 * max(float(e) for e in obb_w.extents_xyz_m))
+                        offset_clamped = False
+                        if raw_offset > max_reasonable_offset:
+                            rematched = None
+                            rematched_eid: str | None = None
+                            best_d_rematch = 0.09
+                            for r_eid, r_st in snap.entity_states_3d.items():
+                                if getattr(r_st, "visibility", "unknown") not in ("verified", "partial"):
+                                    continue
+                                if not hasattr(r_st, "obb") or float(np.max(r_st.obb.extents_xyz_m)) > 0.35:
+                                    continue
+                                d_c = float(np.linalg.norm(t_eff - np.asarray(r_st.obb.center_xyz_m, dtype=np.float64)))
+                                if d_c <= best_d_rematch:
+                                    best_d_rematch = d_c
+                                    rematched = r_st.obb
+                                    rematched_eid = str(r_eid)
+                            if rematched is not None:
+                                obb_w = rematched
+                                resolve_meta["held_obb_rematched_entity_id"] = rematched_eid
+                                resolve_meta["held_obb_stale_offset_m"] = round(raw_offset, 5)
+                            else:
+                                offset_clamped = True
+                                resolve_meta["held_obb_offset_clamped"] = True
+                                resolve_meta["held_obb_raw_offset_m"] = round(raw_offset, 5)
+                        c_local = (
+                            np.zeros((3,), dtype=np.float64)
+                            if offset_clamped
+                            else (R_eff.T @ (np.asarray(obb_w.center_xyz_m, dtype=np.float64) - t_eff))
+                        )
+                        ext_eff = (
+                            tuple(min(0.30, float(v)) for v in obb_w.extents_xyz_m)
+                            if offset_clamped
+                            else tuple(float(v) for v in obb_w.extents_xyz_m)
+                        )
+                        R_local = R_eff.T @ np.asarray(obb_w.rotation_3x3, dtype=np.float64).reshape(3, 3)
+                        pa_local = R_eff.T @ np.asarray(obb_w.principal_axis_xyz, dtype=np.float64).reshape(3)
+                        pa_norm = float(np.linalg.norm(pa_local))
+                        if pa_norm > 1e-9:
+                            pa_local = pa_local / pa_norm
+                        resolve_meta["held_obb_transformed_to_waypoint0"] = True
+                        return (
+                            OrientedBox3D(
+                                center_xyz_m=(float(c_local[0]), float(c_local[1]), float(c_local[2])),
+                                extents_xyz_m=ext_eff,
+                                rotation_3x3=tuple(tuple(float(v) for v in row) for row in R_local),
+                                principal_axis_xyz=(float(pa_local[0]), float(pa_local[1]), float(pa_local[2])),
+                                up_alignment_cos=float(abs(pa_local[2])),
+                            ),
+                            "tool",
+                            cand_eid,
+                            extra_ids,
+                            resolve_meta,
+                        )
+                return obb_w, "world", cand_eid, extra_ids, resolve_meta
         if raw_key.lower() != "auto":
             raise ValueError(f"Unknown or unmeasured held_obb entity_id: {raw_key!r}")
-        return None, str(held_obb_frame), None, extra_ids
+        return None, str(held_obb_frame), None, extra_ids, resolve_meta
 
     def upsert_robot(
         self,
@@ -903,13 +1105,14 @@ class RobotOpsMixin:
             eff_poses_pos_only = bool(effector_poses_world) and all(
                 np.asarray(wp).shape == (3,) for wp in effector_poses_world
             )
-            resolved_held_obb, resolved_held_frame, _, extra_obb_ids = self._resolve_held_obb_locked(
+            resolved_held_obb, resolved_held_frame, auto_held_obb_entity, extra_obb_ids, held_resolve_meta = self._resolve_held_obb_locked(
                 snap,
                 held_obb,
                 eff_held_ids=base_held_ids,
                 held_obb_frame=held_obb_frame,
                 waypoints_pos_only=eff_poses_pos_only,
                 allow_entity_id_string=True,
+                first_effector_pose_se3=(effector_poses_world[0] if effector_poses_world else None),
             )
             eff_held_ids = tuple(dict.fromkeys([*base_held_ids, *extra_obb_ids]))
             raw_region_mems: list[tuple[str, tuple[float, float, float, float, float, float], Mapping[str, Any]]] = []
@@ -958,7 +1161,7 @@ class RobotOpsMixin:
                 replace_views=True,
                 robot_link_capsules_world=eff_robot_capsules or None,
             )
-            return ephemeral_cf.check_whole_arm_clearance(
+            verdict = ephemeral_cf.check_whole_arm_clearance(
                 link_capsule_frames,
                 cursor=cur,
                 field_version=ep_ver,
@@ -983,6 +1186,16 @@ class RobotOpsMixin:
                 exclude_goal_radius_m=exclude_goal_radius_m,
                 exclude_target_xyz_m=exclude_target_xyz_m,
             )
+            if isinstance(held_obb, str):
+                from dataclasses import replace as _dc_replace
+
+                verdict = _dc_replace(
+                    verdict,
+                    metrics=MappingProxyType(
+                        {**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity, **held_resolve_meta}
+                    ),
+                )
+            return verdict
 
         if lazy_views:
             with self._mapping_lock:
@@ -995,7 +1208,7 @@ class RobotOpsMixin:
                     )
 
         try:
-            return self._clearance_field.check_whole_arm_clearance(
+            verdict = self._clearance_field.check_whole_arm_clearance(
                 link_capsule_frames,
                 cursor=cur,
                 field_version=target_field_version,
@@ -1020,6 +1233,16 @@ class RobotOpsMixin:
                 exclude_goal_radius_m=exclude_goal_radius_m,
                 exclude_target_xyz_m=exclude_target_xyz_m,
             )
+            if isinstance(held_obb, str):
+                from dataclasses import replace as _dc_replace
+
+                verdict = _dc_replace(
+                    verdict,
+                    metrics=MappingProxyType(
+                        {**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity, **held_resolve_meta}
+                    ),
+                )
+            return verdict
         except KeyError as exc:
             raise RevisionConflict(
                 f"Clearance field version {target_field_version} was evicted concurrently during whole-arm clearance query",

@@ -13,6 +13,8 @@ from scipy import ndimage
 from evidencescene import (
     CalibratedRGBDFrame,
     Capsule3D,
+    EffectorSpec,
+    EffectorState,
     EntityMaskHint2D,
     GripperSpec,
     IngestConfig,
@@ -21,9 +23,11 @@ from evidencescene import (
     ReceptacleSpec,
     RegionMergeParams,
     RevisionConflict,
+    RobotSpec,
     RobotState,
     SceneCapacityError,
     SceneClient,
+    SceneHTTPServer,
     SceneService,
     TrackConfig,
 )
@@ -3434,6 +3438,139 @@ def test_open_backdrop_underside_gap_carving_and_ray_visibility() -> None:
     st_closed, _ = _evaluate_obb_ray_visibility(old_bowl_obb, [v_closed])
     assert st_open == "observed_free", st_open
     assert st_closed == "masked", st_closed
+
+
+def test_reach_envelope_bounded_primary_support_plane_and_ranked_support_planes() -> None:
+    """When RobotSpec reach / RobotState effectors are registered, support_plane_z_m prefers reachable work surfaces over a room floor."""
+    # Multi-level scene: large room floor at z=0.0 extending behind/around a raised foreground work surface at z=0.85
+    # with a small tabletop block resting on top of the counter.
+    counter_box = {
+        "id": "work_counter",
+        "bounds": (0.28, 0.82, -0.34, 0.34, 0.82, 0.85),
+        "rgb": (175, 172, 168),
+    }
+    block_on_counter = {
+        "id": "target_block",
+        "bounds": (0.48, 0.56, -0.04, 0.04, 0.85, 0.92),
+        "rgb": (215, 70, 50),
+    }
+    # Oblique elevated camera looking across the foreground counter AND seeing wide floor area beyond/around it
+    obs_multi, _ = render_box_scene_rgbd(
+        camera_id="fixed_cam",
+        cam_pos=(-0.25, -0.15, 1.55),
+        target=(0.75, 0.05, 0.45),
+        boxes=[counter_box, block_on_counter],
+        width=240,
+        height=180,
+        fx=180.0,
+        fy=180.0,
+        table_z=0.0,
+        table_rgb=(130, 132, 138),
+        camera_role="fixed_world",
+        observation_ns=1_000_000_000,
+    )
+    frame_multi = obs_multi.to_calibrated_frame()
+
+    svc = SceneService()
+    with SceneHTTPServer(svc, host="127.0.0.1", port=0) as srv:
+        client = SceneClient.connect(srv.url, use_shm=True)
+        try:
+            # 1. Control A: No robot registered -> global lowest horizontal plane (room floor z ~= 0.0),
+            #    while support_planes exposes both surfaces with xy_bounds_m and inlier_area_m2.
+            sc_no_robot = client.open_scene("support_plane_global")
+            ing_global = sc_no_robot.writer.ingest_frames(
+                [frame_multi],
+                config=IngestConfig(enable_entity_graph=True, stride=2),
+            )
+            assert ing_global.support_plane_z_m == pytest.approx(0.0, abs=0.025), ing_global
+            assert len(ing_global.support_planes) >= 2, ing_global.support_planes
+            assert all(pl["xy_bounds_m"] is not None and len(pl["xy_bounds_m"]) == 4 for pl in ing_global.support_planes)
+            assert all(pl["inlier_area_m2"] > 0.05 for pl in ing_global.support_planes)
+            assert all(pl["intersects_reach_envelope"] is None for pl in ing_global.support_planes)
+
+            ent_global = sc_no_robot.queries.entities()
+            assert ent_global.support_plane_z_m == pytest.approx(0.0, abs=0.025)
+            assert len(ent_global.support_planes) == len(ing_global.support_planes)
+
+            # 2. Control B: RobotSpec with preferred_reach_range_m + RobotState base & effector above counter
+            #    -> selects foreground work counter (z ~= 0.85) over room floor (z ~= 0.0) over HTTP+SHM!
+            robot_spec = RobotSpec(
+                robot_id="arm0",
+                effectors={
+                    "default": EffectorSpec(
+                        preferred_reach_range_m=(0.24, 0.86),
+                        max_jaw_width_m=0.08,
+                    )
+                },
+            )
+            T_eff = np.eye(4, dtype=np.float64)
+            T_eff[:3, 3] = (0.48, 0.0, 1.06)
+            sc_reach = client.open_scene("support_plane_reach_bounded", robot=robot_spec)
+            ing_reach = sc_reach.writer.ingest_frames(
+                [frame_multi],
+                config=IngestConfig(enable_entity_graph=True, stride=2),
+                robot_state=RobotState(
+                    robot_id="arm0",
+                    base_pose_xyyaw=(0.0, 0.0, 0.0),
+                    effectors={"default": EffectorState(pose_se3=T_eff)},
+                ),
+            )
+            assert ing_reach.support_plane_z_m == pytest.approx(0.85, abs=0.025), (
+                ing_reach.support_plane_z_m,
+                ing_reach.support_planes,
+            )
+            assert len(ing_reach.support_planes) >= 2, ing_reach.support_planes
+            p0 = ing_reach.support_planes[0]
+            assert p0["plane_id"] == "plane:0"
+            assert p0["z_m"] == pytest.approx(0.85, abs=0.025)
+            assert p0["intersects_reach_envelope"] is True
+            assert p0["inlier_area_m2"] > 0.15
+            assert p0["xy_bounds_m"] is not None
+            # Floor plane is still reported as a lower-ranked secondary plane (not discarded!)
+            floor_planes = [pl for pl in ing_reach.support_planes[1:] if abs(float(pl["z_m"])) <= 0.03]
+            assert len(floor_planes) >= 1, ing_reach.support_planes
+            assert floor_planes[0]["intersects_reach_envelope"] is False
+
+            ent_reach = sc_reach.queries.entities()
+            assert ent_reach.support_plane_z_m == pytest.approx(0.85, abs=0.025)
+            assert ent_reach.support_planes[0]["z_m"] == pytest.approx(0.85, abs=0.025)
+            assert ent_reach.support_planes[0]["intersects_reach_envelope"] is True
+            # Block resting on counter is present and supported by plane:0 (countertop)
+            assert any(
+                "plane:0" in (st.get("supported_by") or ())
+                and float(st["obb"]["center_xyz_m"][2]) > 0.85
+                for st in ent_reach.entity_states_3d.values()
+            ), ent_reach.entity_states_3d
+
+            # 3. Control C: Historical at_cursor time-travel preserves revision-pinned support_plane_z_m & support_planes
+            c_reach = ing_reach.cursor
+            ing_override = sc_reach.writer.ingest_frames(
+                [frame_multi],
+                config=IngestConfig(enable_entity_graph=True, stride=2),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            # Explicit plane_hint always overrides reach selection
+            assert ing_override.support_plane_z_m == pytest.approx(0.0, abs=1e-3)
+            ent_hist = sc_reach.queries.entities(at_cursor=c_reach)
+            assert ent_hist.support_plane_z_m == pytest.approx(0.85, abs=0.025)
+            assert ent_hist.support_planes[0]["z_m"] == pytest.approx(0.85, abs=0.025)
+
+            # 4. Control D: RobotState effector pose ONLY (no RobotSpec reach range) still selects counter over floor
+            sc_eff_only = client.open_scene("support_plane_effector_only")
+            ing_eff = sc_eff_only.writer.ingest_frames(
+                [frame_multi],
+                config=IngestConfig(enable_entity_graph=True, stride=2),
+                robot_state=RobotState(
+                    robot_id="default",
+                    effectors={"default": EffectorState(pose_se3=T_eff)},
+                ),
+            )
+            assert ing_eff.support_plane_z_m == pytest.approx(0.85, abs=0.025), (
+                ing_eff.support_plane_z_m,
+                ing_eff.support_planes,
+            )
+        finally:
+            client.close()
 
 
 

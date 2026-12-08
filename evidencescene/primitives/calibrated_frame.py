@@ -884,6 +884,11 @@ def assess_tool_tip_depth_clearance(
             role_prio = 0 if frame.camera_role in preferred else 1
             unobstructed.append((role_prio, frame.camera_id, entry))
 
+    reposition_roles = ("wrist", "mobile", "hand", "eye_in_hand", "mobile_wrist", "tool_facing", "pan_tilt", "arm")
+    can_reposition = any(
+        str(getattr(f, "camera_role", None) or getattr(f, "mount", None) or "").strip().lower() in reposition_roles
+        for f in frames
+    )
     if unobstructed:
         unobstructed.sort(key=lambda item: (item[0], item[2]["expected_depth_m"], item[1]))
         _, primary_cam, primary = unobstructed[0]
@@ -917,11 +922,21 @@ def assess_tool_tip_depth_clearance(
             "views": per_view,
             "foreground_occupancy_mode": eff_mode,
             "jaw_span_m": round(float(eff_jaw_span_m), 5) if eff_jaw_span_m is not None else None,
+            "unknown_cause": None,
+            "camera_repositioning_supported": can_reposition,
             "reason": reason,
             "evidence_source": str(evidence_source),
             "hardware_approval": False,
         }
 
+    if not frames:
+        unknown_cause = "no_observation"
+    elif occluded_cams:
+        unknown_cause = "foreground_occlusion"
+    elif len(out_of_view_cams) >= len(frames):
+        unknown_cause = "out_of_camera_fov"
+    else:
+        unknown_cause = "depth_dropout"
     reason = "foreground_occluded_in_all_views" if occluded_cams else "tool_tip_out_of_view_or_invalid_depth"
     return {
         "contract_version": TOOL_TIP_CLEARANCE_CONTRACT_VERSION,
@@ -942,6 +957,8 @@ def assess_tool_tip_depth_clearance(
         "views": per_view,
         "foreground_occupancy_mode": eff_mode,
         "jaw_span_m": round(float(eff_jaw_span_m), 5) if eff_jaw_span_m is not None else None,
+        "unknown_cause": unknown_cause,
+        "camera_repositioning_supported": can_reposition,
         "reason": reason,
         "evidence_source": str(evidence_source),
         "hardware_approval": False,

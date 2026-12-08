@@ -686,4 +686,5 @@ class VolumetricEntityGraphResult:
     mode: str  # "mask_assisted" | "mask_free"
     latency_ms: float
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    support_planes: tuple[Mapping[str, Any], ...] = ()
 

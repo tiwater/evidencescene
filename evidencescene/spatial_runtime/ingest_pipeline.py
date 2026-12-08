@@ -890,6 +890,7 @@ class IngestPipelineMixin:
             clearance_ref: GeometryRef | object = _UNSET
             vol_views: list[CalibratedViewAdapter] | None = None
             new_support_z: float | None = None
+            new_support_planes: tuple[dict[str, Any], ...] = ()
             track_step_res: dict[str, Any] | None = None
             track_prov_next_cur: SceneCursor | None = None
             track_t0 = time.perf_counter()
@@ -921,6 +922,11 @@ class IngestPipelineMixin:
                         and lc.world_xyz_m is not None
                         and lc.fov_status == "in_fov"
                     }
+                    reach_envelopes = self._extract_reach_envelopes_locked(
+                        base_head,
+                        incoming_robot_state=robot_state,
+                        effector_poses_world=effector_poses_world,
+                    )
                     vol_res = build_volumetric_entity_graph(
                         vol_views,
                         mask_hints=mask_hints,
@@ -945,12 +951,14 @@ class IngestPipelineMixin:
                         registered_receptacles=registered_receptacles_snap,
                         receptacle_residual_min_height_m=receptacle_residual_min_height_m,
                         anti_split_3d=anti_split_3d,
+                        reach_envelopes=reach_envelopes or None,
                     )
                     volumetric_graph_ms = (time.perf_counter() - t_vg0) * 1000.0
                     vol_states = vol_res.entity_states_3d
                     vol_edges = vol_res.relation_edges
                     vol_metrics = {"mode": vol_res.mode, "latency_ms": round(vol_res.latency_ms, 4), **dict(vol_res.metrics)}
                     new_support_z = float(vol_res.support_plane_z_m)
+                    new_support_planes = tuple(dict(pl) for pl in (vol_res.support_planes or ()))
 
                 if vol_enabled or tracking_enabled:
                     t_tr0 = time.perf_counter()
@@ -1430,6 +1438,15 @@ class IngestPipelineMixin:
                 self._last_ray_views = ray_views_bundle
                 if new_support_z is not None:
                     self._last_support_plane_z_m = new_support_z
+                if new_support_planes:
+                    self._last_support_planes = new_support_planes
+                self._support_planes_by_cursor[(int(snap.cursor.epoch), int(snap.cursor.revision))] = (
+                    float(self._last_support_plane_z_m),
+                    self._last_support_planes,
+                )
+                if len(self._support_planes_by_cursor) > 256:
+                    for old_k in sorted(self._support_planes_by_cursor.keys())[: len(self._support_planes_by_cursor) - 256]:
+                        self._support_planes_by_cursor.pop(old_k, None)
                 if vol_enabled:
                     if vol_metrics is not None and "next_entity_seq" in vol_metrics:
                         self._next_entity_seq = max(self._next_entity_seq, int(vol_metrics["next_entity_seq"]))
@@ -1506,6 +1523,7 @@ class IngestPipelineMixin:
             # Serialize JSON snapshot OUTSIDE `_lock` so concurrent `track_step` & readers never wait!
             out_dict = self._serialize_snapshot_with_meta(snap, ser_meta)
             out_dict["support_plane_z_m"] = float(self._last_support_plane_z_m)
+            out_dict["support_planes"] = [dict(pl) for pl in self._last_support_planes]
             out_dict["reference_poses_xyz_m"] = {k: list(v) for k, v in ref_poses_xyz.items()}
             out_dict["evicted_auto_entity_count"] = int(len(evicted_auto_ids))
             if vol_metrics is not None:
