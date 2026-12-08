@@ -81,6 +81,15 @@ def _opt_int(val: Any) -> int | None:
     return int(val)
 
 
+def _req_nonneg_int(name: str, val: Any) -> int:
+    if isinstance(val, bool):
+        raise ValueError(f"{name} must be a non-negative integer, got bool {val!r}")
+    iv = int(val)
+    if iv < 0:
+        raise ValueError(f"{name} must be a non-negative integer, got {val!r}")
+    return iv
+
+
 def _opt_str(val: Any) -> str | None:
     return str(val) if val is not None else None
 
@@ -238,6 +247,7 @@ class SweptPathQuery:
     support_plane_z_m: float | None = None
     exclude_goal_radius_m: float = 0.0
     exclude_target_xyz_m: tuple[float, float, float] | None = None
+    max_robot_camera_skew_ns: int = 100_000_000
 
     def __post_init__(self) -> None:
         norm_wps = tuple(_norm_se3_or_xyz(wp) for wp in self.waypoints)
@@ -279,6 +289,11 @@ class SweptPathQuery:
         object.__setattr__(self, "exclude_entity_ids", tuple(str(x) for x in self.exclude_entity_ids))
         if self.exclude_target_xyz_m is not None:
             object.__setattr__(self, "exclude_target_xyz_m", _opt_xyz(self.exclude_target_xyz_m))
+        object.__setattr__(
+            self,
+            "max_robot_camera_skew_ns",
+            _req_nonneg_int("max_robot_camera_skew_ns", self.max_robot_camera_skew_ns),
+        )
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -301,6 +316,7 @@ class SweptPathQuery:
             "support_plane_z_m": _opt_float(self.support_plane_z_m),
             "exclude_goal_radius_m": float(self.exclude_goal_radius_m),
             "exclude_target_xyz_m": list(self.exclude_target_xyz_m) if self.exclude_target_xyz_m is not None else None,
+            "max_robot_camera_skew_ns": int(self.max_robot_camera_skew_ns),
         }
 
     @classmethod
@@ -324,6 +340,7 @@ class SweptPathQuery:
             support_plane_z_m=_opt_float(payload.get("support_plane_z_m")),
             exclude_goal_radius_m=float(payload.get("exclude_goal_radius_m", 0.0)),
             exclude_target_xyz_m=_opt_xyz(payload.get("exclude_target_xyz_m")),
+            max_robot_camera_skew_ns=int(payload.get("max_robot_camera_skew_ns", 100_000_000)),
         )
 
 
@@ -344,6 +361,7 @@ class CorridorQuery:
     decision_ns: int | None = None
     decision_clock_id: str | None = None
     maximum_age_ns: int | None = None
+    max_robot_camera_skew_ns: int = 100_000_000
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "start_xyz_m", _opt_xyz(self.start_xyz_m))
@@ -361,6 +379,11 @@ class CorridorQuery:
             )
         object.__setattr__(self, "held_entity_ids", tuple(str(x) for x in self.held_entity_ids))
         object.__setattr__(self, "exclude_entity_ids", tuple(str(x) for x in self.exclude_entity_ids))
+        object.__setattr__(
+            self,
+            "max_robot_camera_skew_ns",
+            _req_nonneg_int("max_robot_camera_skew_ns", self.max_robot_camera_skew_ns),
+        )
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -378,6 +401,7 @@ class CorridorQuery:
             "decision_ns": _opt_int(self.decision_ns),
             "decision_clock_id": _opt_str(self.decision_clock_id),
             "maximum_age_ns": _opt_int(self.maximum_age_ns),
+            "max_robot_camera_skew_ns": int(self.max_robot_camera_skew_ns),
         }
 
     @classmethod
@@ -399,6 +423,7 @@ class CorridorQuery:
             decision_ns=_opt_int(payload.get("decision_ns")),
             decision_clock_id=_opt_str(payload.get("decision_clock_id")),
             maximum_age_ns=_opt_int(payload.get("maximum_age_ns")),
+            max_robot_camera_skew_ns=int(payload.get("max_robot_camera_skew_ns", 100_000_000)),
         )
 
 
@@ -518,6 +543,10 @@ class WholeArmTrajectoryQuery:
     support_plane_z_m: float | None = None
     exclude_goal_radius_m: float = 0.0
     exclude_target_xyz_m: tuple[float, float, float] | None = None
+    max_robot_camera_skew_ns: int = 100_000_000
+    depth_self_mask_capsules: tuple[Mapping[str, Any], ...] | None = None
+    obstacle_capsules_world: tuple[Mapping[str, Any], ...] = ()
+    check_sibling_arms: bool = True
 
     def __post_init__(self) -> None:
         norm_frames = tuple(tuple(_norm_capsule(c) for c in frame) for frame in self.link_capsule_frames)
@@ -573,6 +602,23 @@ class WholeArmTrajectoryQuery:
         object.__setattr__(self, "exclude_entity_ids", tuple(str(x) for x in self.exclude_entity_ids))
         if self.exclude_target_xyz_m is not None:
             object.__setattr__(self, "exclude_target_xyz_m", _opt_xyz(self.exclude_target_xyz_m))
+        object.__setattr__(
+            self,
+            "max_robot_camera_skew_ns",
+            _req_nonneg_int("max_robot_camera_skew_ns", self.max_robot_camera_skew_ns),
+        )
+        if self.depth_self_mask_capsules is not None:
+            object.__setattr__(
+                self,
+                "depth_self_mask_capsules",
+                tuple(_norm_capsule(c) for c in self.depth_self_mask_capsules),
+            )
+        object.__setattr__(
+            self,
+            "obstacle_capsules_world",
+            tuple(_norm_capsule(c) for c in (self.obstacle_capsules_world or ())),
+        )
+        object.__setattr__(self, "check_sibling_arms", bool(self.check_sibling_arms))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -600,11 +646,21 @@ class WholeArmTrajectoryQuery:
             "support_plane_z_m": _opt_float(self.support_plane_z_m),
             "exclude_goal_radius_m": float(self.exclude_goal_radius_m),
             "exclude_target_xyz_m": list(self.exclude_target_xyz_m) if self.exclude_target_xyz_m is not None else None,
+            "max_robot_camera_skew_ns": int(self.max_robot_camera_skew_ns),
+            "depth_self_mask_capsules": (
+                [dict(c) for c in self.depth_self_mask_capsules]
+                if self.depth_self_mask_capsules is not None
+                else None
+            ),
+            "obstacle_capsules_world": [dict(c) for c in self.obstacle_capsules_world],
+            "check_sibling_arms": bool(self.check_sibling_arms),
         }
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> WholeArmTrajectoryQuery:
         raw_poses = payload.get("effector_poses_world")
+        raw_dmask = payload.get("depth_self_mask_capsules")
+        raw_obs = payload.get("obstacle_capsules_world")
         return cls(
             link_capsule_frames=tuple(tuple(_ser_capsule(c) for c in fr) for fr in payload["link_capsule_frames"]),
             held_obb=payload.get("held_obb"),
@@ -625,6 +681,12 @@ class WholeArmTrajectoryQuery:
             support_plane_z_m=_opt_float(payload.get("support_plane_z_m")),
             exclude_goal_radius_m=float(payload.get("exclude_goal_radius_m", 0.0)),
             exclude_target_xyz_m=_opt_xyz(payload.get("exclude_target_xyz_m")),
+            max_robot_camera_skew_ns=int(payload.get("max_robot_camera_skew_ns", 100_000_000)),
+            depth_self_mask_capsules=(
+                tuple(_ser_capsule(c) for c in raw_dmask) if raw_dmask is not None else None
+            ),
+            obstacle_capsules_world=tuple(_ser_capsule(c) for c in (raw_obs or ())),
+            check_sibling_arms=bool(payload.get("check_sibling_arms", True)),
         )
 
 

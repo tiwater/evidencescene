@@ -1,0 +1,1028 @@
+"""Independent public-SDK SceneClient synthetic acceptance tests for spatial contracts rereview.
+
+Covers positive and negative acceptance criteria using ONLY public ``evidencescene`` SDK contracts:
+  1. MVCC revision isolation for receptacles, fixtures, bound entities, watcher, CAS expected_cursor,
+     and evicted historical cursors (Section 10.1).
+  2. FK-vs-camera clock/timestamp sync and multi-arm / sibling-payload clearance ownership
+     separating depth self-masking from analytic collision obstacles (Sections 10.3 & 10.4).
+  3. Pure-geometry Top-K contact proposals with opaque entity_id invariance, explicit-only priors,
+     non-censoring advisory coarse reach, and preserved jaw-width & neighbor rejections (Sections 10.5 & 10.6).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Sequence
+
+import numpy as np
+import pytest
+
+from evidencescene import (
+    CalibratedRGBDFrame,
+    EffectorSpec,
+    EffectorState,
+    EntityMaskHint2D,
+    GripperSpec,
+    HoldEntity,
+    IngestConfig,
+    PlaneHint,
+    PrismaticFixtureSpec,
+    ReachCapabilitySpec,
+    ReceptacleSpec,
+    RevisionConflict,
+    RobotSpec,
+    RobotState,
+    SceneClient,
+    SceneService,
+    SurfaceContinuityCheck,
+    SweptPathQuery,
+    WholeArmTrajectoryQuery,
+)
+
+
+def _look_at_T_wc(
+    cam_pos: Sequence[float],
+    target: Sequence[float],
+    up_hint: Sequence[float] = (0.0, 0.0, 1.0),
+) -> np.ndarray:
+    """Build an OpenCV-convention world_from_camera 4x4 transform looking from cam_pos at target."""
+    pos = np.asarray(cam_pos, dtype=np.float64)
+    tgt = np.asarray(target, dtype=np.float64)
+    z_axis = tgt - pos
+    z_axis /= max(1e-9, float(np.linalg.norm(z_axis)))
+    up = np.asarray(up_hint, dtype=np.float64)
+    if abs(float(np.dot(z_axis, up))) > 0.99:
+        up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    x_axis = np.cross(z_axis, up)
+    x_axis /= max(1e-9, float(np.linalg.norm(x_axis)))
+    y_axis = np.cross(z_axis, x_axis)
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 0] = x_axis
+    T[:3, 1] = y_axis
+    T[:3, 2] = z_axis
+    T[:3, 3] = pos
+    return T
+
+
+def _render_box_scene_frame(
+    camera_id: str,
+    *,
+    cam_pos: Sequence[float],
+    target: Sequence[float],
+    boxes: Sequence[tuple[tuple[float, float, float, float, float, float], tuple[int, int, int]]] = (),
+    table_z: float = 0.0,
+    width: int = 160,
+    height: int = 120,
+    fx: float = 200.0,
+    fy: float = 200.0,
+    observation_ns: int = 10_000_000_000,
+    clock_id: str = "rig_clock",
+    observation_id: str | None = None,
+    salt: int = 0,
+) -> tuple[CalibratedRGBDFrame, np.ndarray]:
+    """Ray-cast a calibrated synthetic tabletop + axis-aligned boxes into a CalibratedRGBDFrame.
+
+    Returns ``(frame, world_points_hw3)``.
+    """
+    cx, cy = 0.5 * width, 0.5 * height
+    K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T_wc = _look_at_T_wc(cam_pos, target)
+    R_wc = T_wc[:3, :3]
+    origin = T_wc[:3, 3]
+
+    u, v = np.meshgrid(np.arange(width, dtype=np.float64), np.arange(height, dtype=np.float64))
+    dirs_cam = np.stack([(u - cx) / fx, (v - cy) / fy, np.ones_like(u)], axis=-1)
+    dirs_w = np.einsum("ij,hwj->hwi", R_wc, dirs_cam)
+
+    # Intersect z = table_z plane first
+    dz = dirs_w[..., 2]
+    t_best = np.where(dz < -1e-6, (table_z - origin[2]) / np.where(dz < -1e-6, dz, -1.0), np.inf)
+    rgb = np.full((height, width, 3), (182 + (salt % 5), 178, 172), dtype=np.uint8)
+
+    # Exact slab ray-box intersection for each box ((x0, x1, y0, y1, z0, z1), color)
+    for (x0, x1, y0, y1, z0, z1), color in boxes:
+        inv_d = np.where(np.abs(dirs_w) > 1e-9, 1.0 / np.where(np.abs(dirs_w) > 1e-9, dirs_w, 1.0), np.inf)
+        bmin = np.array([x0, y0, z0], dtype=np.float64)
+        bmax = np.array([x1, y1, z1], dtype=np.float64)
+        t1 = (bmin - origin) * inv_d
+        t2 = (bmax - origin) * inv_d
+        tmin = np.minimum(t1, t2)
+        tmax = np.maximum(t1, t2)
+        t_enter = np.max(tmin, axis=-1)
+        t_exit = np.min(tmax, axis=-1)
+        hit = (t_exit >= np.maximum(t_enter, 1e-4)) & (t_enter < t_best) & (t_enter > 1e-4)
+        t_best = np.where(hit, t_enter, t_best)
+        rgb[hit] = np.asarray(color, dtype=np.uint8)
+
+    # Because dirs_cam[..., 2] == 1.0, ray parameter t equals OpenCV z_cam directly!
+    depth_m = np.where(np.isfinite(t_best), t_best, np.nan).astype(np.float32)
+    world_pts = origin[None, None, :] + dirs_w * np.where(np.isfinite(t_best), t_best, 0.0)[..., None]
+
+    frame = CalibratedRGBDFrame(
+        camera_id=camera_id,
+        rgb_u8=rgb,
+        depth_m=depth_m,
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T_wc,
+        observation_ns=int(observation_ns),
+        sensor_clock_id=str(clock_id),
+        observation_id=observation_id or f"{camera_id}_obs_{observation_ns}_{salt}",
+        min_depth_m=0.05,
+        max_depth_m=3.0,
+    )
+    return frame, world_pts
+
+
+def _project_world_to_uv(frame: CalibratedRGBDFrame, xyz: Sequence[float]) -> tuple[int, int]:
+    T_cw = np.linalg.inv(frame.world_from_camera_4x4)
+    p_c = T_cw[:3, :3] @ np.asarray(xyz, dtype=np.float64) + T_cw[:3, 3]
+    assert p_c[2] > 1e-6
+    u = float(frame.intrinsics_3x3[0, 0] * p_c[0] / p_c[2] + frame.intrinsics_3x3[0, 2])
+    v = float(frame.intrinsics_3x3[1, 1] * p_c[1] / p_c[2] + frame.intrinsics_3x3[1, 2])
+    return int(round(u)), int(round(v))
+
+
+# =============================================================================
+# 1. MVCC Revision Isolation (Item 1 / Section 10.1)
+# =============================================================================
+
+
+def test_mvcc_receptacle_upsert_revision_isolation_cas_watcher_and_eviction() -> None:
+    """Reproduce and verify MVCC isolation for receptacles: pre-registration invisible, pre-move pinned,
+    HEAD updated, monotonic revision increments, expected_cursor CAS, watcher events, and eviction RevisionConflict.
+    """
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            scene = client.open_scene("mvcc_tray_isolation")
+            f1, _ = _render_box_scene_frame(
+                "cam_top",
+                cam_pos=(0.0, -0.08, 0.90),
+                target=(0.0, 0.0, 0.0),
+                boxes=(),
+                observation_ns=1_000_000_000,
+                salt=1,
+            )
+            r1 = scene.writer.ingest_frames(
+                [f1],
+                config=IngestConfig(stride=1, enable_clearance_field=False, enable_entity_graph=False),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            cur1 = r1.cursor
+            scene.pin_cursor(cur1, label="baseline_plane")
+
+            # Pre-registration query at cur1 -> unknown_region
+            pre_before = scene.queries.propose_drop_slots("tray", at_cursor=cur1)
+            assert pre_before.status == "unknown_region", pre_before
+
+            # Upsert "tray" on the LEFT side (x in [-0.24, -0.06]) -> must advance revision!
+            left_spec = ReceptacleSpec(
+                receptacle_id="tray",
+                mode="surface",
+                bounds_xy_m=(-0.24, -0.06, -0.09, 0.09),
+                support_plane_z_m=0.0,
+                floor_z_m=0.0,
+                rim_z_m=0.0,
+            )
+            w_left = scene.writer.upsert_receptacle(left_spec, expected_cursor=cur1)
+            cur2 = w_left.cursor
+            assert cur2.revision == cur1.revision + 1, (cur1, cur2)
+
+            # Upsert SAME "tray" on the RIGHT side (x in [+0.06, +0.24]) -> must advance revision again!
+            right_spec = ReceptacleSpec(
+                receptacle_id="tray",
+                mode="surface",
+                bounds_xy_m=(0.06, 0.24, -0.09, 0.09),
+                support_plane_z_m=0.0,
+                floor_z_m=0.0,
+                rim_z_m=0.0,
+            )
+            w_right = scene.writer.upsert_receptacle(right_spec, expected_cursor=cur2)
+            cur3 = w_right.cursor
+            assert cur3.revision == cur2.revision + 1, (cur2, cur3)
+
+            # Negative check: pre-registration cursor cur1 STILL cannot see "tray"
+            pre_after = scene.queries.propose_drop_slots("tray", at_cursor=cur1)
+            assert pre_after.status == "unknown_region", pre_after
+
+            # Positive check: pre-move cursor cur2 STILL returns LEFT slot (x < 0)
+            at_left = scene.queries.propose_drop_slots("tray", at_cursor=cur2)
+            assert at_left.status == "ok" and len(at_left.slots) >= 1, at_left
+            assert float(at_left.slots[0]["drop_xyz_m"][0]) < -0.05, at_left.slots[0]
+
+            # Positive check: HEAD (cur3) returns RIGHT slot (x > 0)
+            at_head = scene.queries.propose_drop_slots("tray")
+            assert at_head.status == "ok" and len(at_head.slots) >= 1, at_head
+            assert at_head.cursor == cur3
+            assert float(at_head.slots[0]["drop_xyz_m"][0]) > 0.05, at_head.slots[0]
+
+            # Negative check: stale expected_cursor CAS fails closed without advancing revision or mutating tray
+            with pytest.raises(RevisionConflict):
+                scene.writer.upsert_receptacle(left_spec, expected_cursor=cur2)
+            assert scene.cursor == cur3
+            head_still_right = scene.queries.propose_drop_slots("tray", expected_cursor=cur3)
+            assert head_still_right.status == "ok"
+            assert float(head_still_right.slots[0]["drop_xyz_m"][0]) > 0.05
+
+            # Positive check: watcher sees receptacle changes across cur1 -> cur3
+            batch = scene.watcher.changes_since(cur1)
+            assert batch.cursor == cur3
+            assert not batch.resnapshot_required
+            kinds_ids = {(c.kind, c.subject_id) for c in batch.changes}
+            assert ("receptacle", "tray") in kinds_ids, kinds_ids
+
+            waited = scene.watcher.wait_for_changes(cur2, timeout_s=0.1)
+            assert waited.cursor == cur3
+            assert any(c.kind == "receptacle" and c.subject_id == "tray" for c in waited.changes), waited.changes
+
+            # Negative check: evicted historical cursor raises RevisionConflict (both RGB-D pool and SceneStore eviction)
+            evict_sc = client.open_scene("mvcc_tray_eviction", max_retained_rgbd_revisions=1)
+            fe1, _ = _render_box_scene_frame(
+                "cam_top",
+                cam_pos=(0.0, -0.08, 0.90),
+                target=(0.0, 0.0, 0.0),
+                boxes=(),
+                observation_ns=1_000_000_000,
+                salt=1,
+            )
+            fe2, _ = _render_box_scene_frame(
+                "cam_top",
+                cam_pos=(0.0, -0.08, 0.90),
+                target=(0.0, 0.0, 0.0),
+                boxes=(((-0.02, 0.02, -0.02, 0.02, 0.0, 0.04), (200, 60, 50)),),
+                observation_ns=2_000_000_000,
+                salt=2,
+            )
+            e1 = evict_sc.writer.ingest_frames(
+                [fe1],
+                config=IngestConfig(stride=1, enable_clearance_field=False),
+                plane_hint=PlaneHint.horizontal(0.0),
+            ).cursor
+            e2 = evict_sc.writer.upsert_receptacle(left_spec, expected_cursor=e1).cursor
+            e3 = evict_sc.writer.ingest_frames(
+                [fe2],
+                config=IngestConfig(stride=1, enable_clearance_field=False),
+                plane_hint=PlaneHint.horizontal(0.0),
+            ).cursor
+            assert e3.revision > e2.revision > e1.revision
+            # Both e1 and e2 had their backing RGB-D views evicted when e3 arrived under max_retained_rgbd_revisions=1
+            with pytest.raises(RevisionConflict):
+                evict_sc.queries.propose_drop_slots("tray", at_cursor=e1)
+            with pytest.raises(RevisionConflict):
+                evict_sc.queries.propose_drop_slots("tray", at_cursor=e2)
+            # Latest e3 remains queryable
+            assert evict_sc.queries.propose_drop_slots("tray", expected_cursor=e3).status == "ok"
+
+            # SceneStore snapshot-ring & watcher history eviction (> 256 revisions) -> RevisionConflict + resnapshot_required
+            for step in range(260):
+                evict_sc.writer.update_robot(
+                    RobotState(robot_id="default", timestamp_ns=3_000_000_000 + step * 1_000, clock_id="rig_clock")
+                )
+            with pytest.raises(RevisionConflict):
+                evict_sc.queries.snapshot(at_cursor=e2)
+            with pytest.raises(RevisionConflict):
+                evict_sc.queries.propose_drop_slots("tray", at_cursor=e2)
+            evicted_watch = evict_sc.watcher.changes_since(e2)
+            assert evicted_watch.resnapshot_required is True, evicted_watch
+    finally:
+        service.shutdown()
+
+
+def test_mvcc_fixture_and_bound_entity_revision_isolation_cas_and_watcher() -> None:
+    """Verify atomic MVCC revision isolation, CAS expected_cursor, and watcher events for fixtures & bound entities."""
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            scene = client.open_scene("mvcc_fixture_binding")
+            drawer_box = ((-0.20, -0.04, -0.18, -0.04, 0.0, 0.09), (145, 115, 85))
+            cube_box = ((0.08, 0.14, -0.03, 0.03, 0.0, 0.06), (55, 155, 210))
+            f1, _ = _render_box_scene_frame(
+                "cam_obs",
+                cam_pos=(0.55, -0.12, 0.55),
+                target=(0.0, -0.05, 0.04),
+                boxes=[drawer_box, cube_box],
+                observation_ns=1_000_000_000,
+                salt=1,
+            )
+            cur1 = scene.writer.ingest_frames(
+                [f1],
+                config=IngestConfig(stride=1, enable_clearance_field=False, enable_entity_graph=False),
+                plane_hint=PlaneHint.horizontal(0.0),
+            ).cursor
+            scene.pin_cursor(cur1, label="pre_reg")
+
+            # Pre-registration: neither fixture nor bound entity exists at cur1
+            art_pre = scene.queries.query_articulation("drawer_1", at_cursor=cur1)
+            assert art_pre.status == "unavailable", art_pre
+            cont_pre = scene.queries.verify(SurfaceContinuityCheck(entity_id="cube_a"), at_cursor=cur1)
+            assert cont_pre.status == "unknown", cont_pre
+
+            # Register prismatic fixture -> advances revision to cur2
+            drawer_uv = _project_world_to_uv(f1, (-0.04, -0.11, 0.05))
+            w_fix = scene.writer.upsert_fixture(
+                PrismaticFixtureSpec(
+                    fixture_id="drawer_1",
+                    camera_id="cam_obs",
+                    pixel_uv=drawer_uv,
+                    pull_normal_xy=(1.0, 0.0),
+                ),
+                expected_cursor=cur1,
+            )
+            cur2 = w_fix.cursor
+            assert cur2.revision == cur1.revision + 1
+
+            # Bind entity -> advances revision to cur3
+            cube_uv = _project_world_to_uv(f1, (0.11, 0.0, 0.06))
+            w_bind = scene.writer.bind_entity(
+                "cube_a",
+                camera_id="cam_obs",
+                pixel_uv=cube_uv,
+                expected_cursor=cur2,
+            )
+            cur3 = w_bind.cursor
+            assert cur3.revision == cur2.revision + 1
+
+            # Revision isolation checks:
+            # - cur1 STILL sees neither fixture nor bound entity
+            assert scene.queries.query_articulation("drawer_1", at_cursor=cur1).status == "unavailable"
+            assert scene.queries.verify(SurfaceContinuityCheck(entity_id="cube_a"), at_cursor=cur1).status == "unknown"
+            # - cur2 sees fixture ("closed") but NOT bound entity
+            art_c2 = scene.queries.query_articulation("drawer_1", at_cursor=cur2)
+            assert art_c2.status == "closed", art_c2
+            assert scene.queries.verify(SurfaceContinuityCheck(entity_id="cube_a"), at_cursor=cur2).status == "unknown"
+            # - cur3 sees BOTH fixture and stationary bound entity
+            art_c3 = scene.queries.query_articulation("drawer_1", at_cursor=cur3)
+            assert art_c3.status == "closed", art_c3
+            cont_c3 = scene.queries.verify(SurfaceContinuityCheck(entity_id="cube_a"), at_cursor=cur3)
+            assert cont_c3.status == "stationary" and cont_c3.passed is True, cont_c3
+
+            # Stale expected_cursor CAS rejected cleanly for both upsert_fixture and bind_entity
+            with pytest.raises(RevisionConflict):
+                scene.writer.upsert_fixture(
+                    PrismaticFixtureSpec(
+                        fixture_id="drawer_1",
+                        camera_id="cam_obs",
+                        pixel_uv=drawer_uv,
+                        pull_normal_xy=(1.0, 0.0),
+                    ),
+                    expected_cursor=cur1,
+                )
+            with pytest.raises(RevisionConflict):
+                scene.writer.bind_entity("cube_a", camera_id="cam_obs", pixel_uv=cube_uv, expected_cursor=cur2)
+            assert scene.cursor == cur3
+
+            # Watcher reports both fixture and bound_entity changes
+            changes = scene.watcher.changes_since(cur1)
+            kinds_ids = {(c.kind, c.subject_id) for c in changes.changes}
+            assert ("fixture", "drawer_1") in kinds_ids, kinds_ids
+            assert ("bound_entity", "cube_a") in kinds_ids, kinds_ids
+    finally:
+        service.shutdown()
+
+
+# =============================================================================
+# 2. Clearance FK-Camera Sync & Multi-Arm Ownership (Item 2 / Sections 10.3 & 10.4)
+# =============================================================================
+
+
+def test_clearance_fk_sync_prevents_stale_self_masking_and_fails_closed() -> None:
+    """Stale, mismatched-clock, or missing-sync RobotState NEVER masks real obstacles (returns blocked),
+    fails closed to unknown + reobservation_hint on otherwise clear paths, and returns clear when synced.
+    """
+    obs_ns = 10_000_000_000
+    obstacle_box = ((-0.035, 0.035, -0.035, 0.035, 0.0, 0.12), (210, 60, 50))
+    f_obs, _ = _render_box_scene_frame(
+        "cam_top",
+        cam_pos=(0.0, -0.10, 0.85),
+        target=(0.0, 0.0, 0.04),
+        boxes=[obstacle_box],
+        observation_ns=obs_ns,
+        clock_id="rig_clock",
+        salt=1,
+    )
+    cap_over_obstacle = {
+        "p0_xyz_m": [0.0, 0.0, 0.01],
+        "p1_xyz_m": [0.0, 0.0, 0.13],
+        "radius_m": 0.06,
+    }
+    cap_clear_side = {
+        "p0_xyz_m": [-0.22, 0.0, 0.06],
+        "p1_xyz_m": [-0.22, 0.0, 0.16],
+        "radius_m": 0.025,
+    }
+    # Sweep across z=0.115 so the capsule directly intersects the observed top surface (z=0.12) of obstacle_box
+    hit_path = SweptPathQuery(
+        waypoints=((-0.08, 0.0, 0.115), (0.08, 0.0, 0.115)),
+        tool_capsule={"p0_local_m": [0.0, 0.0, 0.0], "p1_local_m": [0.0, 0.0, 0.01], "radius_m": 0.012},
+        max_robot_camera_skew_ns=100_000_000,
+    )
+    clear_path = SweptPathQuery(
+        waypoints=((0.12, -0.06, 0.09), (0.12, 0.06, 0.09)),
+        tool_capsule={"p0_local_m": [0.0, 0.0, 0.0], "p1_local_m": [0.0, 0.0, 0.01], "radius_m": 0.012},
+        max_robot_camera_skew_ns=100_000_000,
+    )
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            # (a) Stale timestamp_ns (500 ms behind RGB-D): MUST NOT mask real obstacle; clear path -> unknown + hint
+            sc_stale = client.open_scene("fk_sync_stale")
+            sc_stale.writer.ingest_frames(
+                [f_obs],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
+                robot_state=RobotState(
+                    robot_id="default",
+                    timestamp_ns=obs_ns - 500_000_000,
+                    clock_id="rig_clock",
+                    link_capsules_world=(cap_over_obstacle,),
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            v_stale_hit = sc_stale.queries.check_clearance(hit_path)
+            assert v_stale_hit.status == "blocked", v_stale_hit
+            v_stale_clear = sc_stale.queries.check_clearance(clear_path)
+            assert v_stale_clear.status == "unknown", v_stale_clear
+            assert v_stale_clear.metrics.get("unknown_cause") == "robot_state_unsynchronized", v_stale_clear.metrics
+            assert v_stale_clear.reobservation_hint is not None
+
+            # (b) Mismatched clock_id ("other_clock" vs "rig_clock"): MUST NOT mask obstacle; clear path -> unknown + hint
+            sc_clk = client.open_scene("fk_sync_clock_mismatch")
+            sc_clk.writer.ingest_frames(
+                [f_obs],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
+                robot_state=RobotState(
+                    robot_id="default",
+                    timestamp_ns=obs_ns,
+                    clock_id="other_clock",
+                    link_capsules_world=(cap_over_obstacle,),
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            v_clk_hit = sc_clk.queries.check_clearance(hit_path)
+            assert v_clk_hit.status == "blocked", v_clk_hit
+            v_clk_clear = sc_clk.queries.check_clearance(clear_path)
+            assert v_clk_clear.status == "unknown", v_clk_clear
+            assert v_clk_clear.metrics.get("unknown_cause") == "robot_state_unsynchronized", v_clk_clear.metrics
+            assert v_clk_clear.reobservation_hint is not None
+
+            # (c) Async update_robot omitting timestamp_ns/clock_id: MUST NOT mask obstacle; clear path -> unknown + hint
+            sc_missing = client.open_scene("fk_sync_missing_meta")
+            sc_missing.writer.ingest_frames(
+                [f_obs],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            sc_missing.writer.update_robot(
+                RobotState(
+                    robot_id="default",
+                    timestamp_ns=None,
+                    clock_id=None,
+                    link_capsules_world=(cap_over_obstacle,),
+                )
+            )
+            v_miss_hit = sc_missing.queries.check_clearance(hit_path)
+            assert v_miss_hit.status == "blocked", v_miss_hit
+            v_miss_clear = sc_missing.queries.check_clearance(clear_path)
+            assert v_miss_clear.status == "unknown", v_miss_clear
+            assert v_miss_clear.metrics.get("unknown_cause") == "robot_state_unsynchronized", v_miss_clear.metrics
+            assert v_miss_clear.reobservation_hint is not None
+
+            # (d) Positive control: synced FK (matching clock + within skew tolerance) on clear trajectory -> clear!
+            sc_ok = client.open_scene("fk_sync_ok")
+            sc_ok.writer.ingest_frames(
+                [f_obs],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
+                robot_state=RobotState(
+                    robot_id="default",
+                    timestamp_ns=obs_ns + 5_000_000,  # 5 ms skew <= 100 ms
+                    clock_id="rig_clock",
+                    link_capsules_world=(cap_clear_side,),
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            v_ok_clear = sc_ok.queries.check_clearance(clear_path)
+            assert v_ok_clear.status == "clear", v_ok_clear
+            sync_info = v_ok_clear.metrics.get("robot_sync_status", {}).get("default", {})
+            assert sync_info.get("status") == "synchronized", v_ok_clear.metrics
+            assert sync_info.get("skew_ns") == 5_000_000, sync_info
+    finally:
+        service.shutdown()
+
+
+def test_clearance_bimanual_ownership_collision_payload_missing_geom_and_clear() -> None:
+    """WholeArmTrajectoryQuery separates depth self-masking from analytic sibling-arm & sibling-payload
+    collision obstacles, blocks on confirmed cross-arm/cross-payload collisions, fails closed to unknown
+    when sibling arm or payload geometry is missing, and returns clear for collision-free synced motion.
+    """
+    obs_ns = 20_000_000_000
+    bimanual_spec = RobotSpec(
+        robot_id="bimanual",
+        effectors={
+            "left": EffectorSpec(max_jaw_width_m=0.08),
+            "right": EffectorSpec(max_jaw_width_m=0.08),
+        },
+    )
+    left_cap_init = {"p0_xyz_m": [-0.04, -0.16, 0.08], "p1_xyz_m": [0.04, -0.16, 0.08], "radius_m": 0.025}
+    right_cap_live = {"p0_xyz_m": [-0.04, 0.16, 0.08], "p1_xyz_m": [0.04, 0.16, 0.08], "radius_m": 0.025}
+
+    # Right arm's held payload sits at (0.0, 0.06, 0.065) while right arm link sits at y=+0.16
+    payload_box = ((-0.025, 0.025, 0.035, 0.085, 0.035, 0.095), (45, 165, 220))
+    f_clean, _ = _render_box_scene_frame(
+        "cam_top",
+        cam_pos=(0.0, -0.10, 0.90),
+        target=(0.0, 0.0, 0.04),
+        boxes=(),
+        observation_ns=obs_ns,
+        clock_id="rig_clock",
+        salt=1,
+    )
+    f_payload, wp_payload = _render_box_scene_frame(
+        "cam_top",
+        cam_pos=(0.0, -0.10, 0.90),
+        target=(0.0, 0.0, 0.04),
+        boxes=[payload_box],
+        observation_ns=obs_ns,
+        clock_id="rig_clock",
+        salt=2,
+    )
+    payload_mask = (
+        (wp_payload[..., 0] > -0.026)
+        & (wp_payload[..., 0] < 0.026)
+        & (wp_payload[..., 1] > 0.034)
+        & (wp_payload[..., 1] < 0.086)
+        & (wp_payload[..., 2] > 0.030)
+    )
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            # 1. Synced collision-free trajectory + confirmed cross-arm collision
+            sc = client.open_scene("bimanual_arm_ownership", robot=bimanual_spec)
+            sc.writer.ingest_frames(
+                [f_clean],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
+                robot_state=RobotState(
+                    robot_id="bimanual",
+                    timestamp_ns=obs_ns,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(left_cap_init,)),
+                        "right": EffectorState(link_capsules_world=(right_cap_live,)),
+                    },
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+
+            # (a) Positive: collision-free left-arm trajectory along y=-0.16 -> clear + explicit ownership separation
+            clear_q = WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    ({"p0_xyz_m": [-0.04, -0.16, 0.09], "p1_xyz_m": [0.04, -0.16, 0.09], "radius_m": 0.02},),
+                    ({"p0_xyz_m": [-0.04, -0.10, 0.09], "p1_xyz_m": [0.04, -0.10, 0.09], "radius_m": 0.02},),
+                ),
+                max_robot_camera_skew_ns=100_000_000,
+            )
+            v_clear = sc.queries.check_clearance(clear_q, robot_id="bimanual", effector_id="left")
+            assert v_clear.status == "clear", v_clear
+            own = v_clear.metrics.get("capsule_ownership", {})
+            assert own.get("depth_self_mask_capsule_count", 0) >= 1, own
+            assert own.get("collision_obstacle_capsule_count", 0) >= 1, own
+            assert "robot:bimanual:right" in own.get("collision_obstacle_owners", {}), own
+            assert "robot:bimanual:left" not in own.get("collision_obstacle_owners", {}), own
+            assert "bimanual:right" in own.get("sibling_arms", ()), own
+
+            # (b) Negative: left arm sweeps into sibling right arm at y=+0.16 -> blocked!
+            collide_arm_q = WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    ({"p0_xyz_m": [-0.04, -0.10, 0.08], "p1_xyz_m": [0.04, -0.10, 0.08], "radius_m": 0.02},),
+                    ({"p0_xyz_m": [-0.04, 0.16, 0.08], "p1_xyz_m": [0.04, 0.16, 0.08], "radius_m": 0.02},),
+                ),
+                max_robot_camera_skew_ns=100_000_000,
+            )
+            v_hit_arm = sc.queries.check_clearance(collide_arm_q, robot_id="bimanual", effector_id="left")
+            assert v_hit_arm.status == "blocked", v_hit_arm
+            assert v_hit_arm.reason == "whole_arm_collision_with_sibling_robot", v_hit_arm
+            assert v_hit_arm.blocking_entity_id == "robot:bimanual:right", v_hit_arm
+
+            # (c) Negative: missing sibling arm geometry -> unknown + actionable reobservation_hint
+            sc_miss_arm = client.open_scene("bimanual_missing_sibling_arm", robot=bimanual_spec)
+            sc_miss_arm.writer.ingest_frames(
+                [f_clean],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
+                robot_state=RobotState(
+                    robot_id="bimanual",
+                    timestamp_ns=obs_ns,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(left_cap_init,)),
+                        # right arm link_capsules_world intentionally omitted!
+                        "right": EffectorState(),
+                    },
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            v_miss_arm = sc_miss_arm.queries.check_clearance(clear_q, robot_id="bimanual", effector_id="left")
+            assert v_miss_arm.status == "unknown", v_miss_arm
+            assert v_miss_arm.metrics.get("unknown_cause") == "missing_sibling_robot_geometry", v_miss_arm.metrics
+            assert v_miss_arm.reobservation_hint is not None
+
+            # 2. Sibling held payload collision -> blocked; missing sibling held payload OBB -> unknown
+            sc_pay = client.open_scene("bimanual_sibling_payload", robot=bimanual_spec)
+            sc_pay.writer.ingest_frames(
+                [f_payload],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=True),
+                mask_hints=[
+                    EntityMaskHint2D(
+                        camera_id="cam_top",
+                        mask_bool_hw=payload_mask,
+                        hint_id="h_payload",
+                        source_id="test_seg",
+                        entity_id_hint="cube_right",
+                    )
+                ],
+                robot_state=RobotState(
+                    robot_id="bimanual",
+                    timestamp_ns=obs_ns,
+                    clock_id="rig_clock",
+                    effectors={
+                        "left": EffectorState(link_capsules_world=(left_cap_init,)),
+                        "right": EffectorState(
+                            link_capsules_world=(right_cap_live,),
+                            held_entity_id="cube_right",
+                        ),
+                    },
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            # Exclude cube_right from depth voxels so we explicitly verify analytic sibling-payload OBB ownership!
+            hit_payload_q = WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    ({"p0_xyz_m": [-0.03, -0.10, 0.07], "p1_xyz_m": [0.03, -0.10, 0.07], "radius_m": 0.02},),
+                    ({"p0_xyz_m": [-0.03, 0.06, 0.07], "p1_xyz_m": [0.03, 0.06, 0.07], "radius_m": 0.02},),
+                ),
+                exclude_entity_ids=("cube_right",),
+                max_robot_camera_skew_ns=100_000_000,
+            )
+            v_hit_pay = sc_pay.queries.check_clearance(hit_payload_q, robot_id="bimanual", effector_id="left")
+            assert v_hit_pay.status == "blocked", v_hit_pay
+            assert v_hit_pay.reason == "whole_arm_collision_with_sibling_payload", v_hit_pay
+            assert v_hit_pay.blocking_entity_id == "cube_right", v_hit_pay
+            assert "cube_right" in v_hit_pay.metrics.get("capsule_ownership", {}).get(
+                "collision_obstacle_payload_entity_ids", ()
+            )
+
+            # Negative: sibling holds an entity with NO observed 3D OBB -> fail closed unknown + hint
+            sc_pay.writer.update_entity("ghost_payload", HoldEntity(robot_id="bimanual", effector_id="right"))
+            v_miss_pay = sc_pay.queries.check_clearance(clear_q, robot_id="bimanual", effector_id="left")
+            assert v_miss_pay.status == "unknown", v_miss_pay
+            assert v_miss_pay.metrics.get("unknown_cause") == "missing_sibling_robot_geometry", v_miss_pay.metrics
+            assert v_miss_pay.reobservation_hint is not None
+    finally:
+        service.shutdown()
+
+
+# =============================================================================
+# 3. Contact Candidates: Opaque IDs, Explicit Priors & Pure-Geometry Top-K (Item 3 / Sections 10.5 & 10.6)
+# =============================================================================
+
+
+def test_propose_contacts_opaque_entity_id_invariance_and_explicit_prior_opt_in() -> None:
+    """Changing opaque entity_id ('ent_001' vs 'alphabet soup' vs 'red mug') NEVER changes geometric
+    contact proposals; category priors apply ONLY when explicitly provided via prior_label_or_spec_id / prior_spec.
+    """
+    tall_bottle = ((-0.025, 0.025, -0.025, 0.025, 0.0, 0.165), (185, 40, 40))
+    frame, wp = _render_box_scene_frame(
+        "cam_front",
+        cam_pos=(0.60, 0.0, 0.55),
+        target=(0.0, 0.0, 0.07),
+        boxes=[tall_bottle],
+        observation_ns=1_000_000_000,
+        salt=1,
+    )
+    bottle_mask = (
+        (wp[..., 0] > -0.026)
+        & (wp[..., 0] < 0.026)
+        & (wp[..., 1] > -0.026)
+        & (wp[..., 1] < 0.026)
+        & (wp[..., 2] > 0.015)
+    )
+    uv = _project_world_to_uv(frame, (0.025, 0.0, 0.12))
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            results = {}
+            for idx, eid in enumerate(("ent_opaque_001", "alphabet soup", "red mug")):
+                sc = client.open_scene(f"opaque_id_{idx}")
+                sc.writer.ingest_frames(
+                    [frame],
+                    config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=True),
+                    mask_hints=[
+                        EntityMaskHint2D(
+                            camera_id="cam_front",
+                            mask_bool_hw=bottle_mask,
+                            hint_id=f"m_{idx}",
+                            source_id="test_seg",
+                            entity_id_hint=eid,
+                        )
+                    ],
+                    plane_hint=PlaneHint.horizontal(0.0),
+                )
+                sc.writer.bind_entity(eid, camera_id="cam_front", pixel_uv=uv)
+                res = sc.queries.propose_contacts(
+                    eid,
+                    gripper_override=GripperSpec(max_jaw_width_m=0.085),
+                    support_plane_z_m=0.0,
+                )
+                assert res.status == "ready", (eid, res)
+                assert len(res.candidates) >= 1, (eid, res)
+                assert res.metrics.get("prior_consistency_status", "no_prior") in ("no_prior", None)
+                results[eid] = res
+
+            # Positive invariance check: identical status, candidate count, and top grasp pose across opaque IDs
+            ref = results["ent_opaque_001"]
+            ref_pose = np.asarray(ref.best_candidate["grasp_pose_4x4"], dtype=np.float64)
+            for other_id in ("alphabet soup", "red mug"):
+                other = results[other_id]
+                assert other.status == ref.status
+                assert len(other.candidates) == len(ref.candidates)
+                other_pose = np.asarray(other.best_candidate["grasp_pose_4x4"], dtype=np.float64)
+                assert np.allclose(other_pose, ref_pose, atol=1e-5), (other_id, other_pose, ref_pose)
+                assert math.isclose(
+                    float(other.best_candidate["required_jaw_width_m"]),
+                    float(ref.best_candidate["required_jaw_width_m"]),
+                    abs_tol=1e-5,
+                )
+
+            # Explicit opt-in prior via prior_label_or_spec_id catches height contradiction -> unknown + hint
+            sc_exp = client.scene("opaque_id_0")
+            bad_label = sc_exp.queries.propose_contacts(
+                "ent_opaque_001",
+                prior_label_or_spec_id="alphabet soup",
+                gripper_override=GripperSpec(max_jaw_width_m=0.085),
+                support_plane_z_m=0.0,
+            )
+            assert bad_label.status == "unknown", bad_label
+            assert bad_label.reobservation_hint is not None
+            assert "prior" in str(bad_label.reason).lower(), bad_label.reason
+
+            # Explicit opt-in custom prior_spec dict also enforces strict physical check
+            bad_spec = sc_exp.queries.propose_contacts(
+                "ent_opaque_001",
+                prior_spec={
+                    "spec_id": "flat_coaster",
+                    "height_range_m": [0.004, 0.020],
+                    "constraint_strength": "strict",
+                },
+                gripper_override=GripperSpec(max_jaw_width_m=0.085),
+                support_plane_z_m=0.0,
+            )
+            assert bad_spec.status == "unknown", bad_spec
+            assert bad_spec.reobservation_hint is not None
+    finally:
+        service.shutdown()
+
+
+def test_propose_contacts_coarse_reach_non_censoring_and_geometric_rejections() -> None:
+    """Changing coarse r_vertical_max_m NEVER prunes valid geometric candidates to empty or asserts unreachable;
+    true geometric rejections (jaw-width overflow, neighbor obstacle blockage) remain strictly enforced.
+    """
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            # 1. Graspable 5 cm cube at (0.45, 0.0): changing coarse r_vertical_max_m keeps valid Top-K!
+            cube = ((0.425, 0.475, -0.025, 0.025, 0.0, 0.055), (200, 80, 60))
+            f_cube, _ = _render_box_scene_frame(
+                "cam_cube",
+                cam_pos=(0.45, -0.22, 0.60),
+                target=(0.45, 0.0, 0.03),
+                boxes=[cube],
+                width=220,
+                height=180,
+                fx=280.0,
+                fy=280.0,
+                observation_ns=1_000_000_000,
+                salt=1,
+            )
+            sc_cube = client.open_scene("coarse_reach_non_censor")
+            sc_cube.writer.ingest_frames(
+                [f_cube],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            eids = list(sc_cube.queries.entities().entity_states_3d.keys())
+            assert len(eids) >= 1
+            cube_eid = eids[0]
+
+            # Generous radius -> vertical_center
+            res_wide = sc_cube.queries.propose_contacts(
+                cube_eid,
+                gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.12),
+                reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.80),
+                support_plane_z_m=0.0,
+            )
+            assert res_wide.status == "ready" and len(res_wide.candidates) >= 1, res_wide
+            assert res_wide.best_candidate["reach_mode"] == "vertical_center"
+
+            # Very small coarse radius + zero tilt -> STILL ready (NEVER unreachable or empty!)
+            res_tight = sc_cube.queries.propose_contacts(
+                cube_eid,
+                gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.12),
+                reach_override=ReachCapabilitySpec(
+                    base_xy_m=(0.0, 0.0),
+                    r_vertical_max_m=0.15,
+                    max_approach_tilt_rad=0.0,
+                ),
+                include_grasp_geometry=True,
+                support_plane_z_m=0.0,
+            )
+            assert res_tight.status == "ready", res_tight
+            assert len(res_tight.candidates) >= 1, res_tight
+            assert all(c["reach_mode"] == "outside_coarse_reach" for c in res_tight.candidates), res_tight.candidates
+            assert res_tight.metrics.get("filtered_out_by_reach_count") == 0
+            assert res_tight.grasp_geometry is not None and res_tight.grasp_geometry["status"] == "ready"
+            assert res_tight.grasp_geometry["reach_mode"] == "outside_coarse_reach"
+
+            # 2. Negative geometric rejection: oversized 14 cm block exceeds 8 cm jaw width -> insufficient_grasp_geometry
+            big_box = ((-0.07, 0.07, -0.07, 0.07, 0.0, 0.06), (60, 130, 210))
+            f_big, _ = _render_box_scene_frame(
+                "cam_big",
+                cam_pos=(0.0, -0.04, 0.65),
+                target=(0.0, 0.0, 0.03),
+                boxes=[big_box],
+                observation_ns=2_000_000_000,
+                salt=2,
+            )
+            sc_big = client.open_scene("geom_reject_jaw_width")
+            sc_big.writer.ingest_frames(
+                [f_big],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            big_eid = next(iter(sc_big.queries.entities().entity_states_3d.keys()))
+            res_big = sc_big.queries.propose_contacts(
+                big_eid,
+                contact_mode="antipodal",
+                gripper_override=GripperSpec(max_jaw_width_m=0.080),
+                reach_override=ReachCapabilitySpec(base_xy_m=(-0.5, 0.0), r_vertical_max_m=0.15, max_approach_tilt_rad=0.0),
+                support_plane_z_m=0.0,
+            )
+            assert res_big.status == "insufficient_grasp_geometry", res_big
+            assert res_big.candidates == ()
+            assert res_big.ungraspable_exceeds_jaw_width is True
+
+            # 3. Negative geometric rejection: target cube tightly boxed on all 4 sides by tall neighbors -> blocked!
+            target_cube = ((-0.020, 0.020, -0.020, 0.020, 0.0, 0.045), (210, 60, 50))
+            walls = [
+                ((-0.070, -0.025, -0.070, 0.070, 0.0, 0.110), (130, 130, 130)),  # -X wall (5 mm gap)
+                ((0.025, 0.070, -0.070, 0.070, 0.0, 0.110), (130, 130, 130)),   # +X wall (5 mm gap)
+                ((-0.025, 0.025, -0.070, -0.025, 0.0, 0.110), (130, 130, 130)),  # -Y wall (5 mm gap)
+                ((-0.025, 0.025, 0.025, 0.070, 0.0, 0.110), (130, 130, 130)),    # +Y wall (5 mm gap)
+            ]
+            f_blk, wp_blk = _render_box_scene_frame(
+                "cam_blk",
+                cam_pos=(0.0, -0.02, 0.70),
+                target=(0.0, 0.0, 0.04),
+                boxes=[target_cube, *walls],
+                width=220,
+                height=180,
+                fx=280.0,
+                fy=280.0,
+                observation_ns=3_000_000_000,
+                salt=3,
+            )
+            tgt_mask = (
+                (wp_blk[..., 0] > -0.0205)
+                & (wp_blk[..., 0] < 0.0205)
+                & (wp_blk[..., 1] > -0.0205)
+                & (wp_blk[..., 1] < 0.0205)
+                & (wp_blk[..., 2] > 0.020)
+                & (wp_blk[..., 2] < 0.055)
+            )
+            sc_blk = client.open_scene("geom_reject_neighbors")
+            sc_blk.writer.ingest_frames(
+                [f_blk],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=True),
+                mask_hints=[
+                    EntityMaskHint2D(
+                        camera_id="cam_blk",
+                        mask_bool_hw=tgt_mask,
+                        hint_id="h_tgt",
+                        source_id="test_seg",
+                        entity_id_hint="boxed_cube",
+                    )
+                ],
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            res_blk = sc_blk.queries.propose_contacts(
+                "boxed_cube",
+                gripper_override=GripperSpec(max_jaw_width_m=0.085, finger_thickness_m=0.015),
+                support_plane_z_m=0.0,
+            )
+            assert res_blk.status == "blocked", res_blk
+            assert res_blk.candidates == ()
+            assert "neighbor" in str(res_blk.reason).lower(), res_blk.reason
+    finally:
+        service.shutdown()
+
+
+def test_clearance_multi_robot_and_explicit_self_mask_vs_obstacle_ownership() -> None:
+    """Verify multi-robot (arm_left vs arm_right) sibling collision/sync handling and explicit
+    WholeArmTrajectoryQuery depth_self_mask_capsules vs obstacle_capsules_world ownership separation.
+    """
+    obs_ns = 30_000_000_000
+    f_clean, _ = _render_box_scene_frame(
+        "cam_top",
+        cam_pos=(0.0, -0.10, 0.90),
+        target=(0.0, 0.0, 0.04),
+        boxes=(),
+        observation_ns=obs_ns,
+        clock_id="rig_clock",
+        salt=7,
+    )
+    left_cap = {"p0_xyz_m": [-0.04, -0.15, 0.09], "p1_xyz_m": [0.04, -0.15, 0.09], "radius_m": 0.022}
+    right_cap = {"p0_xyz_m": [-0.04, 0.15, 0.09], "p1_xyz_m": [0.04, 0.15, 0.09], "radius_m": 0.022}
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            sc = client.open_scene("multi_robot_ownership")
+            sc.writer.upsert_robot(RobotSpec(robot_id="arm_left", effectors={"default": EffectorSpec(max_jaw_width_m=0.08)}))
+            sc.writer.upsert_robot(RobotSpec(robot_id="arm_right", effectors={"default": EffectorSpec(max_jaw_width_m=0.08)}))
+            sc.writer.ingest_frames(
+                [f_clean],
+                config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
+                robot_state=RobotState(
+                    robot_id="arm_left",
+                    timestamp_ns=obs_ns,
+                    clock_id="rig_clock",
+                    link_capsules_world=(left_cap,),
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            sc.writer.update_robot(
+                RobotState(
+                    robot_id="arm_right",
+                    timestamp_ns=obs_ns,
+                    clock_id="rig_clock",
+                    link_capsules_world=(right_cap,),
+                )
+            )
+
+            # 1. Clear arm_left trajectory stays clear and reports arm_right as analytic obstacle (NOT self-mask)
+            q_clear = WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    ({"p0_xyz_m": [-0.04, -0.15, 0.09], "p1_xyz_m": [0.04, -0.15, 0.09], "radius_m": 0.02},),
+                    ({"p0_xyz_m": [-0.04, -0.08, 0.09], "p1_xyz_m": [0.04, -0.08, 0.09], "radius_m": 0.02},),
+                ),
+            )
+            v_clear = sc.queries.check_clearance(q_clear, robot_id="arm_left")
+            assert v_clear.status == "clear", v_clear
+            own = v_clear.metrics.get("capsule_ownership", {})
+            assert own.get("depth_self_mask_capsule_count") == 1, own
+            assert own.get("collision_obstacle_capsule_count") == 1, own
+            assert "robot:arm_right:default" in own.get("collision_obstacle_owners", {}), own
+
+            # 2. arm_left colliding with arm_right -> blocked
+            q_hit = WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    ({"p0_xyz_m": [-0.04, -0.08, 0.09], "p1_xyz_m": [0.04, -0.08, 0.09], "radius_m": 0.02},),
+                    ({"p0_xyz_m": [-0.04, 0.15, 0.09], "p1_xyz_m": [0.04, 0.15, 0.09], "radius_m": 0.02},),
+                ),
+            )
+            v_hit = sc.queries.check_clearance(q_hit, robot_id="arm_left")
+            assert v_hit.status == "blocked", v_hit
+            assert v_hit.reason == "whole_arm_collision_with_sibling_robot", v_hit
+            assert v_hit.blocking_entity_id == "robot:arm_right:default", v_hit
+
+            # 3. Explicit depth_self_mask_capsules vs obstacle_capsules_world overrides are strictly separated
+            explicit_obstacle = {"p0_xyz_m": [-0.04, -0.08, 0.09], "p1_xyz_m": [0.04, -0.08, 0.09], "radius_m": 0.02}
+            q_explicit_hit = WholeArmTrajectoryQuery(
+                link_capsule_frames=q_clear.link_capsule_frames,
+                depth_self_mask_capsules=(left_cap,),
+                obstacle_capsules_world=(explicit_obstacle,),
+                check_sibling_arms=False,
+            )
+            v_exp_hit = sc.queries.check_clearance(q_explicit_hit, robot_id="arm_left")
+            assert v_exp_hit.status == "blocked", v_exp_hit
+            assert v_exp_hit.reason == "whole_arm_collision_with_sibling_robot", v_exp_hit
+            exp_own = v_exp_hit.metrics.get("capsule_ownership", {})
+            assert exp_own.get("depth_self_mask_source") == "explicit_query", exp_own
+            assert exp_own.get("depth_self_mask_capsule_count") == 1, exp_own
+            assert exp_own.get("collision_obstacle_capsule_count") == 1, exp_own
+            assert "obstacle_capsule:0" in exp_own.get("collision_obstacle_owners", {}), exp_own
+
+            # 4. Sibling arm_right becomes stale -> clear arm_left trajectory fails closed to unknown + hint
+            sc.writer.update_robot(
+                RobotState(
+                    robot_id="arm_right",
+                    timestamp_ns=obs_ns - 900_000_000,
+                    clock_id="rig_clock",
+                    link_capsules_world=(right_cap,),
+                )
+            )
+            v_sib_stale = sc.queries.check_clearance(q_clear, robot_id="arm_left")
+            assert v_sib_stale.status == "unknown", v_sib_stale
+            assert v_sib_stale.metrics.get("unknown_cause") == "robot_state_unsynchronized", v_sib_stale.metrics
+            assert v_sib_stale.reobservation_hint is not None
+    finally:
+        service.shutdown()

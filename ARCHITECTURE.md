@@ -74,7 +74,7 @@ EvidenceScene decouples **stateful service semantics** from **transport deployme
                        ├── EvidenceSceneRuntime     (`spatial_runtime/`)
                        ├── SpatialRelationEvaluator (`spatial_relations/`)
                        ├── AffordanceAnalyzer       (`affordance/`)
-                       └── ONE shared MVCC `SceneStore` (`spatial_state.py`)
+                       └── ONE shared MVCC `SceneStore` (`spatial_state/`)
 ```
 
 ### Transport & Wire Rules
@@ -102,15 +102,15 @@ Layer 4 (Service Host & CLI)
   └── evidencescene/cli.py       (1 mod,  ≤1600L)  CLI (`serve`, `info`, `demo`, `scene-demo`, `scene-handoff`)
             │
 Layer 3 (Stateful Scene Orchestration)
-  └── evidencescene/spatial_runtime/ (11 mods, ≤1600L)  EvidenceSceneRuntime, ingest_pipeline, rgbd_pool, robot_ops,
-                                                        tracking_ops, region_ops, volumetric_queries, verification_ops
+  └── evidencescene/spatial_runtime/ (12 mods, ≤1600L)  EvidenceSceneRuntime, ingest_pipeline, rgbd_pool, robot_ops,
+                                                        robot_ownership, tracking_ops, region_ops, volumetric_queries, verification_ops
             │
 Layer 2B (MVCC Store, Manipulation Grounding & Surfaces)
   ├── evidencescene/affordance/         (9 mods,  ≤1600L)  AffordanceAnalyzer, grasp_pipeline, grasp_6dof, articulation, parts, specs
   ├── evidencescene/spatial_relations/  (13 mods, ≤1600L)  SpatialRelationEvaluator, receptacles, drop_slots, geometry, roi_projection,
   │                                                        containment, relocation_stability, continuity, lifecycle, grasp_and_approach
   ├── evidencescene/contact_verification.py (1 mod)        Cross-modal contact / visual-tactile confirmation
-  ├── evidencescene/spatial_state.py    (1 mod,   ≤2700L)  MVCC SceneStore, SpatialSnapshot, VerifiedDepthBuffer, records
+  ├── evidencescene/spatial_state/      (4 mods,  ≤2700L)  MVCC SceneStore (`store.py`), SpatialSnapshot (`snapshot.py`), records (`records.py`)
   ├── evidencescene/surface/            (17 mods, ≤2600L)  Persistent planar/multi-plane meshes, revisable surfels, ESTM codec
   └── evidencescene/observability/      (11 mods, ≤1600L)  Schur-complement rank & observability gates
             │
@@ -137,25 +137,25 @@ Layer 0 (Pure-Stdlib Wire Contracts — ZERO internal imports)
 
 Every `SceneHandle` (`client.open_scene(...)` or `client.scene(scene_id)`) exposes a **closed, orthogonal** surface with zero `**options: Any` escape hatches:
 
-| Handle / Plane | Methods | Responsibility & Contract |
+| Handle / Plane | Methods | Responsibility & Actual Coverage |
 | :--- | :---: | :--- |
 | **`SceneClient`** | 9 | Connection & scene lifecycle: `in_process`, `connect`, `is_local`, `health`, `list_scenes`, `open_scene`, `get_scene`, `scene`, `close`. |
 | **`SceneHandle`** | 8 | Scene identity, pinning & epoch control: `scene_id`, `info`, `cursor`, `pin_cursor`, `unpin_cursor`, `pinned_cursors`, `reset`, `close`. |
-| **`scene.writer`** | 10 | **All state mutations** (atomic `revision += 1`): `upsert_robot`, `update_robot`, `ingest_frames`, `track_step`, `update_region_memory`, `bind_entity`, `update_entity` (`HoldEntity \| ReleaseEntity \| RelocateEntity \| LifecycleUpdate`), `upsert_receptacle`, `upsert_fixture` (`PrismaticFixtureSpec \| RevoluteFixtureSpec \| ReanchorFixtureSpec`), `select_surface_target`. |
-| **`scene.queries`** | 12 | **Strictly read-only, side-effect-free spatial queries**: `snapshot`, `entities`, `query_pixels`, `observe_roi`, `align_vo_frame`, `changes` (supports `RoiChangeQuery`), `check_clearance` (bare waypoints or `SweptPathQuery \| CorridorQuery \| ToolTipQuery \| WholeArmTrajectoryQuery`), `propose_contacts`, `propose_drop_slots`, `query_articulation`, `verify` (8 typed `VerificationCheck` specs), `measure_precision` (`ForegroundQuery \| PrecisionFeatureQuery \| MatingAlignmentQuery`). |
+| **`scene.writer`** | 10 | **All state mutations** (atomic `revision += 1`, `expected_cursor` CAS, `transaction_id` idempotency): `upsert_robot`, `update_robot`, `ingest_frames`, `track_step`, `update_region_memory`, `bind_entity`, `update_entity` (`HoldEntity \| ReleaseEntity \| RelocateEntity \| LifecycleUpdate`), `upsert_receptacle`, `upsert_fixture` (`PrismaticFixtureSpec \| RevoluteFixtureSpec \| ReanchorFixtureSpec`), `select_surface_target`. All workspace/receptacle/fixture/binding writes commit into immutable `SpatialSnapshot` fields and publish watcher events (`"receptacle"`, `"region"`, `"region_memory"`, `"fixture"`, `"bound_entity"`). |
+| **`scene.queries`** | 12 | **Strictly read-only, side-effect-free, cursor-pinned queries** (`at_cursor` / `expected_cursor`): `snapshot`, `entities`, `query_pixels`, `observe_roi`, `align_vo_frame` (strictly read-only; never mutates store), `changes` (supports `RoiChangeQuery`), `check_clearance` (bare waypoints or `SweptPathQuery \| CorridorQuery \| ToolTipQuery \| WholeArmTrajectoryQuery` — enforces FK-vs-RGB-D clock/skew sync; `WholeArmTrajectoryQuery` checks sibling arms & held payloads analytically), `propose_contacts` (opaque `entity_id`, explicit-only `prior_label_or_spec_id`/`prior_spec`, pure-geometry Top-K with non-censoring advisory coarse reach), `propose_drop_slots` (cursor-pinned MVCC receptacle/baseline read), `query_articulation` (cursor-pinned MVCC fixture baseline read), `verify` (8 typed `VerificationCheck` specs reading MVCC bound entities/receptacles), `measure_precision` (`ForegroundQuery \| PrecisionFeatureQuery \| MatingAlignmentQuery`). |
 | **`scene.viewer`** | 6 | **Decoupled human visualization & interactive picking**: `snapshot`, `surfels`, `surface_target_view`, `views_metadata`, `project_active_entities`, `observe_roi` (with optional base64 PNG). Shares the exact same `SceneCursor` as `scene.queries`; user edits flow back via `scene.writer`. |
-| **`scene.watcher`** | 3 | **Reactive change & 4D event subscriptions**: `changes_since`, `wait_for_changes`, `watch`. |
+| **`scene.watcher`** | 3 | **Reactive change & 4D event subscriptions**: `changes_since`, `wait_for_changes`, `watch`. Covers entity, lifecycle, 4D track, robot, surface, region, receptacle, region_memory, bound_entity, and fixture commits; signals `resnapshot_required=True` on history eviction or epoch reset. |
 
 ### SDK Ergonomics & Output Contracts
 1. **Progressive disclosure**: Simple 1–2 argument calls stay flat (`check_clearance(waypoints)`, `propose_drop_slots("tray")`), while advanced physics options are carried in frozen typed algebraic specs (`SweptPathQuery`, `DropSlotQueryParams`, `VerificationCheck`, `PrecisionQuery`).
 2. **One canonical cursor & status**: Every mutating or read call returns a frozen Layer-0 `Receipt` dataclass with `.to_dict()`, ONE canonical `cursor: SceneCursor`, ONE canonical `status: str` (never duplicate `cursor`/`scene_cursor` or `status`/`decision` keys), and optional `reobservation_hint` whenever `status == "unknown"`.
-3. **Zero hidden side effects on reads**: Query calls (`scene.queries.*`) must never mutate `SceneStore`, receptacle registries, or fixture baselines (e.g., `query_articulation` performs ephemeral inline estimation when re-anchoring without writing to store).
+3. **Zero hidden side effects on reads**: Query calls (`scene.queries.*`) must never mutate `SceneStore`, receptacle registries, or fixture baselines (e.g., `query_articulation` performs ephemeral inline estimation when re-anchoring and `align_vo_frame` evaluates pending motion without writing to store).
 
 ---
 
 ## 5. MVCC Spatial State Model, Cursors & Retention
 
-### 5.1 `SceneCursor` & Two-Level Cursor Semantics
+### 5.1 `SceneCursor`, Atomic Version Boundary & Two-Level Cursor Semantics
 
 Every committed mutation increments `revision` monotonically within an `epoch`:
 
@@ -163,23 +163,28 @@ Every committed mutation increments `revision` monotonically within an `epoch`:
 SceneCursor(scene_id: str, epoch: int, revision: int)
 ```
 
+- **Atomic MVCC Version Boundary (`SpatialSnapshot`)**: Every snapshot immutably pins (`MappingProxyType` / frozen tuples / read-only NumPy arrays):
+  - **Core 3D/4D & robot state**: `entity_poses`, `entity_states_3d`, `entity_lifecycles`, `entity_tracks_4d`, `affordance_anchors`, `surfaces`, `semantic_views`, `robot_specs`, `robot_states`.
+  - **Workspace, placement, binding & fixture registries**: `regions`, `receptacles`, `region_baseline_heightfields`, `region_interiors`, `bound_entities`, `prismatic_baselines`, `revolute_baselines`.
+  - **Consequence**: Pre-registration cursors never observe later-registered receptacles, fixtures, or entity bindings; pre-move cursors retain exact historical receptacle placement geometry while HEAD serves updated geometry; every mutation advances `revision += 1`, honors `expected_cursor` CAS, and emits watcher events.
+  - **Scope still outside `SpatialSnapshot`**: Epoch-scoped fallback/archive metadata (`_aux_region_cursor_baselines` bounded cross-revision baseline archive, `_aux_baseline_clusters`, standalone non-runtime `_aux_view_records`, and cached `_aux_workspace_bounds_xy_m`) remain on `SceneStore` (tracked in Section 10.1).
 - **`epoch`** increments on `reset()` (or epoch-breaking world relocalization). Cursors from older epochs fail closed with `RevisionConflict` (or `resnapshot_required=True` on watchers).
 - **Two-Level Cursor Kinds** on every `SpatialSnapshot`:
   - `cursor_kind = "full_observation"`: Produced by `ingest_frames` (full RGB-D + depth pool + optional entity graph / clearance field). Eligible for `pin_cursor()`.
-  - `cursor_kind = "ephemeral_substep"`: Produced by lightweight updates (`track_step(TrackConfig(fast=True))`, `update_robot`, `bind_entity`, `update_entity`). Advances `revision` cleanly without duplicating megabytes of depth frames, while carrying an **O(1) `last_full_observation_cursor` pointer** so depth- and clearance-dependent queries deterministically pair the substep's state with its exact backing depth revision (no OBB-vs-depth skew, no linear history scan).
+  - `cursor_kind = "ephemeral_substep"`: Produced by lightweight updates (`track_step(TrackConfig(fast=True))`, `update_robot`, `bind_entity`, `update_entity`, `upsert_receptacle`, `upsert_fixture`). Advances `revision` cleanly without duplicating megabytes of depth frames, while carrying an **O(1) `last_full_observation_cursor` pointer** so depth- and clearance-dependent queries deterministically pair the substep's state with its exact backing depth revision (no OBB-vs-depth skew, no linear history scan).
 
-### 5.2 Read Consistency Modes
+### 5.2 Read Consistency Modes & Eviction Semantics
 
 Every `scene.queries.*` endpoint supports three explicit consistency semantics:
 1. **Latest (default)**: Reads atomic HEAD snapshot.
 2. **Strict HEAD assertion (`expected_cursor=cur`)**: Fails fast with `RevisionConflict` (HTTP 409) if HEAD has advanced or reset.
-3. **Historical time-travel (`at_cursor=past_cur`)**: Reads the retained `SpatialSnapshot`, `VerifiedDepthBuffer`s, and `ClearanceField` version at `past_cur`. If `past_cur` has been evicted from the bounded retention window, fails closed with `RevisionConflict` — never silently falls back to HEAD.
+3. **Historical time-travel (`at_cursor=past_cur`)**: Reads the retained `SpatialSnapshot`, `VerifiedDepthBuffer`s, and `ClearanceField` version at `past_cur`. If `past_cur` has been evicted from `SceneStore`'s snapshot ring **or** its backing RGB-D views have been evicted from `rgbd_pool`, explicit historical `at_cursor` queries (`snapshot`, `entities`, `query_pixels`, `observe_roi`, `check_clearance`, `propose_contacts`, `propose_drop_slots`, `query_articulation`, `verify`) fail closed with `RevisionConflict` — never silently falling back to HEAD. Cross-time delta checks (`verify(RelocationCheck | LiftEvacuationCheck)` and `changes(roi=RoiChangeQuery)`) raise `RevisionConflict` if `before_cursor`'s snapshot was evicted and return `occluded_unknown` / `unavailable` (`evicted_rgbd_views_for_cursor`) if only its backing RGB-D frames were evicted.
 
 ### 5.3 Memory Bounds, Pinning & Eviction Boundary
 
 Long-running robot sessions require bounded memory without breaking long-horizon action verification (`before_cursor -> after_cursor`):
-- **`SceneStore` snapshot history**: Bounded by `_max_retained_snapshots` (LRU eviction skipping `_pinned_revisions`).
-- **`VerifiedDepthBuffer` pool (`spatial_runtime/rgbd_pool.py`)**: Content-deduplicated by observation hash (`depth_mm` uint16 + calibration metadata), bounded by both window length and byte budget, with refcount pinning.
+- **`SceneStore` snapshot history**: Bounded by `_max_retained_snapshots` (default 256; LRU eviction skipping `_pinned_revisions` and the scene baseline snapshot).
+- **`VerifiedDepthBuffer` pool (`spatial_runtime/rgbd_pool.py`)**: Content-deduplicated by observation hash (`depth_mm` uint16 + calibration metadata), bounded by `max_retained_rgbd_revisions`, `max_retained_rgbd_bytes`, and `max_retained_rgbd_window_ns`, with refcount pinning.
 - **`ClearanceField` snapshots**: Bounded version ring (`max_retained_versions`), pinned alongside cursors.
 - **Milestone Pinning (`scene.pin_cursor(cur, label=...)`)**: Protects full-observation cursors (e.g. `"episode_start"`, `"pre_action"`) across snapshot, RGB-D pool, and clearance-field eviction until explicitly unpinned or scene reset. `ephemeral_substep` cursors cannot be pinned.
 - **Idempotency (`transaction_id`)**: Per-scene 512-entry bounded cache + `_InFlightTx` deduplication keyed by `(transaction_id, epoch)` with SHA-256 content digest validation (replaying the same `transaction_id` with different payload raises `InvalidRequestError`; duplicate concurrent requests await and receive a deep copy of the original receipt).
@@ -190,16 +195,27 @@ Long-running robot sessions require bounded memory without breaking long-horizon
 
 EvidenceScene models operating robot(s) as **first-class MVCC geometric citizens** inside `SpatialSnapshot` (`robot_specs`, `robot_states`) while keeping URDF parsing and IK strictly outside:
 
-1. **Static Hardware Morphology (`RobotSpec` / `EffectorSpec`)**: Registered once on `open_scene(..., robot=...)` or via `scene.writer.upsert_robot(...)`. Carries `tool_capsules_local`, jaw dimensions (`max_jaw_width_m`, `open_jaw_span_m`, `finger_thickness_m`, `finger_pad_length_m`, `wrist_to_tcp_m`), and coarse workspace envelopes.
+1. **Static Hardware Morphology (`RobotSpec` / `EffectorSpec`)**: Registered once on `open_scene(..., robot=...)` or via `scene.writer.upsert_robot(...)`. Carries `tool_capsules_local`, jaw dimensions (`max_jaw_width_m`, `open_jaw_span_m`, `finger_thickness_m`, `finger_pad_length_m`, `wrist_to_tcp_m`), and optional advisory coarse reach hints.
 2. **Dynamic Frame-Synced Kinematics (`RobotState` / `EffectorState`)**: Committed atomically inside `ingest_frames(..., robot_state=...)`, `track_step(..., robot_state=...)`, `update_region_memory(RegionMergeParams(..., robot_state=...))`, or at high rate via `scene.writer.update_robot(...)`. Uses explicit `UNSET` sentinel semantics so partial updates preserve unmodified fields while `None` explicitly clears optional fields.
+   - **Per-arm geometry attribution**: Multi-arm robots carry per-arm `EffectorState.link_capsules_world` alongside optional shared-base `RobotState.link_capsules_world`; multi-robot cells register distinct `robot_id` entries (`arm_left`, `arm_right`, ...).
+   - **Sync timestamp discipline**: Atomic `ingest_frames`/`track_step` stamps `(observation_ns, clock_id)` onto `robot_state` *only* when both `timestamp_ns` and `clock_id` were omitted; explicit caller timestamps/clocks are preserved verbatim. Async `update_robot` supplying non-empty capsules without `(timestamp_ns, clock_id)` explicitly clears prior sync metadata to `(None, None)` rather than inheriting stale timestamps.
 3. **Bidirectional Atomic Held-Entity Sync**:
    - Calling `update_entity(eid, HoldEntity(...))` or `ReleaseEntity(...)` updates both `entity_lifecycles` AND `robot_states[rid].effectors[eid].held_entity_id` in one atomic commit.
    - Updating `EffectorState(held_entity_id=...)` via `update_robot` / `ingest_frames` atomically reconciles `entity_lifecycles`, enforces global single-holder invariants, and supports order-independent bimanual handoff.
-4. **Honest Robot Self-Masking**:
-   - World-frame `link_capsules_world` (merged across all active robots in `snap.robot_states`) exclude self-robot depth hits during clearance checks and affordance synthesis.
-   - Crucially, excluding a robot limb that sits along a camera ray does **not** fabricate `"clear"` behind the limb: if no other unobstructed camera sees behind the robot link, the occluded region evaluates to **`"unknown"`** with `self_robot_occluded_sample_count` and an actionable `reobservation_hint`.
-5. **Top-K Batch-IK Candidate Contract**:
-   - `propose_contacts` and `propose_drop_slots` emit diverse ranked Top-K pure-geometry 6-DoF candidates so downstream URDF-owning drivers can filter reachability with exact 6/7-DoF IK and verify whole-arm swept clearance via `check_clearance(WholeArmTrajectoryQuery(...))`.
+4. **Synchronized Robot Self-Masking & Multi-Arm Ownership (`spatial_runtime/robot_ownership.py`)**:
+   - **FK-vs-RGB-D clock & skew verification**: Before any robot link capsule may exclude RGB-D depth pixels (`ingest_frames`, `SweptPathQuery`, `CorridorQuery`, `WholeArmTrajectoryQuery`), `evaluate_robot_sync_against_views` requires `robot_state.clock_id == view.sensor_clock_id` and `|robot_state.timestamp_ns - view.observation_ns| <= max_robot_camera_skew_ns` (default `100 ms`). Stale, mismatched-clock, or missing-sync FK **never** self-masks depth pixels (so real obstacles still evaluate `blocked`), and causes otherwise-clear trajectories to fail closed to `unknown` (`unknown_cause="robot_state_unsynchronized"`) with an actionable `reobservation_hint`.
+   - **Separate Depth Self-Mask vs. Analytic Collision Obstacle Ownership**:
+     - `WholeArmTrajectoryQuery` explicitly separates **depth self-mask capsules** (`depth_self_mask_capsules` override, or verified synced queried-arm capsules) from **analytic collision obstacles** (`obstacle_capsules_world` override + all sibling arms' / sibling robots' live `link_capsules_world` + shared base capsules + sibling arms' held-entity OBBs).
+     - Whenever a query's verified depth self-mask differs from the cached `ClearanceField`'s snapshot capsules, the query builds an ephemeral cursor-pinned `ClearanceField` using only the verified self-mask capsules.
+     - Every trajectory slice (queried arm links and carried `held_obb`) is analytically tested via exact capsule-capsule, capsule-OBB, and 15-axis SAT OBB-OBB clearance against all sibling arm capsules and sibling held payloads (`blocked` with `reason="whole_arm_collision_with_sibling_robot"` or `"whole_arm_collision_with_sibling_payload"` and `blocking_entity_id` identifying `"robot:<rid>:<eid>"` or the sibling payload `entity_id`).
+     - When `check_sibling_arms=True` and any sibling arm or sibling held payload lacks 3D geometry (or multi-arm capsules are provided as an unattributed blob), clear trajectories fail closed to `unknown` (`unknown_cause="missing_sibling_robot_geometry"`) with an actionable `reobservation_hint`. Confirmed collisions strictly dominate `unknown` (`blocked > unknown > clear`).
+     - Both `metrics["capsule_ownership"]` and `metrics["robot_sync_status"]` are emitted on clearance receipts for auditability.
+   - **Honest self-occlusion**: Even when a robot limb is synchronized and excluded from depth hits, excluding pixels along a camera ray never fabricates `"clear"` behind the limb — unobserved volume behind the limb evaluates to `"unknown"` with `self_robot_occluded_sample_count` and a `reobservation_hint`.
+   - **Current coverage boundaries**: Cross-clock offset calibration across distinct `clock_id` strings is not modeled (distinct clocks fail closed as unsynchronized); `WholeArmTrajectoryQuery` checks sibling arms at their cursor-pinned snapshot pose (not simultaneous time-varying two-arm swept trajectories); `SweptPathQuery` / `CorridorQuery` enforce FK sync but do not perform analytic sibling-arm checks (`check_sibling_arms=False`); `propose_contacts` / `propose_drop_slots` / `verify` do not yet perform per-query skew-gated `ClearanceField` rebuilds (tracked in Section 10.3–10.4).
+5. **Pure-Geometry Top-K Batch-IK Candidate Contract**:
+   - `propose_contacts` treats `entity_id` strictly as an opaque key (zero implicit category-prior lookup; category priors apply *only* when explicitly passed via `prior_label_or_spec_id` or `prior_spec`).
+   - Coarse `ReachCapabilitySpec` (`r_vertical_max_m`, `max_approach_tilt_rad`) is strictly **advisory ranking metadata**: geometrically valid candidates beyond `r_vertical_max_m` are annotated `reach_mode="outside_coarse_reach"` (ranked behind `vertical_center`, `vertical_proximal`, and `tilted_approach`) and are **never** deleted or turned into `decision="unreachable"`. Real geometric gates (jaw-width overflow -> `insufficient_grasp_geometry`, neighbor/support collisions -> `blocked`, occluded approach/neighborhood -> `unknown`) remain strictly enforced so downstream URDF-owning drivers filter reachability with exact 6/7-DoF IK and verify whole-arm clearance via `WholeArmTrajectoryQuery`.
+   - `propose_drop_slots` emits ranked 2D Minkowski placement slots (retaining optional hard workspace filtering only when callers explicitly pass `reachable_xy_bounds_m` / `reachable_circles_xy_m` or local reach bounds on `EffectorSpec`).
 
 ---
 
@@ -211,23 +227,23 @@ Every spatial query in EvidenceScene obeys a strict tri-state ontology:
 
 | State | Physical Meaning | Required Evidence |
 | :--- | :--- | :--- |
-| **`occupied` / `blocked`** | Positive geometric evidence of a non-excluded physical obstacle or contact. | Valid calibrated depth pixels / surface samples inside the queried volume (outside self-robot capsules and explicitly excluded support/goal/held zones). |
-| **`observed_free` / `clear`** | Positive ray-casting evidence that the queried 3D volume is empty. | At least one calibrated camera view sees the query point in-FOV with valid measured depth strictly *behind* the point (`z_meas > z_query + tol`), OR `far_plane_is_free_space=True` on an explicitly calibrated far-plane pixel. |
-| **`unknown`** | Missing, occluded, masked, out-of-FOV, depth-dropout, stale, or evicted evidence. | Default fail-closed state whenever neither `occupied` nor `observed_free` is positively proven. Must attach actionable `reobservation_hint` where applicable. |
+| **`occupied` / `blocked`** | Positive geometric evidence of a non-excluded physical obstacle, neighbor collision, or sibling arm/payload contact. | Valid calibrated depth pixels / surface samples inside the queried volume (outside verified synced self-robot capsules and explicitly excluded support/goal/held zones), OR analytic capsule/OBB intersection with sibling robot links or sibling held payloads. |
+| **`observed_free` / `clear`** | Positive ray-casting evidence that the queried 3D volume is empty and free of sibling collisions. | At least one calibrated camera view sees the query point in-FOV with valid measured depth strictly *behind* the point (`z_meas > z_query + tol`), OR `far_plane_is_free_space=True` on an explicitly calibrated far-plane pixel, AND all required robot FK sync and sibling geometry checks pass. |
+| **`unknown`** | Missing, occluded, masked, out-of-FOV, depth-dropout, unsynchronized FK, missing sibling geometry, stale, or evicted evidence. | Default fail-closed state whenever neither `occupied` nor `observed_free` is positively proven. Must attach actionable `reobservation_hint` where applicable (`unknown_cause` distinguishes `foreground_occlusion`, `out_of_camera_fov`, `depth_dropout`, `robot_state_unsynchronized`, `missing_sibling_robot_geometry`, etc.). |
 
 ### 7.2 Dual-Resolution Architecture (Layer 2A vs. Layer 2B)
 
 - **Layer 2A — Workspace-Scale Volumetric Engine (`volumetric/` → `primitives/`)**:
   - **Pillar 1 (`entity_graph`, `pile_clustering`, `scene_delta`)**: Multi-view 3D OBB graph combining optional 2D mask hints (`hybrid` mode with 3D deduplication against unhinted clusters), deterministic crowded-pile splitting, support/containment edges, and occlusion-honest `SceneStateDiff`.
-  - **Pillar 2 (`clearance_field`, `clearance_primitives`, `whole_arm_clearance`)**: Vectorized tri-state voxel/ray clearance field supporting capsule paths, carried held-object OBBs with rotational lever-arm substepping, terminal goal-radius exclusion, and whole-arm link-capsule trajectory clearance.
+  - **Pillar 2 (`clearance_field`, `clearance_primitives`, `whole_arm_clearance`)**: Vectorized tri-state voxel/ray clearance field supporting capsule paths, carried held-object OBBs with rotational lever-arm substepping, terminal goal-radius exclusion, snapshot-tagged self-masking capsules, and whole-arm link-capsule trajectory clearance with exact analytic capsule-capsule, capsule-OBB, and 15-axis SAT OBB-OBB checks against sibling arms and sibling held payloads.
   - **Pillar 3 (`precision_mating`)**: Millimeter-scale bimodal depth isolation (Otsu foreground separation) and feature/mating alignment (`thin_rod`, `bore_hole`, `slot_groove`, `planar_ledge`).
-  - **Pillar 4 (`tracking_4d`, `visual_odometry`)**: 30 Hz ROI-projected 4D entity tracking (motion/intruder/mid-flight-drop events) + Schur-complement rank-6 gated RGB-D visual odometry (camera-centered SE(3) Gauss-Newton ICP + SIFT fallback, strict abstain on degeneracy).
+  - **Pillar 4 (`tracking_4d`, `visual_odometry`)**: 30 Hz ROI-projected 4D entity tracking (motion/intruder/mid-flight-drop events) + strictly read-only Schur-complement rank-6 gated RGB-D visual odometry (camera-centered SE(3) Gauss-Newton ICP + SIFT fallback, strict abstain on degeneracy).
 
 - **Layer 2B — Fine Local-ROI Manipulation Grounding (`spatial_relations/` + `affordance/`)**:
   - **Calibrated Pixel & ROI Inspection**: `query_pixels` (inlier-filtered ray + camera-oriented PCA normal + support height) and `observe_roi` (clamped crop + exact crop intrinsics + depth quantiles).
-  - **Receptacles & Placement (`receptacles`, `drop_slots`, `containment`, `relocation_stability`, `continuity`)**: 3 mm local heightfields, persistent region memory merging across viewpoints, exact 2D Minkowski wall/obstacle SDF drop-slot synthesis with optimal placement yaw, and cross-time relocation/stability/evacuation/continuity checks.
-  - **6-DoF Contact Synthesis (`grasp_pipeline`, `grasp_6dof`, `parts`)**: Pure geometric contact modes (`auto`, `antipodal`, `rim_pinch`, `handle_wrap`, `normal_press`, `planar_push`), calibrated mouth-ray hollow verification, standing-shaft parallax correction, 3D open/closed finger-pad table-clearance validation, and neighbor clearance gating.
-  - **Articulated Fixtures (`articulation`, `articulation_query`)**: Read-only stateless or registered 3D revolute (edge-on Z-band slab) and prismatic fixture tracking.
+  - **Receptacles & Placement (`receptacles`, `drop_slots`, `containment`, `relocation_stability`, `continuity`)**: Cursor-pinned MVCC receptacles, regions, baseline heightfields, interior memory, and bound entities; 3 mm local heightfields; persistent region memory merging across viewpoints; exact 2D Minkowski wall/obstacle SDF drop-slot synthesis with optimal placement yaw; and cross-time relocation/stability/evacuation/continuity checks.
+  - **6-DoF Contact Synthesis (`grasp_pipeline`, `grasp_6dof`, `parts`)**: Pure geometric contact modes (`auto`, `antipodal`, `rim_pinch`, `handle_wrap`, `normal_press`, `planar_push`), opaque `entity_id` handling with explicit-only category priors, advisory non-censoring coarse reach ranking, calibrated mouth-ray hollow verification, standing-shaft parallax correction, 3D open/closed finger-pad table-clearance validation, and neighbor clearance gating.
+  - **Articulated Fixtures (`articulation`, `articulation_query`)**: Cursor-pinned MVCC or read-only stateless 3D revolute (edge-on Z-band slab) and prismatic fixture tracking.
 
 ### 7.3 Native C11 / SIMD Acceleration & Dual-Mode Parity
 
@@ -278,51 +294,50 @@ Before adding any API, query, or subsystem to EvidenceScene, verify all seven ga
 
 ---
 
-## 10. Honest Architectural Audit: Unresolved Tensions & Roadmap (`v0.14 → v1.0`)
+## 10. Honest Architectural Audit: Resolved Items, Remaining Limitations & Roadmap (`v0.14 → v1.0`)
 
-Writing an honest architecture specification exposes structural debts that accumulated while capabilities grew rapidly from v0.x prototypes to `v0.13.0`. **These are real, code-verified architectural gaps** that should drive refactoring priorities rather than ad-hoc feature accumulation:
+Writing an honest architecture specification tracks both resolved contract fixes and remaining structural debts so engineering priorities stay grounded in code reality:
 
-### 10.1 Two-Brain State Split & 16 Unversioned `_aux_*` Side-Tables (`HIGH PRIORITY`)
-- **Reality in code**: `evidencescene/spatial_state.py` sits at **2,700 / 2,700 lines** (zero ceiling headroom). While `SpatialSnapshot` gives true immutable MVCC snapshots for 25 fields, `SceneStore` simultaneously carries **16 mutable `_aux_*` dictionaries** (`_aux_regions`, `_aux_receptacles`, `_aux_region_baseline_heightfields`, `_aux_bound_entities`, `_aux_baseline_clusters`, `_aux_prismatic_baselines`, `_aux_revolute_baselines`, `_aux_view_records`, etc.) outside `SpatialSnapshot`.
-- **Consequence**: `at_cursor` time-travel is **only partially MVCC**. Queries that read fixture baselines, bound entities, or mutable receptacle metadata can silently mix historical depth frames with HEAD-scoped auxiliary tables.
-- **Target direction**: Split `spatial_state.py` into focused modules (`store.py`, `snapshot.py`, `depth_pool.py`, `records.py`) and promote persistent receptacles, fixture baselines, and bound entities into immutable persistent/copy-on-write fields inside `SpatialSnapshot` (eliminating `_aux_*` side-tables altogether).
+### 10.1 MVCC Registry Boundary & Residual Epoch-Scoped Tables (`CORE RESOLVED · RESIDUAL CLEANUP`)
+- **Resolved**: Split the 2,700L `spatial_state.py` monolith into `evidencescene/spatial_state/` (`store.py` 1,580L, `snapshot.py`, `records.py`, `__init__.py`). Promoted `regions`, `receptacles`, `region_baseline_heightfields` (read-only NumPy arrays), `region_interiors`, `bound_entities`, `prismatic_baselines`, and `revolute_baselines` into atomic immutable `SpatialSnapshot` fields with monotonic `revision += 1`, `expected_cursor` CAS, `watcher` events, and fail-closed `RevisionConflict` on evicted historical `at_cursor` queries. Made `align_vo_frame` strictly read-only.
+- **Remaining limitations**: Four epoch-scoped helper/archive structures (`_aux_region_cursor_baselines` bounded cross-revision fallback archive, `_aux_baseline_clusters`, standalone non-runtime `_aux_view_records`, and cached `_aux_workspace_bounds_xy_m`) still sit on `SceneStore` outside `SpatialSnapshot`; retiring these requires unifying standalone `SpatialRelationEvaluator` view storage with `rgbd_pool`.
 
-### 10.2 Six Parallel Entity Representations & Five Frame Structs (`HIGH PRIORITY`)
+### 10.2 Six Parallel Entity Representations & Five Frame Structs (`HIGH PRIORITY · OPEN`)
 - **Reality in code**:
-  - One physical object can simultaneously exist across **six** structures: `entity_poses`, `entity_states_3d`, `entity_lifecycles`, `entity_tracks_4d`, `affordance_anchors`, and `_aux_bound_entities` — with no unified entity identity registry enforcing referential integrity between them.
+  - One physical object can simultaneously exist across **six** structures: `entity_poses`, `entity_states_3d`, `entity_lifecycles`, `entity_tracks_4d`, `affordance_anchors`, and `bound_entities` — with no unified entity identity registry enforcing referential integrity between them.
   - One calibrated RGB-D frame is translated across **five** distinct structs across layers: `WireFrame` (`protocol`), `CalibratedRGBDFrame` (`primitives`), `RGBDFrameInput` (`spatial_runtime`), `CalibratedCameraObservation` (`spatial_relations`), and `CalibratedViewAdapter` (`volumetric`).
 - **Consequence**: Repeated coercion boilerplate, subtle convention mismatches (OpenCV vs OpenGL, `has_rgb`, `far_plane_is_free_space`, `valid_mask` vs `exclude_mask`), and confusing entity-ID semantics when callers mix `ingest_frames`, `bind_entity`, and `track_step`.
 - **Target direction**: Standardize on ONE canonical internal frame representation (`CalibratedRGBDFrame` + thin zero-copy views) and ONE unified `EntityRecord` schema in `SpatialSnapshot` composing optional geometry, 4D track, lifecycle, and anchor facets by `entity_id`.
 
-### 10.3 Unchecked Temporal Skew Between Robot Kinematics (`RobotState`) and Cameras (`HIGH PRIORITY`)
-- **Reality in code**: `RobotState` carries `timestamp_ns` and `clock_id` (`protocol/robot.py`), and `robot_ops.py` persists them — **but neither `ingest_frames` nor clearance/affordance queries check `|robot_state.timestamp_ns - frame.observation_ns|`**. Furthermore, sensor freshness checks only compare timestamps sharing identical `sensor_clock_id` strings; cross-clock drift/offset between head camera, wrist camera, and robot controller clocks is unmodeled.
-- **Consequence**: On physical robots where joint states and RGB-D streams run asynchronously, stale `link_capsules_world` can silently self-mask the wrong 3D region (causing missed obstacle detections or false self-occlusion) with no skew warning or fail-closed `unknown`.
-- **Target direction**: Enforce configurable `max_robot_camera_skew_ns` during self-masking (reporting skew metrics and failing closed when robot state lags moving camera observations beyond tolerance), and introduce explicit clock-offset calibration / unified monotonic arrival bounds for multi-clock rigs.
+### 10.3 Temporal Skew Between Robot Kinematics (`RobotState`) and Cameras (`SAME-CLOCK GATE RESOLVED · CROSS-CLOCK OPEN`)
+- **Resolved**: `spatial_runtime/robot_ownership.py` enforces `clock_id == view.sensor_clock_id` and `|robot_state.timestamp_ns - view.observation_ns| <= max_robot_camera_skew_ns` (default `100 ms`) across `ingest_frames`, `SweptPathQuery`, `CorridorQuery`, and `WholeArmTrajectoryQuery`. Stale, mismatched-clock, or missing-sync FK never self-masks real obstacles and fails closed to `unknown` (`unknown_cause="robot_state_unsynchronized"`) with an actionable `reobservation_hint`.
+- **Remaining limitations**:
+  - Cross-clock offset/drift calibration across distinct `clock_id` strings (e.g., separate head-camera, wrist-camera, and controller clocks without NTP/PTP alignment) is unmodeled — heterogeneous clock IDs conservatively fail closed as unsynchronized.
+  - Non-clearance Layer-2B queries (`propose_contacts`, `propose_drop_slots`, `verify`) still consume `resolve_robot_context` capsules without per-query skew-gated `ClearanceField` rebuilding.
 
-### 10.4 Bimanual / Multi-Robot Self-Collision Blind Spot in `WholeArmTrajectoryQuery` (`HIGH PRIORITY`)
-- **Reality in code**: `service/_coercion.py:resolve_robot_context` merges `link_capsules_world` across *all* robots in `snap.robot_states` so observed robot pixels never cause false `"blocked"` verdicts in `ClearanceField`. However, `WholeArmTrajectoryQuery` sweeps one arm's trajectory against that same robot-excluded `ClearanceField` **without re-injecting sibling arms' / sibling robots' live capsules as analytic obstacles**.
-- **Consequence**: In bimanual or multi-robot cells, Arm A's planned trajectory is currently NOT checked for collision against Arm B's body!
-- **Target direction**: Scope `WholeArmTrajectoryQuery` by `(robot_id, arm_group / excluded_capsule_ids)`: exclude *all* robot capsules from raw depth pixels (preventing double-counting/noisy depth halos), then analytically collision-check the queried arm's swept capsule frames against all *other* active robots/arms' `link_capsules_world` and held OBBs.
+### 10.4 Bimanual / Multi-Robot Ownership in `WholeArmTrajectoryQuery` (`STATIC-SIBLING OWNERSHIP RESOLVED · SIMULTANEOUS MOTION OPEN`)
+- **Resolved**: `WholeArmTrajectoryQuery` separates verified depth self-masking (`depth_self_mask_capsules` / synced queried arm) from analytic collision obstacles (`obstacle_capsules_world`, sibling arms via `EffectorState.link_capsules_world` or separate `robot_id`s, shared base capsules, and sibling held entity OBBs), returns `blocked` on confirmed cross-arm or cross-payload collisions, and fails closed to `unknown` (`missing_sibling_robot_geometry`) with actionable hints when sibling arm/payload geometry is missing or unattributed.
+- **Remaining limitations**:
+  - Sibling arms and sibling held payloads are collision-checked at their cursor-pinned snapshot pose; simultaneous two-arm time-parameterized trajectory-vs-trajectory clearance (`arm_A(t)` vs `arm_B(t)`) is not yet modeled.
+  - `SweptPathQuery` and `CorridorQuery` focus on tool-only sweeps and do not perform analytic sibling-arm checks (`check_sibling_arms=False`).
 
-### 10.5 Implicit Semantic Priors Inside a Pure-Geometry Engine (`MEDIUM-HIGH PRIORITY`)
-- **Reality in code**: `affordance/specs.py` (`ObjectKnowledgeRegistry`) loads `evidencescene/data/default_affordance_catalog.json` and automatically matches substring tokens from `entity_id` (e.g., `"mug"`, `"bottle"`, `"bowl"`) to enforce `"strict"` bounding-box rejection during `propose_contacts`.
-- **Consequence**: Opaque user entity IDs unexpectedly trigger hardcoded category heuristics (e.g., naming a handleless 60 mm cylinder `"mug"` can trigger a prior-consistency conflict!). This violates the pure-geometry, opaque-`entity_id` design principle.
-- **Target direction**: Make `ObjectKnowledgeRegistry` strictly **opt-in** via explicit caller-supplied `prior_spec` (never implicit substring matching on `entity_id`), and move category catalogs to an optional external data pack / consumer layer.
+### 10.5 Implicit Semantic Priors Inside a Pure-Geometry Engine (`DEFAULT PATH RESOLVED · DATA PACK EXTRACTION OPEN`)
+- **Resolved**: `grasp_pipeline.py` no longer falls back to `entity_id` for `ObjectKnowledgeRegistry.resolve(...)`; opaque `entity_id` strings never affect pure-geometry contact synthesis, and category priors run strictly when explicitly supplied via `prior_label_or_spec_id` or `prior_spec` on `propose_contacts` / `query_entity_affordances`.
+- **Remaining limitations**: `evidencescene/data/default_affordance_catalog.json` and `ObjectKnowledgeRegistry` remain bundled inside the core package rather than extracted into an optional external data pack.
 
-### 10.6 Residual Scalar IK Caricature on `EffectorSpec` (`MEDIUM PRIORITY`)
-- **Reality in code**: Despite the "3D Geometry IN, URDF/IK OUT" principle, `EffectorSpec` and `ReachCapabilitySpec` still expose `r_vertical_max_m` and `max_approach_tilt_rad`, which `grasp_pipeline.py` uses as a hard censorship cut (`decision="unreachable"`).
-- **Consequence**: A single scalar cylinder radius poorly approximates real 6/7-DoF arm workspaces (elbow-up vs elbow-down, shoulder offset, wrist singularities) and can prematurely censor valid IK solutions or pass infeasible ones.
-- **Target direction**: Deprecate hard-censoring scalar IK proxies on `EffectorSpec`; treat coarse reach bounds strictly as soft ranking scores (or explicit caller-side workspace filter), relying on Top-K pure-geometry candidate emission + downstream exact IK + `WholeArmTrajectoryQuery`.
+### 10.6 Residual Scalar IK Caricature on `EffectorSpec` (`CONTACT CENSORSHIP RESOLVED · SPEC DEPRECATION OPEN`)
+- **Resolved**: Removed `r_vertical_max_m` candidate deletion and `decision="unreachable"` assertions from `grasp_6dof.py` and `grasp_and_approach.py`. Coarse reach bounds now strictly annotate/rank candidates (`outside_coarse_reach` ranked behind in-envelope/proximal/tilted proposals) while preserving pure-geometry Top-K for downstream exact IK.
+- **Remaining limitations**: Legacy coarse-reach fields (`r_vertical_max_m`, `max_approach_tilt_rad`) remain on `EffectorSpec` / `ReachCapabilitySpec` as advisory ranking hints, and `propose_drop_slots` still applies hard geometric filtering when callers explicitly configure `reachable_xy_bounds_m` / `reachable_circles_xy_m` (or local reach bounds on `EffectorSpec`).
 
-### 10.7 ~18,000 Lines (~19%) of Disconnected Legacy Research Modules in `evidencescene/` (`MEDIUM PRIORITY`)
+### 10.7 ~18,000 Lines (~19%) of Disconnected Legacy Research Modules in `evidencescene/` (`MEDIUM PRIORITY · OPEN`)
 - **Reality in code**: Static reverse-dependency analysis shows ~18k lines of v1–v3 research code sitting inside the production `evidencescene/` package with zero callers from `SceneService`, `SceneClient`, or `spatial_runtime`:
   - `evidencescene/tracking/` (11,389L, 24 files, **0 internal importers**) — legacy 6D pose tracker + CUDA multiview registration, completely separate from `volumetric/tracking_4d.py` (1,898L) and `dynamic_tracking.py` (1,054L, **0 internal importers**), resulting in **three parallel trackers** in one repo.
   - `evidencescene/teleop/` (1,964L), `datasets.py` (706L), `metrics/` (834L), `observability/shadow_pose_owner_ab*.py` (1,285L), `runtime/sam2_gpu_window_overlap.py` (510L), `explore_rgb.py` / `explore_sequence.py` (407L) — imported only by legacy CLI demos or standalone scripts.
 - **Consequence**: Inflates maintenance surface, confuses new contributors about which tracker/pipeline is authoritative, and bloats wheel distribution.
 - **Target direction**: Either formally extract legacy benchmark/research code into an archival package (or `benchmarks/`), leaving `evidencescene/` strictly focused on the authoritative v0.x spatial state engine and its optional `perception/` adapters.
 
-### 10.8 Dual-Resolution Depth Rescanning & Oversized Core Modules (`MEDIUM PRIORITY`)
-- **Reality in code**: Layer 2A (`ingest_frames` -> `VolumetricEntityGraph` + `ClearanceField`) and Layer 2B (`propose_contacts`, `propose_drop_slots`, `verify` -> 3 mm local-ROI heightfields) independently rescan the same raw RGB-D buffers without sharing a hierarchical spatial index. Meanwhile, several core modules remain near or above 1,500–2,700 lines (`spatial_state.py` 2,700L, `persistent_static_surface.py` 2,584L, `tracking_4d.py` 1,898L, `receptacles.py` 1,571L, `grasp_pipeline.py` 1,567L, `precision_mating.py` 1,542L, `clearance_field.py` 1,536L).
+### 10.8 Dual-Resolution Depth Rescanning & Oversized Core Modules (`MEDIUM PRIORITY · OPEN`)
+- **Reality in code**: Layer 2A (`ingest_frames` -> `VolumetricEntityGraph` + `ClearanceField`) and Layer 2B (`propose_contacts`, `propose_drop_slots`, `verify` -> 3 mm local-ROI heightfields) independently rescan the same raw RGB-D buffers without sharing a hierarchical spatial index. While `spatial_state.py` (2,700L) was split into `spatial_state/` (`store.py` 1,580L), several core modules remain near 1,500–2,600 lines (`persistent_static_surface.py` 2,584L, `tracking_4d.py` 1,898L, `receptacles.py` 1,583L, `clearance_field.py` 1,574L, `grasp_pipeline.py` 1,572L, `ingest_pipeline.py` 1,560L, `precision_mating.py` 1,542L).
 - **Target direction**: Introduce a shared cached tile/pyramid geometry index per full-observation revision and decompose >1,200-line monoliths along crisp sub-responsibilities.
 
 ### 10.9 Single Rigid World Frame & Unmodeled Calibration Covariance (`MEDIUM PRIORITY`)

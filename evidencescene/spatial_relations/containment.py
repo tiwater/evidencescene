@@ -344,14 +344,14 @@ class ContainmentMixin:
         sequential placement), stationary + moving cameras via world-frame heightfield differencing,
         and fail-closed abstention with read-only ``ReobservationHint`` whenever occluded or stale.
         """
-        region = self._regions.get(region_id)
+        rec = self._resolve_record(cursor)
+        ref_rec = self._resolve_record(compare_against_cursor) if compare_against_cursor is not None else self._baseline_record
+        region = rec.snapshot.regions.get(region_id) if rec is not None else self._regions.get(region_id)
         relation_name = (
             "on_support_surface"
             if (region is not None and region.mode == "support_surface")
             else "inside_region"
         )
-        rec = self._resolve_record(cursor)
-        ref_rec = self._resolve_record(compare_against_cursor) if compare_against_cursor is not None else self._baseline_record
 
         if rec is None or ref_rec is None:
             cur = self.store.snapshot().cursor
@@ -512,8 +512,8 @@ class ContainmentMixin:
         # Check perimeter rim persistence for concave containers: if the container itself was
         # bumped/displaced out of its baseline footprint, never falsely report containment!
         rim_persistence_frac: float | None = None
-        if region.mode == "concave_container" and region_id in self._region_baseline_heightfields:
-            bz_reg, bo_reg = self._region_baseline_heightfields[region_id]
+        if region.mode == "concave_container" and region_id in rec.snapshot.region_baseline_heightfields:
+            bz_reg, bo_reg = rec.snapshot.region_baseline_heightfields[region_id]
             if bz_reg.shape == cur_region_z.shape:
                 nx_r, ny_r = bz_reg.shape
                 ix_g, iy_g = np.meshgrid(np.arange(nx_r), np.arange(ny_r), indexing="ij")
@@ -635,7 +635,7 @@ class ContainmentMixin:
         w_high_area_cm2 = 0.0
         w_obj_z_range: tuple[float, float] | None = None
         w_placed_lab: tuple[tuple[float, float, float], tuple[float, ...]] | None = None
-        base_hf = self._region_baseline_heightfields.get(region_id)
+        base_hf = rec.snapshot.region_baseline_heightfields.get(region_id)
 
         mobile_cams = [c for c, v in rec.views.items() if v.camera_role in ("wrist", "mobile")]
         if mobile_cams:
@@ -715,7 +715,7 @@ class ContainmentMixin:
         bound_reason: str | None = None
         bound_cur_xyz: tuple[float, float, float] | None = None
         bound_metrics: dict[str, Any] = {}
-        if entity_id in self._bound_entities:
+        if entity_id in rec.snapshot.bound_entities:
             bound_status, bound_reason, _, _, bound_cur_xyz, bound_metrics = self._evaluate_bound_entity(rec, entity_id)
 
         def _point_inside_region_3d(pt_xyz: tuple[float, float, float] | None) -> bool:
@@ -736,7 +736,7 @@ class ContainmentMixin:
         effective_bound_xyz: tuple[float, float, float] | None = (
             bound_cur_xyz
             if bound_cur_xyz is not None
-            else (self._bound_entities[entity_id].world_xyz_m if entity_id in self._bound_entities else None)
+            else (rec.snapshot.bound_entities[entity_id].world_xyz_m if entity_id in rec.snapshot.bound_entities else None)
         )
         bound_inside_region = _point_inside_region_3d(effective_bound_xyz)
 
@@ -860,7 +860,7 @@ class ContainmentMixin:
         # Case 1b: Entity was freshly verified as `relocated_verified` at this exact revision (`age_revisions == 0`)
         # directly inside `region` (even if no prior pixel patch was bound); never fires for unverified/occluded states.
         if (
-            entity_id not in self._bound_entities
+            entity_id not in rec.snapshot.bound_entities
             and lc_rec is not None
             and lc_rec.state == "relocated_verified"
             and lc_rec.age_revisions == 0
@@ -1013,7 +1013,7 @@ class ContainmentMixin:
             return verdict
 
         # 3D region occupancy is confirmed! Now verify ENTITY IDENTITY continuity!
-        if entity_id in self._bound_entities:
+        if entity_id in rec.snapshot.bound_entities:
             if bound_status == "vacated":
                 verdict = SpatialRelationVerdict(
                     relation=relation_name,
@@ -1031,7 +1031,7 @@ class ContainmentMixin:
                 )
                 self._history_verdicts.append(verdict)
                 return verdict
-            b_xyz = self._bound_entities[entity_id].world_xyz_m
+            b_xyz = rec.snapshot.bound_entities[entity_id].world_xyz_m
             verdict = SpatialRelationVerdict(
                 relation=relation_name,
                 decision="unknown",
@@ -1167,7 +1167,7 @@ class ContainmentMixin:
         guesses when occluded, stale, or without a fresh post-baseline observation.
         """
         rec = self._resolve_record(cursor)
-        region = region_override if region_override is not None else self._regions.get(region_id)
+        region = region_override if region_override is not None else (rec.snapshot.regions.get(region_id) if rec is not None else None)
         if rec is None or region is None:
             cur = self.store.snapshot().cursor
             return RegionClearanceVerdict(
@@ -1257,7 +1257,7 @@ class ContainmentMixin:
         occ_z_hi = min(rim_z + 0.045, overhead_cam_z - 0.08) if region.mode == "concave_container" else (rim_z + 0.18)
 
         occ_pts_list = []
-        base_hf = self._region_baseline_heightfields.get(region_id)
+        base_hf = rec.snapshot.region_baseline_heightfields.get(region_id)
         bx0, _, by0, _ = region.outer_bounds_xy_m
         for cam in obs_cams:
             view = rec.views[cam]

@@ -43,6 +43,7 @@ from evidencescene.service._coercion import (
     resolve_read_cursors,
     resolve_robot_context,
 )
+from evidencescene.spatial_runtime.robot_ownership import resolve_clearance_ownership
 from evidencescene.volumetric import Capsule3D
 
 
@@ -314,17 +315,26 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
             ray_free_margin_m=q_obj.ray_free_margin_m,
             exclude_support_plane_m=q_obj.exclude_support_plane_m,
             support_plane_z_m=q_obj.support_plane_z_m,
-            robot_link_capsules_world=rctx.link_capsules_world,
+            robot_link_capsules_world=None,
             robot_id=rid,
             effector_id=eid,
             exclude_goal_radius_m=q_obj.exclude_goal_radius_m,
             exclude_target_xyz_m=q_obj.exclude_target_xyz_m,
+            max_robot_camera_skew_ns=q_obj.max_robot_camera_skew_ns,
         )
         return normalize_envelope(res, pinned_cur or default_cur)
 
     if isinstance(q_obj, CorridorQuery):
         eff_held_ids = tuple(
             dict.fromkeys([*q_obj.held_entity_ids, *([rctx.held_entity_id] if rctx.held_entity_id else [])])
+        )
+        c_plan = resolve_clearance_ownership(
+            pinned_snap,
+            queried_robot_id=rid,
+            queried_effector_id=eid,
+            max_skew_ns=q_obj.max_robot_camera_skew_ns,
+            check_sibling_arms=False,
+            query_mode="corridor",
         )
         res = ev.assess_approach_clearance(
             q_obj.start_xyz_m,
@@ -341,7 +351,9 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
             held_obb=coerce_obb(q_obj.held_obb),
             held_exclusion_radius_m=q_obj.held_exclusion_radius_m,
             auto_exclude_held_lifecycle=q_obj.auto_exclude_held_lifecycle,
-            robot_link_capsules_world=rctx.link_capsules_world,
+            robot_link_capsules_world=c_plan.depth_self_mask_capsules,
+            unsynced_robots=c_plan.unsynced_robots,
+            robot_sync_status=c_plan.robot_sync_status,
         )
         return normalize_envelope(res, pinned_cur or default_cur)
 
@@ -404,13 +416,37 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
         ray_free_margin_m=q_obj.ray_free_margin_m,
         exclude_support_plane_m=q_obj.exclude_support_plane_m,
         support_plane_z_m=q_obj.support_plane_z_m,
-        robot_link_capsules_world=rctx.link_capsules_world,
+        robot_link_capsules_world=None,
         robot_id=rid,
         effector_id=eid,
         exclude_goal_radius_m=q_obj.exclude_goal_radius_m,
         exclude_target_xyz_m=q_obj.exclude_target_xyz_m,
+        max_robot_camera_skew_ns=q_obj.max_robot_camera_skew_ns,
+        depth_self_mask_capsules=q_obj.depth_self_mask_capsules,
+        obstacle_capsules_world=q_obj.obstacle_capsules_world,
+        check_sibling_arms=q_obj.check_sibling_arms,
     )
     return normalize_envelope(res, pinned_cur or default_cur)
+
+
+def _require_retained_rgbd_if_at_cursor(scene: Any, p: Mapping[str, Any], pinned_snap: Any) -> None:
+    """Fail closed with RevisionConflict when an explicit historical ``at_cursor`` had RGB-D views that were evicted."""
+    if p.get("at_cursor", p.get("cursor")) is None:
+        return
+    rt = scene.runtime
+    target_snap = pinned_snap
+    if getattr(pinned_snap, "cursor_kind", "full_observation") == "ephemeral_substep":
+        full_cur = getattr(pinned_snap, "last_full_observation_cursor", None)
+        if full_cur is not None and full_cur != pinned_snap.cursor:
+            target_snap = rt.snapshot_at(full_cur)
+    if not getattr(target_snap, "semantic_views", None):
+        return
+    rec = rt.get_retained_record_for_snapshot(target_snap)
+    if rec is None or not rec.get("views"):
+        raise RevisionConflict(
+            f"Retained RGB-D views for historical cursor {pinned_snap.cursor.to_dict()} have been evicted",
+            cursor=rt.snapshot().cursor,
+        )
 
 
 def _handle_propose_contacts(
@@ -424,6 +460,7 @@ def _handle_propose_contacts(
     ev = scene.evaluator
     aff = scene.affordance
     pinned_snap, pinned_cur, _ = pin_read_snapshot(scene, p)
+    _require_retained_rgbd_if_at_cursor(scene, p, pinned_snap)
     cmode = str(p.get("contact_mode", "auto") or "auto").strip().lower()
     if cmode not in CONTACT_MODES:
         raise InvalidRequestError(f"Unsupported contact_mode {cmode!r}; expected one of {sorted(CONTACT_MODES)}")
@@ -535,11 +572,15 @@ def _handle_propose_contacts(
 
     entity_id = str(p["entity_id"])
     entity_obb = coerce_obb(p.get("entity_obb"))
+    raw_prior_label = p.get("prior_label_or_spec_id")
+    raw_prior_spec = p.get("prior_spec")
     res = aff.query_entity_affordances(
         entity_id,
         contact_mode=cmode,
         max_tilt_rad=max_tilt_rad,
         keep_upright=keep_upright,
+        prior_label_or_spec_id=str(raw_prior_label) if raw_prior_label is not None else None,
+        prior_spec=dict(raw_prior_spec) if isinstance(raw_prior_spec, Mapping) else None,
         avoid_parts=tuple(p.get("avoid_parts", ())),
         part_regions_3d=p.get("part_regions_3d"),
         external_part_scores=p.get("external_part_scores"),
@@ -611,6 +652,7 @@ def _handle_propose_drop_slots(scene: Any, p: Mapping[str, Any], default_cur: Sc
     ev = scene.evaluator
     aff = scene.affordance
     pinned_snap, pinned_cur, _ = pin_read_snapshot(scene, p)
+    _require_retained_rgbd_if_at_cursor(scene, p, pinned_snap)
     rctx = resolve_robot_context(
         scene,
         pinned_cur,
@@ -725,6 +767,7 @@ def _handle_verify(
     chk = parse_verification_check(p)
     kind = str(p.get("kind", "")).strip().lower()
     pinned_snap, pinned_cur, exp_cur = pin_read_snapshot(scene, p)
+    _require_retained_rgbd_if_at_cursor(scene, p, pinned_snap)
     raw_res: Any = None
     robot_id = str(p.get("robot_id", "default"))
     effector_id = str(p.get("effector_id", "default"))
@@ -1077,6 +1120,7 @@ def execute_query_action(
 
     if query_name == "query_articulation":
         pinned_snap, pinned_cur, _ = pin_read_snapshot(scene, p)
+        _require_retained_rgbd_if_at_cursor(scene, p, pinned_snap)
         rctx = resolve_robot_context(
             scene,
             pinned_cur,

@@ -200,7 +200,14 @@ def check_prior_consistency(
             status="no_prior",
             spec_id=None,
             inferred_pose_state=pose_state,
-            metrics={"height_m": geom.height_m, "minor_width_m": geom.minor_width_m, "major_length_m": geom.major_length_m},
+            metrics={
+                "height_m": geom.height_m,
+                "minor_width_m": geom.minor_width_m,
+                "major_length_m": geom.major_length_m,
+                "measured_height_m": geom.height_m,
+                "measured_minor_width_m": geom.minor_width_m,
+                "measured_major_length_m": geom.major_length_m,
+            },
         )
 
     conflicts: list[str] = []

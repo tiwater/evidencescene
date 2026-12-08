@@ -63,14 +63,15 @@ class RelocationStabilityMixin:
                     for cid, sem in b_snap.semantic_views.items()
                 ):
                     return entry
+        bhf_src = b_snap.region_baseline_heightfields if b_snap is not None else self._region_baseline_heightfields
         if (
             receptacle is not None
             and receptacle.baseline_cursor is not None
             and int(receptacle.baseline_cursor.epoch) == ep
             and int(receptacle.baseline_cursor.revision) == rev
-            and rid in self._region_baseline_heightfields
+            and rid in bhf_src
         ):
-            bz_full, bo_full = self._region_baseline_heightfields[rid]
+            bz_full, bo_full = bhf_src[rid]
             return {
                 "z_m": np.asarray(bz_full, dtype=np.float32),
                 "obs": np.asarray(bo_full, dtype=bool),
@@ -201,7 +202,7 @@ class RelocationStabilityMixin:
         # Resolve receptacle / cavity bounds
         receptacle: ReceptacleModel3D | None = None
         if region_id is not None:
-            receptacle = self.get_receptacle(str(region_id))
+            receptacle = self.get_receptacle(str(region_id), snapshot=after_rec.snapshot)
             if receptacle is None:
                 return RelocationVerificationVerdict(
                     decision="unavailable",
@@ -382,8 +383,8 @@ class RelocationStabilityMixin:
             before_z = np.full((nx, ny), floor_z, dtype=np.float64)
             before_obs = np.zeros((nx, ny), dtype=bool)
             # Reuse cached baseline region heightfield when before_cursor views were evicted
-            if region_id is not None and str(region_id) in self._region_baseline_heightfields and receptacle is not None:
-                bz_full, bo_full = self._region_baseline_heightfields[str(region_id)]
+            if region_id is not None and str(region_id) in after_rec.snapshot.region_baseline_heightfields and receptacle is not None:
+                bz_full, bo_full = after_rec.snapshot.region_baseline_heightfields[str(region_id)]
                 before_z, before_obs = self._sample_archived_heightfield(
                     {
                         "z_m": bz_full,
@@ -592,7 +593,7 @@ class RelocationStabilityMixin:
         matched_eid: str | None = None
         matched_ctr: tuple[float, float, float] | None = None
         cross_id = False
-        bound = self._bound_entities.get(eid)
+        bound = after_rec.snapshot.bound_entities.get(eid)
         before_eids_in_cav: set[str] = set()
         if before_rec is not None:
             for b_eid, b_st in before_rec.snapshot.entity_states_3d.items():
@@ -786,7 +787,7 @@ class RelocationStabilityMixin:
         ref_is_container = False
 
         if rid_str is not None:
-            rec_model = self.get_receptacle(rid_str)
+            rec_model = self.get_receptacle(rid_str, snapshot=rec.snapshot)
             if rec_model is None:
                 return ReceptacleStabilityVerdict(
                     decision="unavailable",
@@ -831,8 +832,8 @@ class RelocationStabilityMixin:
                 ref_cx, ref_cy = float(c_arr[0]), float(c_arr[1])
                 ref_z_lo = float(np.min(corners[:, 2]))
                 ref_z_hi = float(np.max(corners[:, 2]))
-            elif eid_str in self._bound_entities:
-                bnd = self._bound_entities[eid_str]
+            elif eid_str in rec.snapshot.bound_entities:
+                bnd = rec.snapshot.bound_entities[eid_str]
                 if bnd.cluster is not None:
                     wb = bnd.cluster.world_bounds_m
                     ref_bounds = (float(wb[0]), float(wb[1]), float(wb[2]), float(wb[3]))

@@ -30,12 +30,15 @@ from evidencescene.volumetric.clearance_primitives import (
     SweptCollisionVerdict,
     SweptSegmentResult,
     _box_sdf_points,
+    _capsule_capsule_clearance_3d,
+    _capsule_obb_clearance_3d,
     _classify_probes_in_self_robot_capsules,
     _classify_probes_observed_free,
     _classify_probes_observed_free_detailed,
     _classify_unobserved_probes_cause,
     _normalize_waypoint_se3,
     _obb_local_probes_from_parts,
+    _obb_obb_clearance_3d,
     mask_points_in_world_capsules,
     normalize_world_capsules,
     robot_capsule_pad_m,
@@ -121,6 +124,8 @@ def evaluate_whole_arm_clearance(
     region_free_memories: Sequence[Mapping[str, Any]] | None = None,
     exclude_goal_radius_m: float = 0.0,
     exclude_target_xyz_m: Sequence[float] | None = None,
+    collision_obstacle_capsules: Sequence[tuple[str, Capsule3D]] = (),
+    collision_obstacle_obbs: Sequence[tuple[str, OrientedBox3D]] = (),
 ) -> SweptCollisionVerdict:
     """Evaluate tri-state 3D whole-arm swept clearance against a snapshot's occupied field & views."""
     t0 = time.perf_counter()
@@ -409,6 +414,7 @@ def evaluate_whole_arm_clearance(
     pose_min_clear = np.full((p_tot,), np.inf, dtype=np.float64)
     pose_occ_hits = np.zeros((p_tot,), dtype=np.int32)
     pose_contact_idx = np.full((p_tot,), -1, dtype=np.int64)
+    pose_analytic_contact: list[tuple[float, tuple[float, float, float], str, str] | None] = [None] * p_tot
 
     rots_all = np.concatenate(eff_rots_chunks, axis=0) if eff_rots_chunks else None
     trans_all = np.concatenate(eff_trans_chunks, axis=0) if eff_trans_chunks else None
@@ -499,6 +505,83 @@ def evaluate_whole_arm_clearance(
                         if pose_contact_idx[pi] < 0 or c_min < prev_min_c:
                             pose_contact_idx[pi] = int(cand_idxs[min_j])
 
+    # Exact analytic collision checks against sibling arms, explicit obstacle capsules, and sibling held payloads
+    obs_cap_list = [(str(oid), cap) for oid, cap in (collision_obstacle_capsules or ())]
+    obs_obb_parts = [
+        (str(oid), obb.center_array(), obb.rotation_matrix(), 0.5 * obb.extents_array())
+        for oid, obb in (collision_obstacle_obbs or ())
+    ]
+    if obs_cap_list or obs_obb_parts:
+        s_margin = float(safety_margin_m)
+        for pi, caps in enumerate(pose_slices):
+            for c_arm in caps:
+                for oid, obs_cap in obs_cap_list:
+                    clr_cc, w_pt = _capsule_capsule_clearance_3d(c_arm, obs_cap)
+                    if clr_cc < float(pose_min_clear[pi]):
+                        pose_min_clear[pi] = clr_cc
+                    if clr_cc < s_margin:
+                        pose_occ_hits[pi] += 1
+                        cur_a = pose_analytic_contact[pi]
+                        if cur_a is None or clr_cc < cur_a[0]:
+                            pose_analytic_contact[pi] = (
+                                clr_cc,
+                                (float(w_pt[0]), float(w_pt[1]), float(w_pt[2])),
+                                oid,
+                                "sibling_robot",
+                            )
+                for oid, oc, oR, oh in obs_obb_parts:
+                    clr_co, w_pt = _capsule_obb_clearance_3d(c_arm, oc, oR, oh)
+                    if clr_co < float(pose_min_clear[pi]):
+                        pose_min_clear[pi] = clr_co
+                    if clr_co < s_margin:
+                        pose_occ_hits[pi] += 1
+                        cur_a = pose_analytic_contact[pi]
+                        if cur_a is None or clr_co < cur_a[0]:
+                            pose_analytic_contact[pi] = (
+                                clr_co,
+                                (float(w_pt[0]), float(w_pt[1]), float(w_pt[2])),
+                                oid,
+                                "sibling_payload",
+                            )
+            if (
+                held_obb is not None
+                and held_half_ext is not None
+                and held_c_local is not None
+                and held_R_local is not None
+                and rots_all is not None
+                and trans_all is not None
+            ):
+                obb_c_w = rots_all[pi] @ held_c_local + trans_all[pi]
+                obb_R_w = rots_all[pi] @ held_R_local
+                for oid, obs_cap in obs_cap_list:
+                    clr_hc, w_pt = _capsule_obb_clearance_3d(obs_cap, obb_c_w, obb_R_w, held_half_ext)
+                    if clr_hc < float(pose_min_clear[pi]):
+                        pose_min_clear[pi] = clr_hc
+                    if clr_hc < s_margin:
+                        pose_occ_hits[pi] += 1
+                        cur_a = pose_analytic_contact[pi]
+                        if cur_a is None or clr_hc < cur_a[0]:
+                            pose_analytic_contact[pi] = (
+                                clr_hc,
+                                (float(w_pt[0]), float(w_pt[1]), float(w_pt[2])),
+                                oid,
+                                "sibling_robot",
+                            )
+                for oid, oc, oR, oh in obs_obb_parts:
+                    clr_hh, w_pt = _obb_obb_clearance_3d(obb_c_w, obb_R_w, held_half_ext, oc, oR, oh)
+                    if clr_hh < float(pose_min_clear[pi]):
+                        pose_min_clear[pi] = clr_hh
+                    if clr_hh < s_margin:
+                        pose_occ_hits[pi] += 1
+                        cur_a = pose_analytic_contact[pi]
+                        if cur_a is None or clr_hh < cur_a[0]:
+                            pose_analytic_contact[pi] = (
+                                clr_hh,
+                                (float(w_pt[0]), float(w_pt[1]), float(w_pt[2])),
+                                oid,
+                                "sibling_payload",
+                            )
+
     probes_flat = np.vstack(probe_chunks) if probe_chunks else np.zeros((0, 3), dtype=np.float64)
     free_flat_all, far_plane_free_probes = _classify_probes_observed_free_detailed(
         probes_flat,
@@ -569,6 +652,7 @@ def evaluate_whole_arm_clearance(
     first_collision_dist: float | None = None
     first_collision_xyz: tuple[float, float, float] | None = None
     first_collision_eid: str | None = None
+    first_collision_source: str = "measured_surface"
     first_unknown_seg: int | None = None
     first_unknown_dist: float | None = None
     first_chord_seg: int | None = None
@@ -588,16 +672,27 @@ def evaluate_whole_arm_clearance(
         seg_first_contact: tuple[float, float, float] | None = None
         seg_block_eid: str | None = None
         seg_blocked_alpha: float | None = None
+        seg_collision_source = "measured_surface"
 
         hit_local = np.flatnonzero(seg_hits_arr > 0)
         if len(hit_local) > 0:
             first_p_loc = int(hit_local[0])
+            pi_hit = p0_i + first_p_loc
             seg_blocked_alpha = float(alphas[first_p_loc])
-            c_idx = int(pose_contact_idx[p0_i + first_p_loc])
-            if c_idx >= 0:
+            a_hit = pose_analytic_contact[pi_hit]
+            c_idx = int(pose_contact_idx[pi_hit])
+            if a_hit is not None and (c_idx < 0 or a_hit[0] <= float(pose_min_clear[pi_hit]) + 1e-6):
+                seg_first_contact = a_hit[1]
+                seg_block_eid = a_hit[2]
+                seg_collision_source = a_hit[3]
+            elif c_idx >= 0:
                 contact_pt = occ_xyz[c_idx]
                 seg_first_contact = (float(contact_pt[0]), float(contact_pt[1]), float(contact_pt[2]))
                 seg_block_eid = _owner_of_point(contact_pt)
+            elif a_hit is not None:
+                seg_first_contact = a_hit[1]
+                seg_block_eid = a_hit[2]
+                seg_collision_source = a_hit[3]
 
         seg_free_count = 0
         seg_total_probes = 0
@@ -641,6 +736,7 @@ def evaluate_whole_arm_clearance(
             first_collision_dist = seg_start_dist + prev_alpha * seg_len
             first_collision_xyz = seg_first_contact
             first_collision_eid = seg_block_eid
+            first_collision_source = seg_collision_source
         if (
             unknown_policy == "conservative"
             and first_unknown_seg is None
@@ -664,7 +760,12 @@ def evaluate_whole_arm_clearance(
 
     if first_collision_seg is not None:
         overall_decision = "blocked"
-        overall_reason = "whole_arm_collision_with_measured_surface"
+        if first_collision_source == "sibling_robot":
+            overall_reason = "whole_arm_collision_with_sibling_robot"
+        elif first_collision_source == "sibling_payload":
+            overall_reason = "whole_arm_collision_with_sibling_payload"
+        else:
+            overall_reason = "whole_arm_collision_with_measured_surface"
         first_block_seg: int | None = first_collision_seg
         first_block_xyz: tuple[float, float, float] | None = first_collision_xyz
         blocking_eid: str | None = first_collision_eid
@@ -791,6 +892,10 @@ def evaluate_whole_arm_clearance(
         "excluded_robot_capsule_voxel_count": int(
             excluded_robot_capsule_voxels + snap_robot_filtered_points
         ),
+        "depth_self_mask_capsule_count": len(active_robot_caps),
+        "analytic_obstacle_capsule_count": len(obs_cap_list),
+        "analytic_obstacle_obb_count": len(obs_obb_parts),
+        "collision_source": first_collision_source if overall_decision == "blocked" else None,
         "excluded_support_voxel_count": int(excluded_support_voxels),
         "excluded_goal_voxel_count": int(excluded_goal_voxels),
         "excluded_goal_entity_ids": sorted(goal_excl_ids),

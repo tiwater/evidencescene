@@ -1151,7 +1151,7 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
         assert r_w_c <= 0.42 + 1e-3
         assert p_c["support_clearance_m"] is not None and p_c["support_clearance_m"] >= 0.015
 
-        # (d) Far target at r=0.65 m -> fail-closed unreachable in BOTH candidates & grasp_geometry
+        # (d) Far target at r=0.65 m -> coarse reach annotates `outside_coarse_reach` without censoring pure-geometry Top-K
         sc_d = client.open_scene("v44_2j2_unreach")
         sc_d.writer.ingest_frames(
             [f_d],
@@ -1171,13 +1171,16 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
             include_grasp_geometry=True,
             support_plane_z_m=0.0,
         )
-        assert aff_d.status == "unreachable", aff_d
-        assert aff_d.candidates == ()
+        assert aff_d.status == "ready", aff_d
+        assert len(aff_d.candidates) >= 1
+        assert all(c["reach_mode"] == "outside_coarse_reach" for c in aff_d.candidates), aff_d.candidates
+        assert aff_d.metrics.get("filtered_out_by_reach_count") == 0
         gg_d = aff_d.grasp_geometry
-        assert gg_d is not None and gg_d["status"] == "unreachable", gg_d
-        assert gg_d["reach_mode"] == "unreachable"
+        assert gg_d is not None and gg_d["status"] == "ready", gg_d
+        assert gg_d["reach_mode"] == "outside_coarse_reach"
+        assert gg_d["metrics"].get("within_coarse_reach_envelope") is False
 
-        # (e) Tangentially oriented 1.1 cm utensil at r=0.47 m: tilting along narrow axis WOULD smash table -> fail closed!
+        # (e) Tangentially oriented 1.1 cm utensil at r=0.47 m: table-smashing tilts stay excluded, vertical pure-geometry stays annotated
         sc_e = client.open_scene("v44_2j2_tang_unreach")
         sc_e.writer.ingest_frames(
             [f_e],
@@ -1197,8 +1200,10 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
             ),
             support_plane_z_m=0.0,
         )
-        assert aff_e.status == "unreachable", aff_e
-        assert aff_e.candidates == ()
+        assert aff_e.status == "ready", aff_e
+        assert len(aff_e.candidates) >= 1
+        assert all(c["reach_mode"] == "outside_coarse_reach" for c in aff_e.candidates), aff_e.candidates
+        assert all(float(c["support_clearance_m"]) >= 0.0 for c in aff_e.candidates), aff_e.candidates
     finally:
         client.close()
 
@@ -1243,7 +1248,7 @@ def test_v441_ephemeral_cursor_affordance_skew_and_unreachable_precedence() -> N
         assert aff_default.cursor.revision == full_cur.revision
         assert aff_default.metrics.get("resolved_from_ephemeral_cursor") is True
 
-        # 2. Same call with unreachable vertical envelope (r_vertical_max_m=0.12, max_approach_tilt_rad=0.0) -> unreachable (NEVER insufficient_grasp_geometry!)
+        # 2. Same call with tight coarse vertical envelope (r_vertical_max_m=0.12, max_approach_tilt_rad=0.0) retains pure-geometry Top-K (NEVER unreachable or insufficient_grasp_geometry!)
         aff_unr = scene.queries.propose_contacts(
             eid,
             gripper_override=GripperSpec(max_jaw_width_m=0.08),
@@ -1253,8 +1258,9 @@ def test_v441_ephemeral_cursor_affordance_skew_and_unreachable_precedence() -> N
                 max_approach_tilt_rad=0.0,
             ),
         )
-        assert aff_unr.status == "unreachable", aff_unr
-        assert aff_unr.candidates == ()
+        assert aff_unr.status == "ready", aff_unr
+        assert len(aff_unr.candidates) >= 1
+        assert all(c["reach_mode"] == "outside_coarse_reach" for c in aff_unr.candidates), aff_unr.candidates
         assert aff_unr.metrics.get("resolved_from_ephemeral_cursor") is True
 
         # 3. Embedded grasp_geometry with at_cursor=None also steps back consistently to full_cur
@@ -1734,7 +1740,7 @@ def test_v451_es_2j2_thin_utensil_proximal_and_oblique_tilted_refinement() -> No
         ax_b = np.asarray(top_b["approach_axis_xyz"], dtype=np.float64)
         assert ax_b[0] > 0.05 and ax_b[2] < -0.5
 
-        # Stage C: physically impossible overshoot stays honest unreachable
+        # Stage C: beyond coarse vertical+tilt envelope retains pure-geometry Top-K annotated `outside_coarse_reach` for downstream exact IK
         sc_far = client.open_scene("v451_utensil_far")
         sc_far.writer.ingest_frames(
             [f_far],
@@ -1748,8 +1754,9 @@ def test_v451_es_2j2_thin_utensil_proximal_and_oblique_tilted_refinement() -> No
             reach_override=reach_spec,
             support_plane_z_m=0.0,
         )
-        assert aff_far.status == "unreachable", aff_far
-        assert aff_far.candidates == ()
+        assert aff_far.status == "ready", aff_far
+        assert len(aff_far.candidates) >= 1
+        assert all(c["reach_mode"] == "outside_coarse_reach" for c in aff_far.candidates), aff_far.candidates
     finally:
         client.close()
 
@@ -2135,7 +2142,13 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
             reach_override=reach_far,
             support_plane_z_m=0.0,
         )
-        assert res_tilt_strict.status == "unreachable" and res_tilt_strict.candidates == ()
+        # Tight max_tilt_rad excludes tilted_approach candidates while retaining vertical pure-geometry candidates (annotated outside_coarse_reach)
+        assert res_tilt_strict.status == "ready" and len(res_tilt_strict.candidates) >= 1
+        assert all(c["reach_mode"] == "outside_coarse_reach" for c in res_tilt_strict.candidates), res_tilt_strict.candidates
+        assert all(
+            math.acos(max(-1.0, min(1.0, -float(c["approach_axis_xyz"][2])))) <= 0.05 + 1e-4
+            for c in res_tilt_strict.candidates
+        )
     finally:
         client.close()
 

@@ -313,7 +313,7 @@ def run_entity_affordance_query(
     # Resolve 3D seed
     raw_seed = seed_world_xyz_m
     if raw_seed is None:
-        if entity_id not in self.evaluator._bound_entities:
+        if entity_id not in rec.snapshot.bound_entities:
             snap_rec = rec.snapshot
             st_p1 = (
                 snap_rec.entity_states_3d.get(entity_id)
@@ -391,7 +391,7 @@ def run_entity_affordance_query(
         else:
             b_status, b_reason, _, _, b_xyz, _ = self.evaluator._evaluate_bound_entity(rec, entity_id)
             if b_status != "stationary" or b_xyz is None:
-                bound = self.evaluator._bound_entities[entity_id]
+                bound = rec.snapshot.bound_entities[entity_id]
                 if (
                     use_merged_region_memory
                     and b_status in ("occluded", "out_of_fov", "unknown")
@@ -603,7 +603,14 @@ def run_entity_affordance_query(
     neck = detect_tapered_neck_geometry(
         zmax, entity_mask, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=support_z
     )
-    spec = prior_spec if prior_spec is not None else self.registry.resolve(prior_label_or_spec_id or entity_id)
+    if isinstance(prior_spec, Mapping):
+        spec: ObjectAffordanceSpec | None = ObjectAffordanceSpec.from_dict(prior_spec)
+    elif prior_spec is not None:
+        spec = prior_spec
+    elif prior_label_or_spec_id is not None:
+        spec = self.registry.resolve(prior_label_or_spec_id)
+    else:
+        spec = None
     prior_verdict = check_prior_consistency(geom, spec, hollow_rim=hollow)
 
     # Physical contradiction gate: measured 3D dimensions disagree with a strict object prior!
@@ -1405,8 +1412,6 @@ def run_entity_affordance_query(
     rejections = GraspRejectionTracker()
     if saw_jaw_width_overflow:
         rejections.record("jaw_width")
-    if reach_filtered_count > 0:
-        rejections.record("reach_envelope", reach_filtered_count)
     proposals, clearance_checked = _enrich_and_rank_proposals(
         proposals,
         geom=geom,

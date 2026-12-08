@@ -412,15 +412,24 @@ def resolve_robot_context(
     eff_spec = rspec.effector(eid) if rspec is not None else None
     eff_state = rstate.effector(eid) if rstate is not None else None
 
-    # Merge link capsules across ALL robots in `snap.robot_states` so self-masking never drops sibling robots!
+    # Merge link capsules across ALL robots (both top-level and per-effector)
     caps: tuple[Capsule3D, ...] | None = None
     if snap.robot_states:
         all_caps: list[Capsule3D] = []
         for st_v in snap.robot_states.values():
-            if isinstance(st_v, Mapping) and st_v.get("link_capsules_world"):
+            if not isinstance(st_v, Mapping):
+                continue
+            if st_v.get("link_capsules_world"):
                 coerced = coerce_world_capsules(st_v["link_capsules_world"])
                 if coerced:
                     all_caps.extend(coerced)
+            effs_m = st_v.get("effectors")
+            if isinstance(effs_m, Mapping):
+                for est_v in effs_m.values():
+                    if isinstance(est_v, Mapping) and est_v.get("link_capsules_world"):
+                        coerced_e = coerce_world_capsules(est_v["link_capsules_world"])
+                        if coerced_e:
+                            all_caps.extend(coerced_e)
         caps = tuple(dict.fromkeys(all_caps))
     elif snap.cursor == rt.snapshot().cursor and rt._last_robot_link_capsules_world:
         caps = tuple(rt._last_robot_link_capsules_world)

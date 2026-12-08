@@ -1019,11 +1019,11 @@ class RgbdPoolMixin:
             )
 
         protected: set[str] = set()
-        protected.update(str(k) for k in self._store._aux_bound_entities.keys())
-        protected.update(str(k) for k in self._store._aux_revolute_baselines.keys())
-        protected.update(str(k) for k in self._store._aux_prismatic_baselines.keys())
-        protected.update(str(k) for k in self._store._aux_receptacles.keys())
-        for rec_m in list(self._store._aux_receptacles.values()):
+        protected.update(str(k) for k in cur_head.bound_entities.keys())
+        protected.update(str(k) for k in cur_head.revolute_baselines.keys())
+        protected.update(str(k) for k in cur_head.prismatic_baselines.keys())
+        protected.update(str(k) for k in cur_head.receptacles.keys())
+        for rec_m in list(cur_head.receptacles.values()):
             src_eid = getattr(rec_m, "source_entity_id", None)
             if src_eid:
                 protected.add(str(src_eid))

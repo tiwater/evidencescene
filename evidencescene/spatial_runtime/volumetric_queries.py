@@ -10,6 +10,10 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from evidencescene.spatial_runtime.robot_ownership import (
+    apply_ownership_fail_closed,
+    resolve_clearance_ownership,
+)
 from evidencescene.spatial_state import RevisionConflict, SceneCursor
 from evidencescene.volumetric import (
     BimodalForegroundProfile,
@@ -320,6 +324,7 @@ class VolumetricQueriesMixin:
         use_merged_region_memory: bool = True,
         exclude_goal_radius_m: float = 0.0,
         exclude_target_xyz_m: Sequence[float] | None = None,
+        max_robot_camera_skew_ns: int = 100_000_000,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
 
@@ -412,25 +417,49 @@ class VolumetricQueriesMixin:
                 if support_plane_z_m is not None
                 else float(self._last_support_plane_z_m)
             )
-            stored_robot_capsules = self._snapshot_robot_capsules_locked(snap)
+            ownership_plan = resolve_clearance_ownership(
+                snap,
+                queried_robot_id=robot_id,
+                queried_effector_id=effector_id,
+                max_skew_ns=int(max_robot_camera_skew_ns),
+                check_sibling_arms=False,
+                explicit_depth_mask_capsules=robot_link_capsules_world,
+                query_mode="swept_path",
+            )
+            eff_robot_capsules = ownership_plan.depth_self_mask_capsules
+            if (
+                not eff_robot_capsules
+                and not snap.robot_states
+                and robot_link_capsules_world is None
+                and snap.cursor == head.cursor
+                and self._last_robot_link_capsules_world
+            ):
+                eff_robot_capsules = self._last_robot_link_capsules_world
+            if target_field_version is not None and ephemeral_views is None:
+                snap_cf_caps = self._clearance_field.snapshot_robot_capsules(target_field_version)
+                if snap_cf_caps and not set(snap_cf_caps).issubset(set(eff_robot_capsules)):
+                    rec_ret = self._get_retained_record_for_snapshot_locked(snap)
+                    ret_views = rec_ret.get("views") if rec_ret else None
+                    if not ret_views:
+                        ret_views = self._lookup_rgbd_views_locked(snap.cursor)
+                    if ret_views:
+                        ep_v = self._to_volumetric_views(ret_views)
+                        if ep_v:
+                            ephemeral_views = ep_v
             cur = snap.cursor
             raw_region_mems: list[tuple[str, tuple[float, float, float, float, float, float], Mapping[str, Any]]] = []
-            if bool(use_merged_region_memory) and self._store._aux_region_interiors:
-                for rid_m, hist_m in self._store._aux_region_interiors.items():
-                    best_m = None
-                    for cand_m in hist_m:
-                        obs_c = getattr(cand_m, "observation_cursor", None)
-                        if obs_c is None or obs_c.epoch != cur.epoch or obs_c.revision > cur.revision:
-                            continue
-                        max_age_m = getattr(cand_m, "max_age_revisions", None)
-                        if max_age_m is not None and (cur.revision - obs_c.revision) > int(max_age_m):
-                            continue
-                        if best_m is None or obs_c.revision >= best_m.observation_cursor.revision:
-                            best_m = cand_m
-                    if best_m is not None and best_m.views:
-                        ib_m = best_m.interior_bounds_xy_m
-                        fl_m = float(best_m.floor_z_m)
-                        rm_m = float(best_m.rim_z_m)
+            if bool(use_merged_region_memory) and snap.region_interiors:
+                for rid_m, cand_m in snap.region_interiors.items():
+                    obs_c = getattr(cand_m, "observation_cursor", None)
+                    if obs_c is None or obs_c.epoch != cur.epoch or obs_c.revision > cur.revision:
+                        continue
+                    max_age_m = getattr(cand_m, "max_age_revisions", None)
+                    if max_age_m is not None and (cur.revision - obs_c.revision) > int(max_age_m):
+                        continue
+                    if cand_m.views:
+                        ib_m = cand_m.interior_bounds_xy_m
+                        fl_m = float(cand_m.floor_z_m)
+                        rm_m = float(cand_m.rim_z_m)
                         b6 = (
                             float(ib_m[0]) - 0.015,
                             float(ib_m[1]) + 0.015,
@@ -439,16 +468,13 @@ class VolumetricQueriesMixin:
                             fl_m - 0.015,
                             max(rm_m + 0.08, fl_m + 0.28),
                         )
-                        raw_region_mems.append((str(rid_m), b6, dict(best_m.views)))
+                        raw_region_mems.append((str(rid_m), b6, dict(cand_m.views)))
 
         region_free_memories: list[dict[str, Any]] = []
         for rid_m, b6_m, views_m in raw_region_mems:
             v_ad_m = self._to_volumetric_views(views_m)
             if v_ad_m:
                 region_free_memories.append({"region_id": rid_m, "bounds_xyz_m": b6_m, "views": tuple(v_ad_m)})
-
-        query_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
-        eff_robot_capsules = query_robot_capsules if robot_link_capsules_world is not None else stored_robot_capsules
 
         if ephemeral_views is not None:
             ephemeral_cf = VolumetricClearanceField(voxel_size_m=cf_voxel_size_m)
@@ -492,7 +518,7 @@ class VolumetricQueriesMixin:
                         {**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity, **held_resolve_meta}
                     ),
                 )
-            return verdict
+            return apply_ownership_fail_closed(verdict, ownership_plan, active_views=ephemeral_views)
 
         if lazy_views:
             with self._mapping_lock:
@@ -537,7 +563,7 @@ class VolumetricQueriesMixin:
                         {**dict(verdict.metrics), "auto_held_obb_entity_id": auto_held_obb_entity, **held_resolve_meta}
                     ),
                 )
-            return verdict
+            return apply_ownership_fail_closed(verdict, ownership_plan, active_views=lazy_views or ())
         except KeyError as exc:
             raise RevisionConflict(str(exc), cursor=self._store.snapshot().cursor) from exc
 

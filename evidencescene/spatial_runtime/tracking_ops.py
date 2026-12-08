@@ -475,7 +475,8 @@ class TrackingVoMixin:
                         "T_in": T_in,
                         "T_new_from_old": T_new_from_old,
                     }
-                    # Ordering B (`reset_scene` -> `align_vo_frame` -> `ingest_frames`): promote pending fixtures now!
+                    # Ordering B (`reset_scene` -> `align_vo_frame` -> `ingest_frames`): stage transformed fixtures
+                    # in `ep_info` without mutating SceneStore during read-only `align_vo_frame`!
                     ep_info = self._epoch_fixture_snapshots.get(int(snap.cursor.epoch))
                     if ep_info is not None and ep_info.get("vo_abstained"):
                         t_rev_b, t_pri_b = self._transform_fixture_baselines_se3(
@@ -485,14 +486,14 @@ class TrackingVoMixin:
                             int(snap.cursor.epoch),
                             vo_aligned=True,
                         )
-                        self._store._aux_revolute_baselines.update(t_rev_b)
-                        self._store._aux_prismatic_baselines.update(t_pri_b)
                         ep_info.update(
                             {
                                 "vo_abstained": False,
                                 "vo_camera_id": str(frame.camera_id),
                                 "T_old_from_cam": T_aligned,
                                 "T_in_vo": T_in,
+                                "pending_rev": t_rev_b,
+                                "pending_pri": t_pri_b,
                                 "refined": False,
                             }
                         )
@@ -523,11 +524,16 @@ class TrackingVoMixin:
         if not frames:
             raise ValueError("track_step requires at least one RGBDFrameInput")
         frames = [_coerce_rectified_frame(fr) for fr in frames]
-        norm_robot_capsules, effector_poses_world, _ = self._resolve_ingest_robot_inputs(
-            robot_state, robot_link_capsules_world, effector_poses_world, None
-        )
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eff_ns = int(observation_ns) if observation_ns is not None else None
+        norm_robot_capsules, effector_poses_world, _ = self._resolve_ingest_robot_inputs(
+            robot_state,
+            robot_link_capsules_world,
+            effector_poses_world,
+            None,
+            bundle_clock_id=str(clock_id or self._last_clock_id),
+            bundle_observation_ns=eff_ns if eff_ns is not None else self._last_obs_ns,
+        )
 
         # Step 1: Optional VO alignment under `_vo_lock` (never blocking `_lock` or `_mapping_lock`)
         has_vo = any(getattr(fr, "pose_source", "calibrated_known") != "calibrated_known" for fr in frames)
@@ -757,7 +763,13 @@ class TrackingVoMixin:
                                 states_commit[ceid] = cst
 
                 rs_delta_t, rs_lc_t, rs_tr_t, rs_station_t, pending_rel_t = (
-                    self._reconcile_tracker_drops_and_robot_state_locked(cur_head, lc_commit, robot_state)
+                    self._reconcile_tracker_drops_and_robot_state_locked(
+                        cur_head,
+                        lc_commit,
+                        robot_state,
+                        bundle_clock_id=eff_clock,
+                        bundle_observation_ns=eff_ns if eff_ns is not None else self._last_obs_ns,
+                    )
                 )
                 if rs_lc_t:
                     lc_commit.update(rs_lc_t)
@@ -857,11 +869,16 @@ class TrackingVoMixin:
         if not frames:
             raise ValueError("track_step_fast requires at least one calibrated RGB-D frame")
         frames = [_coerce_rectified_frame(fr) for fr in frames]
-        norm_robot_capsules, effector_poses_world, _ = self._resolve_ingest_robot_inputs(
-            robot_state, robot_link_capsules_world, effector_poses_world, None
-        )
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eff_ns = int(observation_ns) if observation_ns is not None else None
+        norm_robot_capsules, effector_poses_world, _ = self._resolve_ingest_robot_inputs(
+            robot_state,
+            robot_link_capsules_world,
+            effector_poses_world,
+            None,
+            bundle_clock_id=str(clock_id or self._last_clock_id),
+            bundle_observation_ns=eff_ns if eff_ns is not None else self._last_obs_ns,
+        )
 
         vol_views: list[CalibratedViewAdapter] = []
         for fr in frames:
@@ -951,7 +968,13 @@ class TrackingVoMixin:
                     states_commit = dict(cur_head.entity_states_3d)
                     states_commit.update(step_res["states_3d"])
                 rs_delta_f, rs_lc_f, rs_tr_f, rs_station_f, pending_rel_f = (
-                    self._reconcile_tracker_drops_and_robot_state_locked(cur_head, lc_commit, robot_state)
+                    self._reconcile_tracker_drops_and_robot_state_locked(
+                        cur_head,
+                        lc_commit,
+                        robot_state,
+                        bundle_clock_id=eff_clock,
+                        bundle_observation_ns=eff_ns if eff_ns is not None else self._last_obs_ns,
+                    )
                 )
                 if rs_lc_f:
                     lc_commit.update(rs_lc_f)

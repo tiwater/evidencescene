@@ -388,14 +388,18 @@ def test_wave3_receptacle_get_read_only_and_far_plane_memory_carving() -> None:
         center_xy_m=(0.0, 0.0),
         source_observation=ev._resolve_record(None).supporting["cam0"],
     )
-    ev._regions["bin1"] = reg
+    ev.store.commit_bundle(ev.store.snapshot().cursor, regions={"bin1": reg}, cause="observation")
     assert "bin1" not in ev._receptacles
     got = ev.get_receptacle("bin1")
     assert got is not None and "bin1" not in ev._receptacles  # read-only!
 
     # Far-plane free pixel carves stale merged region memory
+    cur_before_mem = ev.store.snapshot().cursor
+    ev.record_region_interior_memory("bin1", got, {"cam0": v0}, cursor=cur_before_mem)
     cur = ev.store.snapshot().cursor
-    ev.record_region_interior_memory("bin1", got, {"cam0": v0}, cursor=cur)
+    assert cur.revision == cur_before_mem.revision + 1
+    assert ev.find_merged_region_memory_for_point((0.0, 0.0, 0.04), target_cursor=cur_before_mem) is None
+    assert ev.find_merged_region_memory_for_point((0.0, 0.0, 0.04), target_cursor=cur) is not None
     dep_fp = np.full((60, 80), np.nan, dtype=np.float32)
     dep_fp[:10, :10] = 0.80  # >= 16 finite foreground pixels for verified open-backdrop sensor
     T = _look_at_opencv((0.0, 0.0, 0.80), (0.0, 0.0, 0.0), up=(0.0, 1.0, 0.0))
@@ -735,7 +739,8 @@ def test_wave5_articulation_read_only_and_explicit_axis_sign() -> None:
     assert an.register_revolute_fixture("door0", camera_id="cam0", panel_pixel_uv=(40, 30), hinge_xyz_m=(-0.15, 0.0, 0.0))
     # Simulate an unaligned epoch reset leaving the baseline in epoch_reset_vo_abstained from a prior epoch
     old_e = an._revolute_baselines["door0"]
-    an._revolute_baselines["door0"] = (*old_e[:3], old_e[3] - 1, *old_e[4:7], {**dict(old_e[7]), "status": "epoch_reset_vo_abstained"})
+    ab_e = (*old_e[:3], old_e[3] - 1, *old_e[4:7], {**dict(old_e[7]), "status": "epoch_reset_vo_abstained"})
+    ev.store.commit_bundle(ev.store.snapshot().cursor, revolute_baselines={"door0": ab_e}, cause="observation")
     cur_before = ev.store.snapshot().cursor
     base_before = an._revolute_baselines["door0"]
     # Passing hinge_xyz_m hint alone with publish_anchors=False must NOT silently reanchor or advance revision!

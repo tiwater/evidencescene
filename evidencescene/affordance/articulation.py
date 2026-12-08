@@ -14,7 +14,7 @@ from evidencescene.affordance.types import (
     RevoluteArticulationVerdict,
 )
 from evidencescene.spatial_relations import ReobservationHint
-from evidencescene.spatial_state import SceneCursor
+from evidencescene.spatial_state import MeasuredAffordanceAnchor, SceneCursor
 
 
 def _fit_revolute_panel_tangent_xy(
@@ -261,6 +261,7 @@ class ArticulationMixin:
         pull_normal_xy: tuple[float, float] | None = None,
         baseline_state: str = "closed",
         cursor: SceneCursor | None = None,
+        expected_cursor: SceneCursor | None = None,
     ) -> bool:
         """Register a prismatic articulated fixture (e.g. drawer front face) at baseline."""
         if baseline_state not in ("closed", "open"):
@@ -299,15 +300,26 @@ class ArticulationMixin:
         if norm < 1e-6:
             return False
         n_unit = (float(n_vec[0] / norm), float(n_vec[1] / norm))
-        with self.evaluator.store._lock:
-            self._prismatic_baselines[str(fixture_id)] = (face_xyz, n_unit, rec.cursor.epoch, baseline_state)
-        self.evaluator.register_affordance_anchor(
-            f"{fixture_id}:front_face",
-            face_xyz,
-            entity_id=str(fixture_id),
+        fid = str(fixture_id)
+        pri_entry = (face_xyz, n_unit, rec.cursor.epoch, baseline_state)
+        anchor = MeasuredAffordanceAnchor(
+            anchor_id=f"{fid}:front_face",
+            entity_id=fid,
             kind="prismatic_front_face",
+            world_xyz_m=face_xyz,
             cursor=rec.cursor,
             metadata={"pull_normal_xy": list(n_unit), "baseline_state": baseline_state},
+        )
+        base_cur = (
+            self.evaluator._coerce_cursor(expected_cursor)
+            if expected_cursor is not None
+            else self.evaluator.store.snapshot().cursor
+        )
+        self.evaluator.store.commit_bundle(
+            base_cur,
+            prismatic_baselines={fid: pri_entry},
+            affordance_anchors={anchor.anchor_id: anchor},
+            cause="observation",
         )
         return True
 
@@ -331,10 +343,9 @@ class ArticulationMixin:
             raise ValueError("max_travel_m must be a positive finite float")
         travel = max(0.05, float(max_travel_m))
         rec = self.evaluator._resolve_record(cursor)
-        with self.evaluator.store._lock:
-            pri_entry = self._prismatic_baselines.get(fixture_id)
+        pri_entry = rec.snapshot.prismatic_baselines.get(fixture_id) if rec is not None else None
         if rec is None or pri_entry is None:
-            cur = self.evaluator.store.snapshot().cursor
+            cur = rec.cursor if rec is not None else self.evaluator.store.snapshot().cursor
             return PrismaticArticulationVerdict(
                 decision="unavailable",
                 fixture_id=fixture_id,
@@ -573,6 +584,10 @@ class ArticulationMixin:
         baseline_state: str = "closed",
         cursor: SceneCursor | None = None,
         publish_anchors: bool = True,
+        expected_cursor: SceneCursor | None = None,
+        _extra_meta: Mapping[str, Any] | None = None,
+        _closed_panel_normal_xyz: Sequence[float] | None = None,
+        _cause: str = "observation",
     ) -> bool:
         """Register a revolute hinged fixture (cabinet/microwave door or lid) at baseline."""
         if hinge_axis not in ("z", "horizontal"):
@@ -634,34 +649,59 @@ class ArticulationMixin:
             "baseline_static_xyz": baseline_static_xyz,
             "baseline_static_voxel_count": int(len(baseline_static_xyz)),
         }
-        with self.evaluator.store._lock:
-            self._revolute_baselines[str(fixture_id)] = (
-                hinge_t,
-                panel_xyz,
-                hinge_axis,
-                rec.cursor.epoch,
-                baseline_state,
-                door_front_xy,
-                base_plane_ang,
-                base_meta,
-            )
+        if _extra_meta:
+            base_meta.update(dict(_extra_meta))
+        if _closed_panel_normal_xyz is not None:
+            cn = np.asarray(_closed_panel_normal_xyz, dtype=np.float64).reshape(3)
+            cn_n = float(np.linalg.norm(cn))
+            if cn_n > 1e-6:
+                cn = cn / cn_n
+                base_meta["closed_panel_normal_xyz"] = (round(float(cn[0]), 6), round(float(cn[1]), 6), round(float(cn[2]), 6))
+                n2 = float(math.hypot(float(cn[0]), float(cn[1])))
+                if n2 > 1e-6:
+                    door_front_xy = (float(cn[0] / n2), float(cn[1] / n2))
+        fid = str(fixture_id)
+        rev_entry = (
+            hinge_t,
+            panel_xyz,
+            hinge_axis,
+            rec.cursor.epoch,
+            baseline_state,
+            door_front_xy,
+            base_plane_ang,
+            base_meta,
+        )
+        anchors_map: dict[str, MeasuredAffordanceAnchor] | None = None
         if publish_anchors:
-            self.evaluator.register_affordance_anchor(
-                f"{fixture_id}:hinge",
-                hinge_t,
-                entity_id=str(fixture_id),
-                kind="revolute_hinge",
-                cursor=rec.cursor,
-                metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
-            )
-            self.evaluator.register_affordance_anchor(
-                f"{fixture_id}:panel_point",
-                panel_xyz,
-                entity_id=str(fixture_id),
-                kind="revolute_panel_point",
-                cursor=rec.cursor,
-                metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
-            )
+            anchors_map = {
+                f"{fid}:hinge": MeasuredAffordanceAnchor(
+                    anchor_id=f"{fid}:hinge",
+                    entity_id=fid,
+                    kind="revolute_hinge",
+                    world_xyz_m=hinge_t,
+                    cursor=rec.cursor,
+                    metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
+                ),
+                f"{fid}:panel_point": MeasuredAffordanceAnchor(
+                    anchor_id=f"{fid}:panel_point",
+                    entity_id=fid,
+                    kind="revolute_panel_point",
+                    world_xyz_m=panel_xyz,
+                    cursor=rec.cursor,
+                    metadata={"hinge_axis": hinge_axis, "baseline_state": baseline_state},
+                ),
+            }
+        base_cur = (
+            self.evaluator._coerce_cursor(expected_cursor)
+            if expected_cursor is not None
+            else self.evaluator.store.snapshot().cursor
+        )
+        self.evaluator.store.commit_bundle(
+            base_cur,
+            revolute_baselines={fid: rev_entry},
+            affordance_anchors=anchors_map,
+            cause=_cause,
+        )
         return True
 
     def reanchor_revolute_fixture(
@@ -678,6 +718,7 @@ class ArticulationMixin:
         preserve_baseline_state: bool = True,
         cursor: SceneCursor | None = None,
         publish_anchors: bool = True,
+        expected_cursor: SceneCursor | None = None,
     ) -> dict[str, Any]:
         """Fast seed/plane/pixel re-anchoring of a registered revolute fixture after an unaligned epoch reset (es-pnh)."""
         fid = str(fixture_id)
@@ -690,8 +731,7 @@ class ArticulationMixin:
         rec = self.evaluator._resolve_record(cursor)
         if rec is None:
             return {"reanchored": False, "fixture_id": fid, "reason": "no_published_scene_revision"}
-        with self.evaluator.store._lock:
-            old_entry = self._revolute_baselines.get(fid)
+        old_entry = rec.snapshot.revolute_baselines.get(fid)
         old_hinge: tuple[float, float, float] | None = None
         old_panel: tuple[float, float, float] | None = None
         old_axis = "z"
@@ -743,27 +783,18 @@ class ArticulationMixin:
                 baseline_state=eff_state,
                 cursor=rec.cursor,
                 publish_anchors=publish_anchors,
+                expected_cursor=expected_cursor,
+                _extra_meta={"status": "active", "reanchored": True, "vo_transformed": False},
+                _closed_panel_normal_xyz=closed_panel_normal_xyz,
+                _cause="observation",
             )
             if ok_reg:
-                with self.evaluator.store._lock:
-                    reg_entry = self._revolute_baselines[fid]
-                    reg_meta = dict(reg_entry[7]) if (len(reg_entry) >= 8 and isinstance(reg_entry[7], Mapping)) else {}
-                    reg_meta.update({"status": "active", "reanchored": True, "vo_transformed": False})
-                    reg_df = reg_entry[5]
-                    if closed_panel_normal_xyz is not None:
-                        cn = np.asarray(closed_panel_normal_xyz, dtype=np.float64).reshape(3)
-                        cn_n = float(np.linalg.norm(cn))
-                        if cn_n > 1e-6:
-                            cn = cn / cn_n
-                            reg_meta["closed_panel_normal_xyz"] = (round(float(cn[0]), 6), round(float(cn[1]), 6), round(float(cn[2]), 6))
-                            n2 = float(math.hypot(float(cn[0]), float(cn[1])))
-                            if n2 > 1e-6:
-                                reg_df = (float(cn[0] / n2), float(cn[1] / n2))
-                    self._revolute_baselines[fid] = (*reg_entry[:5], reg_df, reg_entry[6], reg_meta)
+                head_after = self.evaluator.store.snapshot()
+                reg_entry = head_after.revolute_baselines[fid]
                 return {
                     "reanchored": True,
                     "fixture_id": fid,
-                    "cursor": rec.cursor.to_dict(),
+                    "cursor": head_after.cursor.to_dict(),
                     "hinge_xyz_m": list(reg_entry[0]),
                     "panel_point_xyz_m": list(reg_entry[1]),
                     "baseline_state": eff_state,
@@ -819,30 +850,43 @@ class ArticulationMixin:
             "baseline_static_xyz": np.empty((0, 3), dtype=np.float32),
             "baseline_static_voxel_count": 0,
         }
-        with self.evaluator.store._lock:
-            self._revolute_baselines[fid] = (
-                eff_hinge,
-                eff_panel,
-                eff_axis,
-                int(rec.cursor.epoch),
-                eff_state,
-                door_front_xy,
-                base_plane_ang,
-                new_meta,
-            )
+        new_entry = (
+            eff_hinge,
+            eff_panel,
+            eff_axis,
+            int(rec.cursor.epoch),
+            eff_state,
+            door_front_xy,
+            base_plane_ang,
+            new_meta,
+        )
+        ra_anchors: dict[str, MeasuredAffordanceAnchor] | None = None
         if publish_anchors:
-            self.evaluator.register_affordance_anchor(
-                f"{fid}:hinge",
-                eff_hinge,
-                entity_id=fid,
-                kind="revolute_hinge",
-                cursor=rec.cursor,
-                metadata={"hinge_axis": eff_axis, "baseline_state": eff_state, "reanchored": True},
-            )
+            ra_anchors = {
+                f"{fid}:hinge": MeasuredAffordanceAnchor(
+                    anchor_id=f"{fid}:hinge",
+                    entity_id=fid,
+                    kind="revolute_hinge",
+                    world_xyz_m=eff_hinge,
+                    cursor=rec.cursor,
+                    metadata={"hinge_axis": eff_axis, "baseline_state": eff_state, "reanchored": True},
+                )
+            }
+        base_cur = (
+            self.evaluator._coerce_cursor(expected_cursor)
+            if expected_cursor is not None
+            else self.evaluator.store.snapshot().cursor
+        )
+        committed_snap = self.evaluator.store.commit_bundle(
+            base_cur,
+            revolute_baselines={fid: new_entry},
+            affordance_anchors=ra_anchors,
+            cause="observation",
+        )
         return {
             "reanchored": True,
             "fixture_id": fid,
-            "cursor": rec.cursor.to_dict(),
+            "cursor": committed_snap.cursor.to_dict(),
             "hinge_xyz_m": list(eff_hinge),
             "panel_point_xyz_m": list(eff_panel),
             "baseline_state": eff_state,
@@ -871,10 +915,9 @@ class ArticulationMixin:
     ) -> RevoluteArticulationVerdict:
         """Measure 3D swing angle of a registered revolute door/lid around its hinge axis."""
         rec = self.evaluator._resolve_record(cursor)
-        with self.evaluator.store._lock:
-            rev_entry = self._revolute_baselines.get(fixture_id)
+        rev_entry = rec.snapshot.revolute_baselines.get(fixture_id) if rec is not None else None
         if rec is None or rev_entry is None:
-            cur = self.evaluator.store.snapshot().cursor
+            cur = rec.cursor if rec is not None else self.evaluator.store.snapshot().cursor
             return RevoluteArticulationVerdict(
                 decision="unavailable",
                 fixture_id=fixture_id,
@@ -922,8 +965,7 @@ class ArticulationMixin:
                     publish_anchors=True,
                 )
                 if ra_res.get("reanchored"):
-                    with self.evaluator.store._lock:
-                        rev_entry = self._revolute_baselines[fixture_id]
+                    rev_entry = self.evaluator.store.snapshot().revolute_baselines[fixture_id]
                     hinge_xyz, base_panel_xyz, hinge_axis, base_epoch, baseline_state, door_front_xy, base_plane_ang, raw_rm = rev_entry[:8]
                     rev_meta = dict(raw_rm)
             elif reanchor_hinge_xyz_m is not None and reanchor_panel_xyz_m is not None:

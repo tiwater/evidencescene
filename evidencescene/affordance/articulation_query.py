@@ -125,8 +125,18 @@ def run_unified_articulation_query(
     if req_kind not in ("auto", "revolute", "prismatic"):
         raise ValueError(f"Unsupported articulation kind {kind!r}; expected 'auto', 'revolute', or 'prismatic'")
 
-    # 1. Fast path: delegate to registered revolute/prismatic fixture baselines when present
-    if req_kind in ("auto", "revolute") and fid in self._revolute_baselines:
+    # Resolve pinned observation snapshot FIRST so fixture lookup is strictly revision-isolated!
+    rec = self.evaluator._resolve_record(cursor)
+    snap_q = rec.snapshot if rec is not None else (
+        self.evaluator.store.snapshot_at(self.evaluator._coerce_cursor(cursor))
+        if cursor is not None
+        else self.evaluator.store.snapshot()
+    )
+    rev_baselines = snap_q.revolute_baselines if snap_q is not None else {}
+    pri_baselines = snap_q.prismatic_baselines if snap_q is not None else {}
+
+    # 1. Fast path: delegate to registered revolute/prismatic fixture baselines present at this snapshot
+    if req_kind in ("auto", "revolute") and fid in rev_baselines:
         rv = self.assess_revolute_articulation(
             fid,
             cursor=cursor,
@@ -149,7 +159,7 @@ def run_unified_articulation_query(
         if axis_xyz is not None:
             raw_axis = tuple(float(v) for v in _unit_vec3(axis_xyz, (0.0, 0.0, 1.0)))
         else:
-            base_rec = self._revolute_baselines.get(fid)
+            base_rec = rev_baselines.get(fid)
             if base_rec is not None and str(base_rec[2]).lower() != "z":
                 raw_axis = (1.0, 0.0, 0.0)
         pull_dir: list[float] | None = None
@@ -188,7 +198,7 @@ def run_unified_articulation_query(
             "metrics": dict(rv.metrics),
         }
 
-    if req_kind in ("auto", "prismatic") and fid in self._prismatic_baselines:
+    if req_kind in ("auto", "prismatic") and fid in pri_baselines:
         pv = self.assess_prismatic_articulation(
             fid,
             cursor=cursor,
@@ -229,7 +239,6 @@ def run_unified_articulation_query(
         }
 
     # 2. Stateless read-only measurement from entity_states_3d (+ optional before_cursor / hinge_xyz_m / axis_xyz)
-    rec = self.evaluator._resolve_record(cursor)
     if rec is None:
         cur = self.evaluator.store.snapshot().cursor
         return {
@@ -296,7 +305,7 @@ def run_unified_articulation_query(
     self.evaluator._verify_registered_depths(rec, active_cams)
     snap_cur = rec.snapshot
     st_cur = (getattr(snap_cur, "entity_states_3d", None) or {}).get(fid)
-    bound_ent = self.evaluator._bound_entities.get(fid)
+    bound_ent = snap_cur.bound_entities.get(fid)
 
     rec_bef = self.evaluator._resolve_record(before_cursor) if before_cursor is not None else None
     snap_bef = rec_bef.snapshot if rec_bef is not None else (

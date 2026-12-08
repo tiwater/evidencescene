@@ -614,8 +614,10 @@ def test_dual_door_revolute_cross_base_multiview_independent_angles_without_epoc
         hinge_axis="z",
         cursor=r0,
     )
-    assert analyzer.assess_revolute_articulation("door_left", cursor=r0).decision == "closed"
-    assert analyzer.assess_revolute_articulation("door_right", cursor=r0).decision == "closed"
+    assert analyzer.assess_revolute_articulation("door_left", cursor=r0).decision == "unavailable"
+    r0_reg = ev.store.snapshot().cursor
+    assert analyzer.assess_revolute_articulation("door_left", cursor=r0_reg).decision == "closed"
+    assert analyzer.assess_revolute_articulation("door_right", cursor=r0_reg).decision == "closed"
 
     # Station 2 (base moved to side-left, SAME epoch=0!): door_left opens -1.15 rad (~66 deg outward toward +X), door_right stays closed!
     cam_s2 = (0.75, -0.30, 0.50)

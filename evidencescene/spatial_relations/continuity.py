@@ -86,7 +86,7 @@ class ContinuityMixin:
         hint = None
         missing: tuple[str, ...] = ()
         if status in ("occluded", "unknown"):
-            bound = self._bound_entities.get(entity_id)
+            bound = rec.snapshot.bound_entities.get(entity_id)
             hint_xyz = (bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22) if bound else None
             missing = (f"unoccluded_entity_surface:{entity_id}",)
             hint = ReobservationHint(
@@ -223,10 +223,10 @@ class ContinuityMixin:
 
         ref = np.asarray(ref_xyz, dtype=np.float64).reshape(3)
         if region_id is not None:
-            region = self._regions.get(region_id)
+            region = rec.snapshot.regions.get(region_id)
         else:
             region = None
-            for cand_reg in self._regions.values():
+            for cand_reg in rec.snapshot.regions.values():
                 bx0, bx1, by0, by1 = cand_reg.outer_bounds_xy_m
                 if (float(bx0) - 0.065) <= float(ref[0]) <= (float(bx1) + 0.065) and (float(by0) - 0.065) <= float(ref[1]) <= (float(by1) + 0.065):
                     region = cand_reg

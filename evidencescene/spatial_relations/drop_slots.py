@@ -511,7 +511,7 @@ class DropSlotsMixin:
             )
             rid = str(region_override.region_id)
         else:
-            receptacle = self.get_receptacle(rid)
+            receptacle = self.get_receptacle(rid, snapshot=rec.snapshot if rec is not None else None)
         auto_derived_from_entity = False
         if receptacle is None and rec is not None:
             receptacle = self._derive_ephemeral_receptacle_from_entity(
@@ -708,7 +708,7 @@ class DropSlotsMixin:
         occ_z_thr = floor_z + 0.015
         occ_cell_mask = in_poly_mask & obs_flat & (zmax_flat > occ_z_thr)
         # Subtract baseline static interior heightfield if available so container bottom ribs/liners aren't obstacles
-        base_hf = self._region_baseline_heightfields.get(rid)
+        base_hf = rec.snapshot.region_baseline_heightfields.get(rid)
         if base_hf is not None and np.any(occ_cell_mask):
             bz_g, bo_g = base_hf
             # Match the 5 mm baseline heightfield over the full 6-8 mm cell footprint (`3x3` max)

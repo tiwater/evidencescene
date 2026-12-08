@@ -438,7 +438,7 @@ class DynamicEntityTracker:
             return {}
         self.update_static_background(rec.views)
         primary_cam = evaluator._select_primary_camera(rec)
-        first_region = next(iter(evaluator._regions.values()), None)
+        first_region = next(iter(rec.snapshot.regions.values()), None)
         support_z = (
             float(first_region.support_plane_z_m)
             if first_region is not None
@@ -453,7 +453,7 @@ class DynamicEntityTracker:
         self.support_plane_z_m = support_z
         out: dict[str, TrackedEntityTemplate] = {}
         for eid in entity_ids:
-            bound = evaluator._bound_entities.get(eid)
+            bound = rec.snapshot.bound_entities.get(eid)
             if bound is None:
                 continue
             geom, _ = reconstruct_entity_geometry_from_rgbd(

@@ -78,19 +78,13 @@ class RegionOpsMixin:
             raise ValueError("merge_region_observation requires at least one calibrated frame")
         rid = str(region_id)
         coerced_frames = [_coerce_rectified_frame(fr) for fr in frames]
-        norm_robot_capsules, _, _ = self._resolve_ingest_robot_inputs(
-            robot_state,
-            robot_link_capsules_world,
-            None,
-            None,
-        )
         ev = evaluator if evaluator is not None else self.create_relation_evaluator()
 
         with self._lock:
             base_head = self._store.snapshot()
             if expected_cursor is not None:
                 self._require_cursor(base_head, expected_cursor)
-            receptacle = ev.get_receptacle(rid)
+            receptacle = ev.get_receptacle(rid, snapshot=base_head)
             if receptacle is None:
                 return {
                     "ok": False,
@@ -115,6 +109,15 @@ class RegionOpsMixin:
             eff_ns = int(observation_ns) if observation_ns is not None else self._last_obs_ns
             geom_epoch = self._geom_epoch
             min_next_entity_seq = int(self._next_entity_seq)
+
+        norm_robot_capsules, _, _ = self._resolve_ingest_robot_inputs(
+            robot_state,
+            robot_link_capsules_world,
+            None,
+            None,
+            bundle_clock_id=eff_clock,
+            bundle_observation_ns=eff_ns,
+        )
 
         in_x0, in_x1, in_y0, in_y1 = receptacle.interior_bounds_xy_m
         floor_z = float(receptacle.floor_z_m)
@@ -464,14 +467,39 @@ class RegionOpsMixin:
                         merged_caps,
                         _,
                         pending_robot_releases,
-                    ) = self._prepare_robot_state_commit_locked(cur_head, robot_state)
+                    ) = self._prepare_robot_state_commit_locked(
+                        cur_head,
+                        robot_state,
+                        bundle_clock_id=eff_clock,
+                        bundle_observation_ns=eff_ns,
+                    )
                     rs_lc = rs_lc_in or None
                     self._last_robot_link_capsules_world = merged_caps
+
+                next_cur = SceneCursor(cur_head.cursor.scene_id, cur_head.cursor.epoch, cur_head.cursor.revision + 1)
+                staged_mem = None
+                if views_by_cam:
+                    staged_mem, vis_frac, obs_cells, total_cells = ev.record_region_interior_memory(
+                        rid,
+                        receptacle,
+                        views_by_cam,
+                        cursor=next_cur,
+                        observation_ns=eff_ns,
+                        replace=bool(replace),
+                        max_age_revisions=max_age_revisions,
+                        robot_link_capsules_world=norm_robot_capsules or None,
+                        interior_entity_ids=sorted(interior_states_tagged.keys()),
+                        merged_voxel_count=merged_vox_cnt,
+                        _commit=False,
+                    )
+                else:
+                    vis_frac, obs_cells, total_cells = 0.0, 0, 0
 
                 has_mutation = (
                     (states_commit is not None)
                     or (clearance_ref is not _UNSET)
                     or (rs_delta is not None)
+                    or (staged_mem is not None)
                 )
                 if has_mutation:
                     snap = self._store.commit_bundle(
@@ -483,28 +511,12 @@ class RegionOpsMixin:
                         robot_states=rs_delta,
                         station_xyyaw=rs_station,
                         clearance_field_ref=clearance_ref,
+                        region_interiors=({rid: staged_mem} if staged_mem is not None else None),
                         cause="observation",
                     )
                 else:
                     snap = cur_head
-
-                if views_by_cam:
-                    mem, vis_frac, obs_cells, total_cells = ev.record_region_interior_memory(
-                        rid,
-                        receptacle,
-                        views_by_cam,
-                        cursor=snap.cursor,
-                        observation_ns=eff_ns,
-                        replace=bool(replace),
-                        max_age_revisions=max_age_revisions,
-                        robot_link_capsules_world=norm_robot_capsules or None,
-                        interior_entity_ids=sorted(interior_states_tagged.keys()),
-                        merged_voxel_count=merged_vox_cnt,
-                    )
-                    obs_rev: int | None = int(mem.observation_cursor.revision)
-                else:
-                    vis_frac, obs_cells, total_cells = 0.0, 0, 0
-                    obs_rev = int(snap.cursor.revision)
+                obs_rev: int | None = int(staged_mem.observation_cursor.revision) if staged_mem is not None else int(snap.cursor.revision)
 
             # Sync 4D tracker OUTSIDE `self._lock` to preserve lock order `_mapping_lock -> _tracking_lock -> _lock`.
             if pending_robot_releases:
@@ -614,7 +626,7 @@ class RegionOpsMixin:
                 snap = head
             fallback_plane_z = float(self._last_support_plane_z_m)
 
-        receptacle = ev.get_receptacle(str(region_id)) if region_id is not None else None
+        receptacle = ev.get_receptacle(str(region_id), snapshot=snap) if region_id is not None else None
         if region_id is not None and receptacle is None:
             return {
                 "decision": "unknown_region",
@@ -828,11 +840,16 @@ class RegionOpsMixin:
                 self._require_cursor(cur_head, expected_cursor)
             prev_ver = self._clearance_field.version
             new_ver = self._clearance_field.clear_region_voxels(rid)
-            cleared_mem = ev.clear_region_interior_memory(rid)
-            if new_ver != prev_ver:
+            cleared_mem = rid in cur_head.region_interiors
+            if new_ver != prev_ver or cleared_mem:
                 snap = self._store.commit_bundle(
                     cur_head.cursor,
-                    clearance_field_ref=GeometryRef("clearance-field", self._geom_epoch, new_ver),
+                    clearance_field_ref=(
+                        GeometryRef("clearance-field", self._geom_epoch, new_ver)
+                        if new_ver != prev_ver
+                        else _UNSET
+                    ),
+                    remove_region_interior_ids=(rid,) if cleared_mem else (),
                     cause="observation",
                 )
             else:

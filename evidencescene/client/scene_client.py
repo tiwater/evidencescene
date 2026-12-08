@@ -566,6 +566,8 @@ class SceneQueries:
         avoid_parts: Sequence[str] = (),
         part_regions_3d: Mapping[str, Any] | None = None,
         external_part_scores: Mapping[str, Any] | None = None,
+        prior_label_or_spec_id: str | None = None,
+        prior_spec: Mapping[str, Any] | None = None,
         entity_mask_by_camera: Mapping[str, Any] | None = None,
         mask_hints: Sequence[Any] = (),
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -614,6 +616,14 @@ class SceneQueries:
             "avoid_parts": [str(a) for a in avoid_parts],
             "part_regions_3d": dict(part_regions_3d) if part_regions_3d is not None else None,
             "external_part_scores": dict(external_part_scores) if external_part_scores is not None else None,
+            "prior_label_or_spec_id": (
+                str(prior_label_or_spec_id) if prior_label_or_spec_id is not None else None
+            ),
+            "prior_spec": (
+                prior_spec.to_dict()
+                if hasattr(prior_spec, "to_dict") and callable(prior_spec.to_dict)
+                else (dict(prior_spec) if isinstance(prior_spec, Mapping) else None)
+            ),
             "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
             "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
         }

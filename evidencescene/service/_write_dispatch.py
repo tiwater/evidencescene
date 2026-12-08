@@ -184,7 +184,7 @@ def execute_write_action(
         return _wrap_write(res)
 
     if action == "bind_entity":
-        at_cur, _ = resolve_read_cursors(scene, p)
+        at_cur, exp_cur = resolve_read_cursors(scene, p)
         uv = p["pixel_uv"]
         st_xyyaw = p.get("station_xyyaw")
         bound = ev.bind_entity(
@@ -193,6 +193,7 @@ def execute_write_action(
             (int(uv[0]), int(uv[1])),
             cursor=at_cur,
             station_xyyaw=tuple(float(v) for v in st_xyyaw) if st_xyyaw is not None else None,
+            expected_cursor=exp_cur,
         )
         return _wrap_write(serialize_bound_entity(bound, rt.snapshot().cursor))
 
@@ -230,7 +231,7 @@ def execute_write_action(
             )
 
         if isinstance(upd, RelocateEntity):
-            pinned_snap, r_at_cur, _ = pin_read_snapshot(scene, p)
+            pinned_snap, r_at_cur, r_exp_cur = pin_read_snapshot(scene, p)
             rctx = resolve_robot_context(
                 scene,
                 r_at_cur,
@@ -254,6 +255,7 @@ def execute_write_action(
                 whole_cavity_verify=upd.whole_cavity_verify,
                 min_added_volume_cm3=upd.min_added_volume_cm3,
                 robot_link_capsules_world=rctx.link_capsules_world,
+                expected_cursor=r_exp_cur,
             )
             return _wrap_write({"cursor": rt.snapshot().cursor.to_dict(), "entity_id": eid, "lifecycle": json_sanitize(rec)})
 
@@ -274,7 +276,7 @@ def execute_write_action(
         return _wrap_write(res)
 
     if action == "upsert_receptacle":
-        at_cur, _ = resolve_read_cursors(scene, p)
+        at_cur, exp_cur = resolve_read_cursors(scene, p)
         spec = ReceptacleSpec.from_payload(p)
         raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
         receptacle = ev.register_receptacle(
@@ -296,6 +298,7 @@ def execute_write_action(
             polygon_xy_m=spec.polygon_xy_m,
             union_with_bounds=spec.union_with_bounds,
             expand_footprint=spec.expand_footprint,
+            expected_cursor=exp_cur,
         )
         return _wrap_write(
             {
@@ -306,7 +309,7 @@ def execute_write_action(
         )
 
     if action == "upsert_fixture":
-        at_cur, _ = resolve_read_cursors(scene, p)
+        at_cur, exp_cur = resolve_read_cursors(scene, p)
         fspec = parse_fixture_spec(p)
         if isinstance(fspec, PrismaticFixtureSpec):
             ok = aff.register_prismatic_fixture(
@@ -316,6 +319,7 @@ def execute_write_action(
                 pull_normal_xy=fspec.pull_normal_xy,
                 baseline_state=fspec.baseline_state,
                 cursor=at_cur,
+                expected_cursor=exp_cur,
             )
             return _wrap_write(
                 {
@@ -335,6 +339,7 @@ def execute_write_action(
                 hinge_axis=fspec.hinge_axis,
                 baseline_state=fspec.baseline_state,
                 cursor=at_cur,
+                expected_cursor=exp_cur,
             )
             return _wrap_write(
                 {
@@ -357,6 +362,7 @@ def execute_write_action(
             baseline_state=fspec.baseline_state,
             preserve_baseline_state=fspec.preserve_baseline_state,
             cursor=at_cur,
+            expected_cursor=exp_cur,
         )
         return _wrap_write(res)
 

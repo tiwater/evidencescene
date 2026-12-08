@@ -24,7 +24,14 @@ from evidencescene.volumetric.graph_types import (
 
 CLEARANCE_DECISIONS = frozenset({"clear", "blocked", "unknown"})
 CLEARANCE_UNKNOWN_CAUSES = frozenset(
-    {"out_of_camera_fov", "foreground_occlusion", "depth_dropout", "no_observation"}
+    {
+        "out_of_camera_fov",
+        "foreground_occlusion",
+        "depth_dropout",
+        "no_observation",
+        "robot_state_unsynchronized",
+        "missing_sibling_robot_geometry",
+    }
 )
 UNKNOWN_POLICIES = frozenset({"conservative", "allow_unknown_with_ratio"})
 HELD_OBB_FRAMES = frozenset({"tool", "world"})
@@ -870,3 +877,140 @@ class _ClearanceFieldSnapshot:
     denoised_isolated_voxel_count: int = 0
     robot_link_capsules_world: tuple[Capsule3D, ...] = ()
     robot_capsule_filtered_points: int = 0
+
+
+def _segment_segment_distance_3d(
+    p0: np.ndarray,
+    p1: np.ndarray,
+    q0: np.ndarray,
+    q1: np.ndarray,
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """Exact 3D distance and closest point pair between finite line segments ``[p0, p1]`` and ``[q0, q1]``."""
+    d1 = p1 - p0
+    d2 = q1 - q0
+    r = p0 - q0
+    a = float(np.dot(d1, d1))
+    e = float(np.dot(d2, d2))
+    f = float(np.dot(d2, r))
+    eps = 1e-12
+    if a <= eps and e <= eps:
+        c1, c2 = p0, q0
+        return float(np.linalg.norm(c1 - c2)), c1, c2
+    if a <= eps:
+        s = 0.0
+        t = float(np.clip(f / e, 0.0, 1.0))
+    else:
+        c = float(np.dot(d1, r))
+        if e <= eps:
+            t = 0.0
+            s = float(np.clip(-c / a, 0.0, 1.0))
+        else:
+            b = float(np.dot(d1, d2))
+            denom = a * e - b * b
+            s = float(np.clip((b * f - c * e) / denom, 0.0, 1.0)) if denom > eps else 0.0
+            t_nom = b * s + f
+            if t_nom < 0.0:
+                t = 0.0
+                s = float(np.clip(-c / a, 0.0, 1.0))
+            elif t_nom > e:
+                t = 1.0
+                s = float(np.clip((b - c) / a, 0.0, 1.0))
+            else:
+                t = t_nom / e
+    c1 = p0 + s * d1
+    c2 = q0 + t * d2
+    return float(np.linalg.norm(c1 - c2)), c1, c2
+
+
+def _capsule_capsule_clearance_3d(
+    cap_a: Capsule3D,
+    cap_b: Capsule3D,
+) -> tuple[float, np.ndarray]:
+    """Exact signed surface clearance and witness point between two world-frame capsules."""
+    p0 = np.asarray(cap_a.p0_local_m, dtype=np.float64)
+    p1 = np.asarray(cap_a.p1_local_m, dtype=np.float64)
+    q0 = np.asarray(cap_b.p0_local_m, dtype=np.float64)
+    q1 = np.asarray(cap_b.p1_local_m, dtype=np.float64)
+    dist, c1, c2 = _segment_segment_distance_3d(p0, p1, q0, q1)
+    clr = dist - (float(cap_a.radius_m) + float(cap_b.radius_m))
+    return clr, 0.5 * (c1 + c2)
+
+
+def _capsule_obb_clearance_3d(
+    cap: Capsule3D,
+    obb_c: np.ndarray,
+    obb_R: np.ndarray,
+    obb_h: np.ndarray,
+) -> tuple[float, np.ndarray]:
+    """Signed surface clearance and witness point between a world-frame capsule and an OBB."""
+    p0 = np.asarray(cap.p0_local_m, dtype=np.float64)
+    p1 = np.asarray(cap.p1_local_m, dtype=np.float64)
+    seg_len = float(np.linalg.norm(p1 - p0))
+    n = 1 if seg_len <= 1e-6 else max(5, int(math.ceil(seg_len / 0.010)) + 1)
+    ts = np.linspace(0.0, 1.0, n, dtype=np.float64)
+    pts = (1.0 - ts[:, None]) * p0[None, :] + ts[:, None] * p1[None, :]
+    d_vals = _box_sdf_points(pts, obb_c, obb_R, obb_h)
+    best_i = int(np.argmin(d_vals))
+    if n > 2:
+        t_lo = float(ts[max(0, best_i - 1)])
+        t_hi = float(ts[min(n - 1, best_i + 1)])
+        ts_ref = np.linspace(t_lo, t_hi, 9, dtype=np.float64)
+        pts_ref = (1.0 - ts_ref[:, None]) * p0[None, :] + ts_ref[:, None] * p1[None, :]
+        d_ref = _box_sdf_points(pts_ref, obb_c, obb_R, obb_h)
+        best_r = int(np.argmin(d_ref))
+        if float(d_ref[best_r]) < float(d_vals[best_i]):
+            pts = pts_ref
+            d_vals = d_ref
+            best_i = best_r
+    sp_pt = pts[best_i]
+    # Project best spine point onto the OBB surface for an exact witness point
+    loc = obb_R.T @ (sp_pt - obb_c)
+    clamped = np.clip(loc, -obb_h, obb_h)
+    box_pt = obb_c + obb_R @ clamped
+    return float(d_vals[best_i]) - float(cap.radius_m), 0.5 * (sp_pt + box_pt)
+
+
+def _obb_obb_clearance_3d(
+    c1: np.ndarray,
+    R1: np.ndarray,
+    h1: np.ndarray,
+    c2: np.ndarray,
+    R2: np.ndarray,
+    h2: np.ndarray,
+) -> tuple[float, np.ndarray]:
+    """Exact 15-axis SAT intersection test + tight signed clearance between two 3D OBBs."""
+    t_vec = c2 - c1
+    axes: list[np.ndarray] = [R1[:, 0], R1[:, 1], R1[:, 2], R2[:, 0], R2[:, 1], R2[:, 2]]
+    for i in range(3):
+        for j in range(3):
+            cr = np.cross(R1[:, i], R2[:, j])
+            cn = float(np.linalg.norm(cr))
+            if cn > 1e-6:
+                axes.append(cr / cn)
+    max_sep = -np.inf
+    for ax in axes:
+        proj_t = abs(float(np.dot(t_vec, ax)))
+        r1 = float(np.sum(h1 * np.abs(R1.T @ ax)))
+        r2 = float(np.sum(h2 * np.abs(R2.T @ ax)))
+        sep = proj_t - (r1 + r2)
+        if sep > max_sep:
+            max_sep = sep
+    if max_sep <= 0.0:
+        # Overlapping OBBs: exact SAT penetration depth (<= 0.0) and midpoint witness
+        return float(max_sep), 0.5 * (c1 + c2)
+    # Separated OBBs: evaluate symmetric surface probe points against both OBB SDFs
+    p1_loc = _obb_local_probes_from_parts(np.zeros((3,), dtype=np.float64), np.eye(3, dtype=np.float64), h1)
+    p2_loc = _obb_local_probes_from_parts(np.zeros((3,), dtype=np.float64), np.eye(3, dtype=np.float64), h2)
+    p1_w = (R1 @ p1_loc.T).T + c1[None, :]
+    p2_w = (R2 @ p2_loc.T).T + c2[None, :]
+    d12 = _box_sdf_points(p1_w, c2, R2, h2)
+    d21 = _box_sdf_points(p2_w, c1, R1, h1)
+    i12 = int(np.argmin(d12))
+    i21 = int(np.argmin(d21))
+    if float(d12[i12]) <= float(d21[i21]):
+        d_est = max(float(max_sep), float(d12[i12]))
+        w_pt = p1_w[i12]
+    else:
+        d_est = max(float(max_sep), float(d21[i21]))
+        w_pt = p2_w[i21]
+    return d_est, w_pt

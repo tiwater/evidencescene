@@ -180,8 +180,20 @@ def test_prior_geometry_conflict_catches_wrong_bottle_and_infers_tipped_can():
     )
     analyzer = AffordanceAnalyzer(ev)
 
-    # 1. Tall 16.5cm bottle claimed to be "alphabet soup" (can max 12.5cm) -> CONFLICT -> unknown + close-up hint!
-    bad = analyzer.query_entity_affordances("alphabet soup", cursor=r0, decision_ns=110, decision_clock_id="rig", maximum_age_ns=50)
+    # 1a. Opaque entity_id without explicit prior never implicitly looks up category priors.
+    pure = analyzer.query_entity_affordances("alphabet soup", cursor=r0, decision_ns=110, decision_clock_id="rig", maximum_age_ns=50)
+    assert pure.decision == "ready", pure
+    assert pure.prior_consistency.status == "no_prior"
+
+    # 1b. Explicit prior_label_or_spec_id="alphabet soup" (can max 12.5cm) on tall 16.5cm bottle -> CONFLICT -> unknown + hint!
+    bad = analyzer.query_entity_affordances(
+        "alphabet soup",
+        prior_label_or_spec_id="alphabet soup",
+        cursor=r0,
+        decision_ns=110,
+        decision_clock_id="rig",
+        maximum_age_ns=50,
+    )
     assert bad.decision == "unknown", bad
     assert bad.prior_consistency.status == "conflict"
     assert bad.reobservation_hint is not None
@@ -247,7 +259,9 @@ def test_directional_subregion_and_prismatic_drawer_articulation():
 
     # 2. Prismatic drawer: closed at r0 -> pulled +0.12m along +X at r1 -> "open" -> zero depth at r2 -> "unknown"!
     assert analyzer.register_prismatic_fixture("bottom_drawer", camera_id="cam_fix", front_face_pixel_uv=uv_drawer, pull_normal_xy=(1.0, 0.0), cursor=r0)
-    st0 = analyzer.assess_prismatic_articulation("bottom_drawer", cursor=r0)
+    assert analyzer.assess_prismatic_articulation("bottom_drawer", cursor=r0).decision == "unavailable"
+    r0_reg = ev.store.snapshot().cursor
+    st0 = analyzer.assess_prismatic_articulation("bottom_drawer", cursor=r0_reg)
     assert st0.decision == "closed", st0
     assert abs(st0.extension_m) < 0.02
 
@@ -266,15 +280,26 @@ def test_directional_subregion_and_prismatic_drawer_articulation():
     assert st1.decision == "open", st1
     assert 0.09 <= st1.extension_m <= 0.14
 
-    # Also verify baseline_state="open" -> pushed inward to r0 ("closed", negative displacement)!
+    # Also verify baseline_state="open" -> pushed inward at r_pushed ("closed", negative displacement)!
     pw1 = v1.depth_to_world()
     dv1, du1 = np.where((pw1[..., 0] > 0.062) & (pw1[..., 0] < 0.078) & (pw1[..., 1] > -0.20) & (pw1[..., 1] < -0.10) & (pw1[..., 2] > 0.03) & (pw1[..., 2] < 0.08))
     uv_open = (int(np.median(du1)), int(np.median(dv1)))
     assert analyzer.register_prismatic_fixture(
         "open_drawer", camera_id="cam_fix", front_face_pixel_uv=uv_open, pull_normal_xy=(1.0, 0.0), baseline_state="open", cursor=r1
     )
-    assert analyzer.assess_prismatic_articulation("open_drawer", cursor=r1).decision == "open"
-    st_pushed = analyzer.assess_prismatic_articulation("open_drawer", cursor=r0)
+    r1_reg = ev.store.snapshot().cursor
+    assert analyzer.assess_prismatic_articulation("open_drawer", cursor=r1_reg).decision == "open"
+    v_pushed = _render_scene(
+        camera_id="cam_fix",
+        observation_id="d1_pushed",
+        cam_pos=cam_pos,
+        cam_quat_wxyz=cam_q,
+        intrinsics=k,
+        boxes=caddy_walls + [front_blocker, drawer_closed],
+        observation_ns=250,
+    )
+    r_pushed = ev.ingest_observations({"cam_fix": v_pushed})
+    st_pushed = analyzer.assess_prismatic_articulation("open_drawer", cursor=r_pushed)
     assert st_pushed.decision == "closed", st_pushed
     assert -0.14 <= st_pushed.extension_m <= -0.09
 
@@ -405,7 +430,9 @@ def test_class_agnostic_tapered_neck_and_revolute_door_articulation(tmp_path):
         hinge_axis="z",
         cursor=r0,
     )
-    st0 = analyzer.assess_revolute_articulation("cabinet_door", cursor=r0)
+    assert analyzer.assess_revolute_articulation("cabinet_door", cursor=r0).decision == "unavailable"
+    r0_reg = ev.store.snapshot().cursor
+    st0 = analyzer.assess_revolute_articulation("cabinet_door", cursor=r0_reg)
     assert st0.decision == "closed", st0
     assert abs(st0.opening_angle_rad) < 0.15
 
@@ -510,7 +537,8 @@ def test_auto_3d_plane_normal_part_projection_and_candidate_discovery():
 
     # 1. Auto-estimated 3D plane normal (WITHOUT passing pull_normal_xy!) must align with (0, -1), NOT camera vector!
     assert analyzer.register_prismatic_fixture("side_drawer", camera_id="oblique", front_face_pixel_uv=uv_face, cursor=r0)
-    st0 = analyzer.assess_prismatic_articulation("side_drawer", cursor=r0)
+    assert analyzer.assess_prismatic_articulation("side_drawer", cursor=r0).decision == "unavailable"
+    st0 = analyzer.assess_prismatic_articulation("side_drawer", cursor=ev.store.snapshot().cursor)
     assert st0.pull_normal_xy is not None
     assert st0.pull_normal_xy[1] < -0.90, st0.pull_normal_xy  # True -Y face normal!
 
@@ -672,11 +700,11 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
     obs_mug, mug_mask, rgbd_mug = _render_cabinet(mug_boxes, "cab_mug_0", obs_ns=100)
     mug_seed = (mug_cx, mug_cy - mug_half + 0.006, mug_top_z - 0.004)
 
-    def _attach_lower_counter_region(ev: SpatialRelationEvaluator, cursor) -> None:
+    def _attach_lower_counter_region(ev: SpatialRelationEvaluator, cursor):
         rec = ev._resolve_record(cursor)
         assert rec is not None
-        # Register a lower countertop region at z=0.85m as the first region (reproducing PrepareCoffee!)
-        ev._regions["countertop"] = WorkspaceRegion3D(
+        # Register a lower countertop region at z=0.85m as the first region (reproducing elevated-shelf case)
+        reg = WorkspaceRegion3D(
             region_id="countertop",
             mode="support_surface",
             support_plane_z_m=counter_z,
@@ -687,6 +715,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
             center_xy_m=(0.0, -0.10),
             source_observation=rec.supporting["head"],
         )
+        return ev.store.commit_bundle(ev.store.snapshot().cursor, regions={"countertop": reg}, cause="observation").cursor
 
     # 1. Pillar 1 EntityGraph via shared SceneStore (exact RoboCasa365 pattern!) with exact entity_id
     rt = EvidenceSceneRuntime(frame_id="world")
@@ -710,7 +739,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
         enable_clearance_field=False,
     )
     c0 = ev.register_baseline({"head": obs_mug})
-    _attach_lower_counter_region(ev, c0)
+    c0 = _attach_lower_counter_region(ev, c0)
 
     res_p1 = analyzer.query_entity_affordances(
         "red mug",
@@ -755,7 +784,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
         enable_clearance_field=False,
     )
     c2 = ev2.register_baseline({"head": obs_mug})
-    _attach_lower_counter_region(ev2, c2)
+    c2 = _attach_lower_counter_region(ev2, c2)
     res_prox = analyzer2.query_entity_affordances(
         "coffee mug",
         contact_mode="auto",
@@ -773,7 +802,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
     # 3. Standalone evaluator (no Pillar 1 EntityGraph) with explicit entity_mask_by_camera and explicit entity_obb
     ev_plain = SpatialRelationEvaluator("plain-cab", workspace_bounds_xy_m=(-0.40, 0.40, -0.40, 0.30), patch_radius=1)
     c_plain = ev_plain.register_baseline({"head": obs_mug})
-    _attach_lower_counter_region(ev_plain, c_plain)
+    c_plain = _attach_lower_counter_region(ev_plain, c_plain)
     an_plain = AffordanceAnalyzer(ev_plain)
 
     res_mask = an_plain.query_entity_affordances(
@@ -839,7 +868,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
         enable_clearance_field=False,
     )
     c_pot = ev_pot.register_baseline({"head": obs_pot})
-    _attach_lower_counter_region(ev_pot, c_pot)
+    c_pot = _attach_lower_counter_region(ev_pot, c_pot)
 
     res_conflict_p1 = an_pot.query_entity_affordances(
         "red mug",
@@ -878,7 +907,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
     obs_touch, touch_mug_mask, _ = _render_cabinet([*mug_boxes, same_height_bar], "cab_touch_0", obs_ns=300)
     ev_unmasked = SpatialRelationEvaluator("unmasked-cab", workspace_bounds_xy_m=(-0.40, 0.40, -0.40, 0.30), patch_radius=1)
     c_unm = ev_unmasked.register_baseline({"head": obs_touch})
-    _attach_lower_counter_region(ev_unmasked, c_unm)
+    c_unm = _attach_lower_counter_region(ev_unmasked, c_unm)
     an_unm = AffordanceAnalyzer(ev_unmasked)
     res_unm = an_unm.query_entity_affordances(
         "red mug",

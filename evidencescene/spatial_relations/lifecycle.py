@@ -137,9 +137,12 @@ class LifecycleRoiMixin:
         *,
         newly_verified: bool = False,
         cause: str = "observation",
+        bound_entities: Mapping[str, BoundEntitySurface] | None = None,
+        expected_cursor: SceneCursor | None = None,
     ) -> tuple[EntityLifecycleRecord, _PublishedRevisionRecord | None]:
         """Atomically publish an entity lifecycle update into `SceneStore` (single source of truth)."""
         head = self.store.snapshot()
+        base_cur = self._coerce_cursor(expected_cursor) if expected_cursor is not None else head.cursor
         next_cur = SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
         if newly_verified:
             last_cur: SceneCursor | None = next_cur
@@ -188,7 +191,7 @@ class LifecycleRoiMixin:
                 cid_s = str(cand_id)
                 if not _is_anon_cluster_id(cid_s):
                     continue
-                if cid_s in self._bound_entities:
+                if cid_s in head.bound_entities:
                     continue
                 if getattr(cand_st, "visibility", "unknown") not in ("verified", "partial"):
                     continue
@@ -302,18 +305,19 @@ class LifecycleRoiMixin:
                         robot_states_upd = {}
                     robot_states_upd[str(rid_r)] = {**dict(rstate_r), "effectors": new_effs_r}
 
-        if promoted_states is not None or robot_states_upd is not None:
+        if promoted_states is not None or robot_states_upd is not None or bound_entities is not None:
             snap = self.store.commit_bundle(
-                head.cursor,
+                base_cur,
                 entity_lifecycles={eid_str: committed},
                 entity_states_3d=promoted_states,
                 replace_entity_states_3d=promoted_states is not None,
                 relation_edges=promoted_edges,
                 robot_states=robot_states_upd,
+                bound_entities=bound_entities,
                 cause=cause,
             )
         else:
-            snap = self.store.publish_entity_lifecycle(head.cursor, committed, cause=cause)
+            snap = self.store.publish_entity_lifecycle(base_cur, committed, cause=cause)
         new_rec = self._resolve_record(snap.cursor)
         return committed, new_rec
 
@@ -372,6 +376,7 @@ class LifecycleRoiMixin:
         surface_tol_m: float = 0.025,
         free_margin_m: float = 0.015,
         occlude_margin_m: float = 0.020,
+        bound_override: BoundEntitySurface | None = None,
     ) -> EntityLifecycleRecord:
         """Update one entity's epistemic lifecycle record against ``rec`` without fabricating unobserved state."""
         cur_rev = int(rec.cursor.revision)
@@ -427,7 +432,7 @@ class LifecycleRoiMixin:
             )
 
         target_xyz = np.asarray(prev.world_xyz_m, dtype=np.float64)
-        bound = self._bound_entities.get(prev.entity_id)
+        bound = bound_override if bound_override is not None else rec.snapshot.bound_entities.get(prev.entity_id)
 
         best_verified: tuple[float, str, tuple[float, float, float], dict[str, Any]] | None = None
         verified_cams: list[str] = []
@@ -718,7 +723,7 @@ class LifecycleRoiMixin:
         cur = rec.cursor if rec is not None else snap.cursor
         eid = str(entity_id)
         prev = snap.entity_lifecycles.get(eid)
-        world_xyz = prev.world_xyz_m if prev is not None else (self._bound_entities[eid].world_xyz_m if eid in self._bound_entities else None)
+        world_xyz = prev.world_xyz_m if prev is not None else (snap.bound_entities[eid].world_xyz_m if eid in snap.bound_entities else None)
         last_cur = prev.last_verified_cursor if prev is not None else (cur if world_xyz is not None else None)
         eff_station = (
             _normalize_station_xyyaw(station_xyyaw)
@@ -759,6 +764,7 @@ class LifecycleRoiMixin:
         whole_cavity_verify: bool = False,
         min_added_volume_cm3: float = 3.0,
         robot_link_capsules_world: Sequence[Any] | None = None,
+        expected_cursor: SceneCursor | None = None,
     ) -> EntityLifecycleRecord:
         """Record an entity relocated to ``world_xyz_m`` (or inside ``region_id``); strictly verifies depth + appearance when ``verify=True``.
 
@@ -775,9 +781,10 @@ class LifecycleRoiMixin:
         """
         rec = self._resolve_record(cursor)
         snap = self.store.snapshot()
+        ref_snap = rec.snapshot if rec is not None else snap
         eid = str(entity_id)
         if world_xyz_m is None and region_id is not None:
-            rmod = self.get_receptacle(str(region_id))
+            rmod = self.get_receptacle(str(region_id), snapshot=ref_snap)
             if rmod is not None:
                 world_xyz_m = (rmod.center_xy_m[0], rmod.center_xy_m[1], rmod.floor_z_m + 0.02)
         if world_xyz_m is None:
@@ -795,7 +802,7 @@ class LifecycleRoiMixin:
         prev_xyz = prev.world_xyz_m if prev is not None else None
         prev_cur = prev.last_verified_cursor if prev is not None else None
         prev_station = prev.last_station_xyyaw if prev is not None else None
-        bound = self._bound_entities.get(eid)
+        bound = ref_snap.bound_entities.get(eid)
 
         if verify and whole_cavity_verify and region_id is not None and rec is not None:
             v_rel = self.verify_relocation(
@@ -828,7 +835,13 @@ class LifecycleRoiMixin:
                         "cross_id_associated": v_rel.cross_id_associated,
                     },
                 )
-                committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=True, cause="physical_motion")
+                committed, _ = self._commit_entity_lifecycle(
+                    rec,
+                    draft,
+                    newly_verified=True,
+                    cause="physical_motion",
+                    expected_cursor=expected_cursor,
+                )
                 return committed
             draft = EntityLifecycleRecord(
                 entity_id=eid,
@@ -846,7 +859,13 @@ class LifecycleRoiMixin:
                     "proposed_world_xyz_m": list(xyz),
                 },
             )
-            committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=False, cause="physical_motion")
+            committed, _ = self._commit_entity_lifecycle(
+                rec,
+                draft,
+                newly_verified=False,
+                cause="physical_motion",
+                expected_cursor=expected_cursor,
+            )
             return committed
 
         if not verify or rec is None:
@@ -861,7 +880,13 @@ class LifecycleRoiMixin:
                 reason="relocated_unverified_pending_observation" if not verify else "no_observation_record_for_verification",
                 metrics={"proposed_world_xyz_m": list(xyz), "verify_requested": bool(verify)},
             )
-            committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=False, cause="physical_motion")
+            committed, _ = self._commit_entity_lifecycle(
+                rec,
+                draft,
+                newly_verified=False,
+                cause="physical_motion",
+                expected_cursor=expected_cursor,
+            )
             return committed
 
         # Explicit pixel rebind path: still enforce appearance consistency against existing BoundEntitySurface!
@@ -1048,18 +1073,8 @@ class LifecycleRoiMixin:
                     best_match_d = d_obb
                     matched_entity_id = str(cand_eid)
 
-            # Refresh BoundEntitySurface at the verified relocated pixel (without double-committing lifecycle).
-            # If the full patch_radius border check fails on a narrow/edge patch even though the inner 5x5 patch
-            # verified depth+appearance, construct the compact BoundEntitySurface directly so `_bound_entities`
-            # NEVER stays stale at the old pre-relocation location!
-            rebound = self.bind_entity(
-                eid,
-                verified_cam,
-                verified_uv,
-                cursor=rec.cursor,
-                station_xyyaw=eff_station,
-                _commit_lifecycle=False,
-            )
+            # Refresh BoundEntitySurface at the verified relocated pixel in the SAME atomic commit!
+            rebound = self._build_bound_entity_from_views(eid, verified_cam, verified_uv, rec.views, rec.supporting)
             if rebound is None:
                 v_ver = rec.views[verified_cam]
                 ui, vi = verified_uv
@@ -1070,7 +1085,7 @@ class LifecycleRoiMixin:
                 p_dep = v_ver.depth_m[v0_f:v1_f, u0_f:u1_f].copy()
                 p_val = v_ver.effective_valid_mask()[v0_f:v1_f, u0_f:u1_f]
                 m_lab_f, h_lab_f = compute_lab_signature(p_rgb[p_val] if p_val.any() else p_rgb.reshape(-1, 3))
-                self._bound_entities[eid] = BoundEntitySurface(
+                rebound = BoundEntitySurface(
                     entity_id=eid,
                     camera_id=verified_cam,
                     calibration_id=v_ver.calibration_id,
@@ -1104,7 +1119,14 @@ class LifecycleRoiMixin:
                 reason="relocated_surface_verified_in_fov",
                 metrics=reloc_metrics,
             )
-            committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=True, cause="physical_motion")
+            committed, _ = self._commit_entity_lifecycle(
+                rec,
+                draft,
+                newly_verified=True,
+                cause="physical_motion",
+                bound_entities={eid: rebound},
+                expected_cursor=expected_cursor,
+            )
             return committed
 
         # Unverified relocation: preserve prior verified `world_xyz_m` and `last_verified_cursor` strictly in sync!
@@ -1135,7 +1157,13 @@ class LifecycleRoiMixin:
             reason=rsn,
             metrics=extra_metrics,
         )
-        committed, _ = self._commit_entity_lifecycle(rec, draft, newly_verified=False, cause="physical_motion")
+        committed, _ = self._commit_entity_lifecycle(
+            rec,
+            draft,
+            newly_verified=False,
+            cause="physical_motion",
+            expected_cursor=expected_cursor,
+        )
         return committed
 
 

@@ -422,6 +422,7 @@ class EffectorState:
     pose_se3: tuple[tuple[float, float, float, float], ...] | None = None
     jaw_width_m: float | None = None
     held_entity_id: str | None | _UnsetType = UNSET
+    link_capsules_world: tuple[Mapping[str, Any], ...] | None = None
 
     def __post_init__(self) -> None:
         if self.pose_se3 is not None:
@@ -433,6 +434,8 @@ class EffectorState:
             if not hid:
                 raise ValueError("held_entity_id must be a non-empty string, None (to release), or UNSET (to preserve)")
             object.__setattr__(self, "held_entity_id", hid)
+        if self.link_capsules_world is not None:
+            object.__setattr__(self, "link_capsules_world", _serialize_capsules_tuple(self.link_capsules_world))
 
     @property
     def position_xyz_m(self) -> tuple[float, float, float] | None:
@@ -453,6 +456,8 @@ class EffectorState:
         }
         if self.held_entity_id is not UNSET:
             out["held_entity_id"] = self.held_entity_id
+        if self.link_capsules_world is not None:
+            out["link_capsules_world"] = [dict(c) for c in self.link_capsules_world]
         return out
 
     @classmethod
@@ -460,10 +465,13 @@ class EffectorState:
         held: str | None | _UnsetType = (
             _opt_str(payload.get("held_entity_id")) if "held_entity_id" in payload else UNSET
         )
+        raw_caps = payload.get("link_capsules_world")
+        caps = _serialize_capsules_tuple(raw_caps) if raw_caps is not None else None
         return cls(
             pose_se3=_normalize_se3_opt(payload.get("pose_se3")),
             jaw_width_m=_opt_float(payload.get("jaw_width_m")),
             held_entity_id=held,
+            link_capsules_world=caps,
         )
 
 

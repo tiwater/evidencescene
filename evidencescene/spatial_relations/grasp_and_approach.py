@@ -66,6 +66,8 @@ class GraspApproachMixin:
         use_merged_region_memory: bool = True,
         robot_link_capsules_world: Sequence[Any] | None = None,
         exclude_below_z_m: float | None = None,
+        unsynced_robots: Sequence[str] = (),
+        robot_sync_status: Mapping[str, Any] | None = None,
     ) -> ApproachClearanceVerdict:
         """Check 3D free-space clearance along a straight approach corridor via ``SpatialSnapshot``.
 
@@ -194,8 +196,8 @@ class GraspApproachMixin:
                     )
                 )
                 matched_explicit_held_geom = True
-            if eid_ex in self._bound_entities:
-                b_xyz_ex = np.asarray(self._bound_entities[eid_ex].world_xyz_m, dtype=np.float64).reshape(3)
+            if eid_ex in rec.snapshot.bound_entities:
+                b_xyz_ex = np.asarray(rec.snapshot.bound_entities[eid_ex].world_xyz_m, dtype=np.float64).reshape(3)
                 excl_spheres.append((b_xyz_ex, max(0.060, float(corridor_radius_m) + 0.030)))
             if eid_ex in held_lifecycle_ids or eid_ex in held_entity_ids:
                 # Carried entity moves with the gripper TCP at `start_xyz_m`
@@ -437,6 +439,10 @@ class GraspApproachMixin:
             "camera_repositioning_supported": can_reposition,
             "fabricated_depth": False,
         }
+        if robot_sync_status is not None:
+            held_meta["robot_sync_status"] = {str(k): dict(v) for k, v in robot_sync_status.items()}
+        if unsynced_robots:
+            held_meta["unsynced_robots"] = [str(r) for r in unsynced_robots]
         max_safe = 0.0
         for step_i, d in enumerate(dists):
             sl = slice(step_i * n_off, (step_i + 1) * n_off)
@@ -519,6 +525,41 @@ class GraspApproachMixin:
                 )
             max_safe = float(d)
 
+        if unsynced_robots:
+            miss_sync = tuple(f"synchronized_robot_state:{r}" for r in unsynced_robots)
+            return ApproachClearanceVerdict(
+                decision="unknown",
+                start_xyz_m=tuple(float(v) for v in start),
+                target_xyz_m=tuple(float(v) for v in target),
+                requested_distance_m=total_dist,
+                max_safe_distance_m=0.0,
+                first_obstacle_xyz_m=None,
+                scene_cursor=rec.cursor,
+                supporting_observations=supporting,
+                decision_ns=decision_ns,
+                decision_clock_id=decision_clock_id,
+                freshness_status=fresh_status,
+                reason="robot_state_unsynchronized_with_rgbd",
+                missing_evidence=miss_sync,
+                reobservation_hint=ReobservationHint(
+                    missing_evidence=miss_sync,
+                    target_entity_id=None,
+                    region_id=None,
+                    recommended_camera_role=rec_cam_role if can_reposition else None,
+                    recommended_camera_id=rec_cam_id if can_reposition else None,
+                    recommended_viewpoint_xyz_m=None,
+                    reason=(
+                        "Robot FK link capsules are not synchronized with the pinned RGB-D observation. "
+                        "Publish RobotState with matching clock_id and timestamp_ns within max_robot_camera_skew_ns."
+                    ),
+                    unknown_cause="robot_state_unsynchronized",
+                    camera_repositioning_supported=can_reposition,
+                ),
+                metrics={**fresh_metrics, **held_meta, "corridor_steps": len(dists), "unknown_cause": "robot_state_unsynchronized"},
+                unknown_cause="robot_state_unsynchronized",
+                camera_repositioning_supported=can_reposition,
+            )
+
         return ApproachClearanceVerdict(
             decision="clear",
             start_xyz_m=tuple(float(v) for v in start),
@@ -593,7 +634,7 @@ class GraspApproachMixin:
                         continue
                     prov = getattr(st_k, "provenance_sources", ()) or ()
                     is_mask_backed = any(str(p).startswith("mask:") for p in prov)
-                    if not is_mask_backed and str(eid_k) not in self._bound_entities:
+                    if not is_mask_backed and str(eid_k) not in snap.bound_entities:
                         continue
                     spec_k = _normalize_obb_spec(st_k)
                     if spec_k is None:
@@ -688,7 +729,7 @@ class GraspApproachMixin:
         if support_z is None:
             # Only reuse a registered region's support plane when the seed actually lies inside/above that region
             best_reg: WorkspaceRegion3D | None = None
-            for reg in self._regions.values():
+            for reg in snap.regions.values():
                 rx0, rx1, ry0, ry1 = reg.outer_bounds_xy_m
                 if (rx0 - 0.04) <= sx <= (rx1 + 0.04) and (ry0 - 0.04) <= sy <= (ry1 + 0.04):
                     dz = sz - float(reg.support_plane_z_m)
@@ -706,7 +747,7 @@ class GraspApproachMixin:
                 support_z_source = "local_rgbd_support"
 
         if support_z is None:
-            first_region = next(iter(self._regions.values()), None)
+            first_region = next(iter(snap.regions.values()), None)
             if first_region is not None and 0.005 <= (sz - float(first_region.support_plane_z_m)) <= 0.30:
                 support_z = float(first_region.support_plane_z_m)
                 support_z_source = f"fallback_region:{first_region.region_id}"
@@ -835,7 +876,7 @@ class GraspApproachMixin:
         # Resolve 3D seed: explicit, bound entity, or verified/region-backed Pillar 1 ObjectState3D at rec.cursor!
         raw_seed: tuple[float, float, float] | None = seed_world_xyz_m
         if raw_seed is None:
-            if entity_id not in self._bound_entities:
+            if entity_id not in rec.snapshot.bound_entities:
                 snap_rec = self.store.snapshot_at(rec.cursor)
                 st_p1 = (
                     snap_rec.entity_states_3d.get(entity_id)
@@ -919,7 +960,7 @@ class GraspApproachMixin:
             else:
                 b_status, b_reason, _, _, b_xyz, b_metrics = self._evaluate_bound_entity(rec, entity_id)
                 if b_status != "stationary" or b_xyz is None:
-                    bound = self._bound_entities[entity_id]
+                    bound = rec.snapshot.bound_entities[entity_id]
                     if (
                         use_merged_region_memory
                         and b_status in ("occluded", "out_of_fov", "unknown")
@@ -1055,7 +1096,8 @@ class GraspApproachMixin:
             **ephemeral_fallback_metrics,
         }
 
-        # Optional reach-capability envelope check (es-2j2)
+        # Optional advisory coarse reach annotation (NEVER censors pure-geometry grasp candidates;
+        # downstream URDF-owning IK solvers perform exact reachability filtering).
         reach_mode_val = "vertical_center"
         reach_info_metrics: dict[str, Any] = {}
         if base_xy_m is not None and r_vertical_max_m is not None:
@@ -1064,41 +1106,20 @@ class GraspApproachMixin:
             max_tilt_g = max(0.0, min(math.radians(60.0), float(max_approach_tilt_rad)))
             eff_wrist_g = max(float(finger_pad_length_m) + 0.055, float(wrist_to_tcp_m))
             r_target_g = float(math.hypot(grasp_cx - bx_g, grasp_cy - by_g))
+            within_coarse = r_target_g <= r_vmax_g + 1e-4
             reach_info_metrics = {
                 "base_xy_m": [round(bx_g, 5), round(by_g, 5)],
                 "r_vertical_max_m": round(r_vmax_g, 5),
                 "max_approach_tilt_rad": round(max_tilt_g, 5),
                 "entity_radial_distance_m": round(r_target_g, 5),
+                "within_coarse_reach_envelope": bool(within_coarse),
             }
-            if r_target_g > r_vmax_g + 1e-4:
+            if not within_coarse:
                 extra_reach_g = eff_wrist_g * math.sin(max_tilt_g)
-                if max_tilt_g <= 0.01 or (r_target_g - r_vmax_g) > extra_reach_g + 1e-4:
-                    return GraspGeometryVerdict(
-                        decision="unreachable",
-                        entity_id=entity_id,
-                        entity_geometry=geom,
-                        grasp_xyz_m=grasp_xyz,
-                        safe_top_reference_xyz_m=safe_top_ref_xyz,
-                        pregrasp_xyz_m=pregrasp_xyz,
-                        grasp_yaw_rad=None,
-                        table_clearance_m=float(table_clearance_m),
-                        jaw_clearance_m=None,
-                        refinement_shift_m=refinement_shift_m,
-                        approach_clearance=None,
-                        scene_cursor=rec.cursor,
-                        supporting_observations=supporting,
-                        decision_ns=decision_ns,
-                        decision_clock_id=decision_clock_id,
-                        freshness_status=fresh_status,
-                        reason="grasp_target_exceeds_workspace_reach",
-                        metrics={**fresh_metrics, **shaft_metrics, **reach_info_metrics},
-                        base_contact_xy_m=geom.base_contact_xy_m,
-                        standing_axis_xyz=geom.standing_axis_xyz,
-                        parallax_corrected=bool(parallax_applied),
-                        reach_mode="unreachable",
-                        support_clearance_m=round(float(table_clearance_m), 5),
-                    )
-                reach_mode_val = "tilted_approach"
+                if max_tilt_g > 0.01 and (r_target_g - r_vmax_g) <= extra_reach_g + 1e-4:
+                    reach_mode_val = "tilted_approach"
+                else:
+                    reach_mode_val = "outside_coarse_reach"
 
         # Check physical jaw-width feasibility
         if geom.minor_width_m > max_jaw_width_m - jaw_margin_m:

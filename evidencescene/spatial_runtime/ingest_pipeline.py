@@ -186,16 +186,21 @@ class IngestPipelineMixin:
         if far_plane_is_free_space is not None:
             fp_flag = bool(far_plane_is_free_space)
             frames = [_dc_replace(fr, far_plane_is_free_space=fp_flag) for fr in frames]
+        safe_obs_ns = int(observation_ns)
+        if safe_obs_ns < 0:
+            raise ValueError("RGB-D observation predates the last committed time on its clock")
+        eff_clock_id = str(clock_id)
         norm_robot_capsules, effector_poses_world, station_xyyaw = self._resolve_ingest_robot_inputs(
-            robot_state, robot_link_capsules_world, effector_poses_world, station_xyyaw
+            robot_state,
+            robot_link_capsules_world,
+            effector_poses_world,
+            station_xyyaw,
+            bundle_clock_id=eff_clock_id,
+            bundle_observation_ns=safe_obs_ns,
         )
 
         if len({frame.camera_id for frame in frames}) != len(frames):
             raise ValueError("Each RGB-D frame in a bundle must have a distinct camera ID")
-
-        safe_obs_ns = int(observation_ns)
-        if safe_obs_ns < 0:
-            raise ValueError("RGB-D observation predates the last committed time on its clock")
 
         # Up-front strict validation of poses, intrinsics, image shapes & depth bounds BEFORE mutating any subsystem!
         for fr in frames:
@@ -598,7 +603,7 @@ class IngestPipelineMixin:
                 published_xyz_snap = dict(self._published_entity_xyz)
                 receptacle_bounds_snap: list[tuple[float, float, float, float]] = []
                 registered_receptacles_snap: list[dict[str, Any]] = []
-                for rec_id, rec_obj in list(self._store._aux_receptacles.items()):
+                for rec_id, rec_obj in list(base_head.receptacles.items()):
                     ib = getattr(rec_obj, "interior_bounds_xy_m", None)
                     ob = getattr(rec_obj, "outer_bounds_xy_m", None) or ib
                     if ib is not None and len(ib) == 4 and ob is not None and len(ob) == 4:
@@ -619,8 +624,8 @@ class IngestPipelineMixin:
                                 "wall_thickness_m": float(getattr(rec_obj, "wall_thickness_m", 0.0)),
                             }
                         )
-                for reg_id, reg_obj in list(self._store._aux_regions.items()):
-                    if reg_id not in self._store._aux_receptacles:
+                for reg_id, reg_obj in list(base_head.regions.items()):
+                    if reg_id not in base_head.receptacles:
                         ib = getattr(reg_obj, "interior_bounds_xy_m", None)
                         ob = getattr(reg_obj, "outer_bounds_xy_m", None) or ib
                         if ib is not None and len(ib) == 4 and ob is not None and len(ob) == 4:
@@ -1187,11 +1192,13 @@ class IngestPipelineMixin:
 
                 final_next_cur = SceneCursor(cur_head.cursor.scene_id, cur_head.cursor.epoch, cur_head.cursor.revision + 1)
 
-                # Stage VO-bridged fixture baseline refinement (applied ONLY after commit_bundle succeeds)
+                # Stage VO-bridged fixture baseline refinement (committed atomically inside commit_bundle)
                 ep_snap_info = self._epoch_fixture_snapshots.get(int(cur_head.cursor.epoch))
                 staged_rev_e: dict[str, Any] | None = None
                 staged_pri_e: dict[str, Any] | None = None
                 if ep_snap_info is not None and not ep_snap_info.get("refined"):
+                    staged_rev_e = ep_snap_info.get("pending_rev")
+                    staged_pri_e = ep_snap_info.get("pending_pri")
                     if (
                         not ep_snap_info.get("vo_abstained")
                         and ep_snap_info.get("T_old_from_cam") is not None
@@ -1301,6 +1308,8 @@ class IngestPipelineMixin:
                     cur_head,
                     lc_commit,
                     robot_state,
+                    bundle_clock_id=eff_clock_id,
+                    bundle_observation_ns=safe_obs_ns,
                 )
                 if rs_lc:
                     lc_commit = {**(lc_commit or {}), **rs_lc}
@@ -1342,14 +1351,14 @@ class IngestPipelineMixin:
                     vo_alignments=vo_alignments_commit,
                     station_xyyaw=norm_station,
                     robot_states=rs_delta,
+                    prismatic_baselines=staged_pri_e,
+                    revolute_baselines=staged_rev_e,
                     cause=commit_cause,
                 )
                 self._apply_evicted_auto_entities_locked(evicted_auto_ids)
                 if ep_snap_info is not None and not ep_snap_info.get("refined"):
-                    if staged_rev_e is not None:
-                        self._store._aux_revolute_baselines.update(staged_rev_e)
-                    if staged_pri_e is not None:
-                        self._store._aux_prismatic_baselines.update(staged_pri_e)
+                    ep_snap_info["pending_rev"] = None
+                    ep_snap_info["pending_pri"] = None
                     ep_snap_info["refined"] = True
                 if self._prev_epoch_vo_ref_views:
                     self._prev_epoch_vo_ref_views = []

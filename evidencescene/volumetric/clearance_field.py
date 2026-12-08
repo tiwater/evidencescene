@@ -1479,6 +1479,12 @@ class VolumetricClearanceField:
                 results.append(("clear", min_clr))
         return results
 
+    def snapshot_robot_capsules(self, field_version: int | None = None) -> tuple[Capsule3D, ...]:
+        """Return the robot link capsules used when building ``field_version`` (or HEAD)."""
+        with self._snap_lock:
+            snap = self._snapshots.get(int(field_version) if field_version is not None else self._version)
+            return snap.robot_link_capsules_world if snap is not None else ()
+
     def check_whole_arm_clearance(
         self,
         link_capsule_frames: Sequence[Sequence[Capsule3D | Mapping[str, Any]]],
@@ -1506,6 +1512,8 @@ class VolumetricClearanceField:
         exclude_goal_radius_m: float = 0.0,
         exclude_target_xyz_m: Sequence[float] | None = None,
         views_override: Sequence[CalibratedViewAdapter] | None = None,
+        collision_obstacle_capsules: Sequence[tuple[str, Capsule3D]] = (),
+        collision_obstacle_obbs: Sequence[tuple[str, OrientedBox3D]] = (),
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D clearance over a sequence of FK whole-arm world-frame link capsules."""
         with self._snap_lock:
@@ -1561,4 +1569,6 @@ class VolumetricClearanceField:
             region_free_memories=region_free_memories,
             exclude_goal_radius_m=exclude_goal_radius_m,
             exclude_target_xyz_m=exclude_target_xyz_m,
+            collision_obstacle_capsules=collision_obstacle_capsules,
+            collision_obstacle_obbs=collision_obstacle_obbs,
         )

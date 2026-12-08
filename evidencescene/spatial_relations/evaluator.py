@@ -110,17 +110,17 @@ class SpatialRelationEvaluator(
 
 
     @property
-    def _regions(self) -> dict[str, WorkspaceRegion3D]:
+    def _regions(self) -> Mapping[str, WorkspaceRegion3D]:
         return self.store._aux_regions
 
 
     @property
-    def _receptacles(self) -> dict[str, ReceptacleModel3D]:
+    def _receptacles(self) -> Mapping[str, ReceptacleModel3D]:
         return self.store._aux_receptacles
 
 
     @property
-    def _region_baseline_heightfields(self) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    def _region_baseline_heightfields(self) -> Mapping[str, tuple[np.ndarray, np.ndarray]]:
         return self.store._aux_region_baseline_heightfields
 
 
@@ -130,12 +130,12 @@ class SpatialRelationEvaluator(
 
 
     @property
-    def _region_interiors(self) -> dict[str, list[RegionInteriorMemory3D]]:
+    def _region_interiors(self) -> Mapping[str, RegionInteriorMemory3D]:
         return self.store._aux_region_interiors
 
 
     @property
-    def _bound_entities(self) -> dict[str, BoundEntitySurface]:
+    def _bound_entities(self) -> Mapping[str, BoundEntitySurface]:
         return self.store._aux_bound_entities
 
 
@@ -230,7 +230,18 @@ class SpatialRelationEvaluator(
         return dict(self._regions)
 
 
-    def region(self, region_id: str) -> WorkspaceRegion3D | None:
+    def region(
+        self,
+        region_id: str,
+        *,
+        cursor: SceneCursor | None = None,
+        snapshot: SpatialSnapshot | None = None,
+    ) -> WorkspaceRegion3D | None:
+        if snapshot is not None:
+            return snapshot.regions.get(region_id)
+        if cursor is not None:
+            snap = self.store.snapshot_at(self._coerce_cursor(cursor))
+            return snap.regions.get(region_id) if snap is not None else None
         return self._regions.get(region_id)
 
 
@@ -405,6 +416,7 @@ class SpatialRelationEvaluator(
         *,
         cursor: SceneCursor | None = None,
         station_xyyaw: tuple[float, float, float] | None = None,
+        expected_cursor: SceneCursor | None = None,
         _commit_lifecycle: bool = True,
     ) -> BoundEntitySurface | None:
         """Bind an entity identity to a calibrated 3D surface patch at the specified revision."""
@@ -417,96 +429,125 @@ class SpatialRelationEvaluator(
         bound = self._build_bound_entity_from_views(eid, camera_id, pixel_uv, rec.views, rec.supporting)
         if bound is None:
             return None
-        self._bound_entities[eid] = bound
-        if _commit_lifecycle:
-            eff_station = _normalize_station_xyyaw(station_xyyaw) if station_xyyaw is not None else rec.station_xyyaw
-            moved_dist = (
-                float(np.linalg.norm(np.asarray(bound.world_xyz_m, dtype=np.float64) - np.asarray(prev_lc.world_xyz_m, dtype=np.float64)))
-                if prev_lc is not None and prev_lc.world_xyz_m is not None
-                else 0.0
+        if not _commit_lifecycle:
+            base_cur = self._coerce_cursor(expected_cursor) if expected_cursor is not None else head.cursor
+            self.store.commit_bundle(
+                base_cur,
+                bound_entities={eid: bound},
+                cause="observation",
             )
-            head_rec = self._resolve_record(head.cursor) if rec.cursor != head.cursor else rec
-            same_obs_as_head = rec.cursor == head.cursor or (
-                head_rec is not None
-                and len(head_rec.views) == len(rec.views)
-                and all(
-                    cid in head_rec.views
-                    and getattr(head_rec.views[cid], "observation_id", None) == getattr(rec.views[cid], "observation_id", None)
-                    for cid in rec.views
+            return bound
+        eff_station = _normalize_station_xyyaw(station_xyyaw) if station_xyyaw is not None else rec.station_xyyaw
+        moved_dist = (
+            float(np.linalg.norm(np.asarray(bound.world_xyz_m, dtype=np.float64) - np.asarray(prev_lc.world_xyz_m, dtype=np.float64)))
+            if prev_lc is not None and prev_lc.world_xyz_m is not None
+            else 0.0
+        )
+        head_rec = self._resolve_record(head.cursor) if rec.cursor != head.cursor else rec
+        same_obs_as_head = rec.cursor == head.cursor or (
+            head_rec is not None
+            and len(head_rec.views) == len(rec.views)
+            and all(
+                cid in head_rec.views
+                and getattr(head_rec.views[cid], "observation_id", None) == getattr(rec.views[cid], "observation_id", None)
+                for cid in rec.views
+            )
+        )
+        if same_obs_as_head:
+            lc_state = "relocated_verified" if (prev_lc is not None and (prev_lc.state == "held_by_effector" or moved_dist >= 0.04)) else "in_fov_verified"
+            draft = EntityLifecycleRecord(
+                entity_id=eid,
+                state=lc_state,
+                world_xyz_m=bound.world_xyz_m,
+                last_verified_cursor=rec.cursor,
+                last_station_xyyaw=eff_station,
+                age_revisions=0,
+                fov_status="in_fov",
+                observing_camera_id=camera_id,
+                reason="entity_bound_relocated" if lc_state == "relocated_verified" else "entity_bound_in_fov",
+                metrics={"pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]], "displacement_m": round(moved_dist, 5)},
+            )
+            self._commit_entity_lifecycle(
+                rec,
+                draft,
+                newly_verified=True,
+                bound_entities={eid: bound},
+                expected_cursor=expected_cursor,
+            )
+        else:
+            # Historical observation binding: preserve the true source cursor `rec.cursor` and
+            # verify against CURRENT head evidence BEFORE ever marking `in_fov_verified`!
+            bound_from_meta = {
+                "bound_from_cursor": {
+                    "scene_id": rec.cursor.scene_id,
+                    "epoch": int(rec.cursor.epoch),
+                    "revision": int(rec.cursor.revision),
+                },
+                "bound_observation_id": str(rec.views[camera_id].observation_id),
+                "bound_camera_id": str(camera_id),
+                "bound_pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]],
+            }
+            hist_seed = EntityLifecycleRecord(
+                entity_id=eid,
+                state="in_fov_verified",
+                world_xyz_m=bound.world_xyz_m,
+                last_verified_cursor=rec.cursor,
+                last_station_xyyaw=eff_station,
+                age_revisions=max(0, int(head.cursor.revision) - int(rec.cursor.revision)),
+                fov_status="in_fov",
+                observing_camera_id=camera_id,
+                reason="entity_bound_from_historical_observation",
+                metrics={**bound_from_meta, "displacement_m": round(moved_dist, 5)},
+            )
+            if head_rec is not None:
+                active_cams = self._active_camera_ids_for_record(head_rec, prefer_current_station=True)
+                evaluated = self._evaluate_single_entity_lifecycle(
+                    head_rec,
+                    hist_seed,
+                    active_cam_ids=active_cams,
+                    bound_override=bound,
                 )
-            )
-            if same_obs_as_head:
-                lc_state = "relocated_verified" if (prev_lc is not None and (prev_lc.state == "held_by_effector" or moved_dist >= 0.04)) else "in_fov_verified"
+                cur_supported = evaluated.state in ("in_fov_verified", "relocated_verified") and evaluated.age_revisions == 0
+                draft = EntityLifecycleRecord(
+                    entity_id=evaluated.entity_id,
+                    state=evaluated.state,
+                    world_xyz_m=evaluated.world_xyz_m,
+                    last_verified_cursor=evaluated.last_verified_cursor if cur_supported else rec.cursor,
+                    last_station_xyyaw=evaluated.last_station_xyyaw,
+                    age_revisions=0 if cur_supported else max(0, int(head.cursor.revision) - int(rec.cursor.revision)),
+                    fov_status=evaluated.fov_status,
+                    observing_camera_id=evaluated.observing_camera_id,
+                    effector_id=evaluated.effector_id,
+                    reason=evaluated.reason,
+                    metrics={**dict(evaluated.metrics), **bound_from_meta},
+                )
+                self._commit_entity_lifecycle(
+                    head_rec,
+                    draft,
+                    newly_verified=cur_supported,
+                    bound_entities={eid: bound},
+                    expected_cursor=expected_cursor,
+                )
+            else:
                 draft = EntityLifecycleRecord(
                     entity_id=eid,
-                    state=lc_state,
-                    world_xyz_m=bound.world_xyz_m,
-                    last_verified_cursor=rec.cursor,
-                    last_station_xyyaw=eff_station,
-                    age_revisions=0,
-                    fov_status="in_fov",
-                    observing_camera_id=camera_id,
-                    reason="entity_bound_relocated" if lc_state == "relocated_verified" else "entity_bound_in_fov",
-                    metrics={"pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]], "displacement_m": round(moved_dist, 5)},
-                )
-                self._commit_entity_lifecycle(rec, draft, newly_verified=True)
-            else:
-                # Historical observation binding: preserve the true source cursor `rec.cursor` and
-                # verify against CURRENT head evidence BEFORE ever marking `in_fov_verified`!
-                bound_from_meta = {
-                    "bound_from_cursor": {
-                        "scene_id": rec.cursor.scene_id,
-                        "epoch": int(rec.cursor.epoch),
-                        "revision": int(rec.cursor.revision),
-                    },
-                    "bound_observation_id": str(rec.views[camera_id].observation_id),
-                    "bound_camera_id": str(camera_id),
-                    "bound_pixel_uv": [bound.pixel_uv[0], bound.pixel_uv[1]],
-                }
-                hist_seed = EntityLifecycleRecord(
-                    entity_id=eid,
-                    state="in_fov_verified",
+                    state="unknown",
                     world_xyz_m=bound.world_xyz_m,
                     last_verified_cursor=rec.cursor,
                     last_station_xyyaw=eff_station,
                     age_revisions=max(0, int(head.cursor.revision) - int(rec.cursor.revision)),
-                    fov_status="in_fov",
-                    observing_camera_id=camera_id,
-                    reason="entity_bound_from_historical_observation",
-                    metrics={**bound_from_meta, "displacement_m": round(moved_dist, 5)},
+                    fov_status="unknown",
+                    observing_camera_id=None,
+                    reason="historical_bind_without_current_views",
+                    metrics=dict(hist_seed.metrics),
                 )
-                if head_rec is not None:
-                    active_cams = self._active_camera_ids_for_record(head_rec, prefer_current_station=True)
-                    evaluated = self._evaluate_single_entity_lifecycle(head_rec, hist_seed, active_cam_ids=active_cams)
-                    cur_supported = evaluated.state in ("in_fov_verified", "relocated_verified") and evaluated.age_revisions == 0
-                    draft = EntityLifecycleRecord(
-                        entity_id=evaluated.entity_id,
-                        state=evaluated.state,
-                        world_xyz_m=evaluated.world_xyz_m,
-                        last_verified_cursor=evaluated.last_verified_cursor if cur_supported else rec.cursor,
-                        last_station_xyyaw=evaluated.last_station_xyyaw,
-                        age_revisions=0 if cur_supported else max(0, int(head.cursor.revision) - int(rec.cursor.revision)),
-                        fov_status=evaluated.fov_status,
-                        observing_camera_id=evaluated.observing_camera_id,
-                        effector_id=evaluated.effector_id,
-                        reason=evaluated.reason,
-                        metrics={**dict(evaluated.metrics), **bound_from_meta},
-                    )
-                    self._commit_entity_lifecycle(head_rec, draft, newly_verified=cur_supported)
-                else:
-                    draft = EntityLifecycleRecord(
-                        entity_id=eid,
-                        state="unknown",
-                        world_xyz_m=bound.world_xyz_m,
-                        last_verified_cursor=rec.cursor,
-                        last_station_xyyaw=eff_station,
-                        age_revisions=max(0, int(head.cursor.revision) - int(rec.cursor.revision)),
-                        fov_status="unknown",
-                        observing_camera_id=None,
-                        reason="historical_bind_without_current_views",
-                        metrics=dict(hist_seed.metrics),
-                    )
-                    self._commit_entity_lifecycle(None, draft, newly_verified=False)
+                self._commit_entity_lifecycle(
+                    None,
+                    draft,
+                    newly_verified=False,
+                    bound_entities={eid: bound},
+                    expected_cursor=expected_cursor,
+                )
         return bound
 
 
@@ -747,13 +788,15 @@ class SpatialRelationEvaluator(
         self,
         rec: _PublishedRevisionRecord,
         entity_id: str,
+        *,
+        bound_override: BoundEntitySurface | None = None,
     ) -> tuple[str, str, str | None, tuple[int, int] | None, tuple[float, float, float] | None, dict[str, Any]]:
         """Evaluate bound entity continuity across stationary OR moving/alternate calibrated cameras.
 
         Returns ``(status, reason, camera_id, pixel_uv, world_xyz_m, metrics)`` where status is
         ``"stationary" | "vacated" | "occluded" | "changed" | "unknown"``.
         """
-        bound = self._bound_entities.get(entity_id)
+        bound = bound_override if bound_override is not None else rec.snapshot.bound_entities.get(entity_id)
         if bound is None:
             return "unknown", "entity_not_bound", None, None, None, {}
 

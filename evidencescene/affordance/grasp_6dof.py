@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace as _dc_replace
 import math
 from typing import Any, Callable, Mapping, Sequence
 
@@ -450,34 +451,35 @@ def _synthesize_reach_aware_6dof_proposals(
         "entity_radial_distance_m": round(ent_r_ctr, 5),
     }
 
-    # Filter standard vertical proposals by vertical reach radius (preserve non-vertical side/front/push contacts)
-    reach_filtered_count = 0
-    in_reach_std: list[AffordanceProposal] = []
+    # Annotate (NEVER delete) geometrically valid vertical proposals outside the coarse reach radius so
+    # downstream URDF-owning IK solvers always receive diverse Top-K pure-geometry candidates.
+    outside_coarse_reach_count = 0
+    annotated_std: list[AffordanceProposal] = []
     for pr in proposals:
         is_vertical = abs(float(pr.approach_axis_xyz[2])) >= 0.95
         if not is_vertical:
-            in_reach_std.append(pr)
+            annotated_std.append(pr)
             continue
         r_pr = math.hypot(float(pr.grasp_xyz_m[0]) - bx_r, float(pr.grasp_xyz_m[1]) - by_r)
         if r_pr <= r_vmax + 1e-4:
-            in_reach_std.append(pr)
+            annotated_std.append(pr)
         else:
-            reach_filtered_count += 1
-    proposals = in_reach_std
+            outside_coarse_reach_count += 1
+            annotated_std.append(_dc_replace(pr, reach_mode="outside_coarse_reach"))
+    proposals = annotated_std
 
-    # Only run Stage A (vertical_proximal) + Stage B (tilted_approach) when the entity or a standard
-    # proposal is actually reach-limited relative to r_vertical_max_m; never drag a compact,
-    # non-reach-limited object off-center with parallax_corrected=False when Step 4 rejected for
-    # non-reach reasons (es-niz).
+    # Synthesize additional Stage A (vertical_proximal) + Stage B (tilted_approach) candidates when
+    # the object lies near/beyond the coarse vertical reach radius so they rank ahead of
+    # `outside_coarse_reach` candidates without ever censoring geometrically feasible grasps.
     is_reach_limited = bool(
-        reach_filtered_count > 0
+        outside_coarse_reach_count > 0
         or ent_r_ctr > r_vmax - 1e-4
         or top_r_ctr > r_vmax - 1e-4
         or shaft_r_ctr > r_vmax - 1e-4
     )
     if (
         is_reach_limited
-        and (not proposals or ent_r_ctr > r_vmax)
+        and (outside_coarse_reach_count > 0 or not proposals or ent_r_ctr > r_vmax)
         and "body" not in blocked_parts
         and contact_mode in ("auto", "antipodal")
     ):
@@ -839,8 +841,9 @@ def _synthesize_reach_aware_6dof_proposals(
                             tilts_for_anchor += 1
                             if tilts_for_anchor >= 3:
                                 break
-    reach_metrics["filtered_out_by_reach_count"] = int(reach_filtered_count)
-    return proposals, best_approach, reach_filtered_count, reach_metrics, ent_r_ctr, r_vmax
+    reach_metrics["outside_coarse_reach_count"] = int(outside_coarse_reach_count)
+    reach_metrics["filtered_out_by_reach_count"] = 0
+    return proposals, best_approach, 0, reach_metrics, ent_r_ctr, r_vmax
 
 
 def _enrich_and_rank_proposals(
@@ -983,8 +986,13 @@ def _enrich_and_rank_proposals(
         proposals = enriched
 
     if reach_constrained:
-        _reach_rank = {"vertical_center": 0, "vertical_proximal": 1, "tilted_approach": 2}
-        proposals.sort(key=lambda p: (_reach_rank.get(p.reach_mode, 3), -p.score))
+        _reach_rank = {
+            "vertical_center": 0,
+            "vertical_proximal": 1,
+            "tilted_approach": 2,
+            "outside_coarse_reach": 3,
+        }
+        proposals.sort(key=lambda p: (_reach_rank.get(p.reach_mode, 4), -p.score))
     else:
         proposals.sort(key=lambda p: p.score, reverse=True)
     return proposals, clearance_checked
@@ -1245,7 +1253,7 @@ def _resolve_empty_grasp_verdict(
     int_m = dict(mode_metrics) if mode_metrics else {}
 
     # 0. Epistemic fail-closed guard: unobserved approach corridors -> honest "unknown" (never "blocked" or false ungraspable!)
-    if saw_approach_unknown and rejections.neighbor_collision == 0 and (not reach_constrained or rejections.reach_envelope == 0):
+    if saw_approach_unknown and rejections.neighbor_collision == 0:
         u_hint = (
             unknown_approach_verdict.reobservation_hint
             if (unknown_approach_verdict is not None and unknown_approach_verdict.reobservation_hint is not None)
@@ -1304,49 +1312,7 @@ def _resolve_empty_grasp_verdict(
             grasp_frame_convention=GRASP_FRAME_CONVENTION,
         )
 
-    # 1. Reach-envelope unreachability takes precedence over incidental jaw-width flags when target fits jaw
-    if (
-        reach_constrained
-        and rejections.neighbor_collision == 0
-        and (
-            rejections.reach_envelope > 0
-            or (ent_r_ctr > r_vmax - 1e-4 and float(geom.minor_width_m) <= float(eff_max_jaw_m) - 0.002)
-        )
-    ):
-        return AffordanceQueryVerdict(
-            decision="unreachable",
-            entity_id=entity_id,
-            contact_mode=contact_mode,
-            entity_geometry=geom,
-            hollow_rim=hollow,
-            prior_consistency=prior_verdict,
-            proposals=(),
-            approach_clearance=best_approach,
-            scene_cursor=rec.cursor,
-            supporting_observations=supporting,
-            decision_ns=decision_ns,
-            decision_clock_id=decision_clock_id,
-            freshness_status=fresh_status,
-            reason="no_reachable_table_safe_grasp_within_workspace_envelope",
-            missing_evidence=(),
-            metrics={
-                **fresh_metrics,
-                **prior_verdict.metrics,
-                **int_m,
-                "grasp_frame_convention": GRASP_FRAME_CONVENTION,
-                "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
-                "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
-                **reach_metrics,
-                **isolation_metrics,
-                **rej_m,
-            },
-            protruding_handle=handle,
-            tapered_neck=neck,
-            ungraspable_exceeds_jaw_width=False,
-            grasp_frame_convention=GRASP_FRAME_CONVENTION,
-        )
-
-    # 2. Explicit jaw-width overflow when caller supplied max_jaw_width_m / open_jaw_span_m and ZERO modes fit
+    # 1. Explicit jaw-width overflow when caller supplied max_jaw_width_m / open_jaw_span_m and ZERO modes fit
     if strict_jaw_gate and rejections.jaw_width > 0 and rejections.neighbor_collision == 0 and not blocked_parts:
         bimanual_pairs = _synthesize_bimanual_pair_proposals(
             evaluator=evaluator,
@@ -1434,42 +1400,7 @@ def _resolve_empty_grasp_verdict(
             grasp_frame_convention=GRASP_FRAME_CONVENTION,
         )
 
-    # 4. Remaining reach-envelope fallback when target center exceeds r_vmax
-    if reach_constrained and (rejections.reach_envelope > 0 or ent_r_ctr > r_vmax - 1e-4):
-        return AffordanceQueryVerdict(
-            decision="unreachable",
-            entity_id=entity_id,
-            contact_mode=contact_mode,
-            entity_geometry=geom,
-            hollow_rim=hollow,
-            prior_consistency=prior_verdict,
-            proposals=(),
-            approach_clearance=best_approach,
-            scene_cursor=rec.cursor,
-            supporting_observations=supporting,
-            decision_ns=decision_ns,
-            decision_clock_id=decision_clock_id,
-            freshness_status=fresh_status,
-            reason="no_reachable_table_safe_grasp_within_workspace_envelope",
-            missing_evidence=(),
-            metrics={
-                **fresh_metrics,
-                **prior_verdict.metrics,
-                **int_m,
-                "grasp_frame_convention": GRASP_FRAME_CONVENTION,
-                "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
-                "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
-                **reach_metrics,
-                **isolation_metrics,
-                **rej_m,
-            },
-            protruding_handle=handle,
-            tapered_neck=neck,
-            ungraspable_exceeds_jaw_width=False,
-            grasp_frame_convention=GRASP_FRAME_CONVENTION,
-        )
-
-    # 5. Forbidden parts excluded all visible graspable regions -> request re-observation
+    # 3. Forbidden parts excluded all visible graspable regions -> request re-observation
     if blocked_parts:
         return AffordanceQueryVerdict(
             decision="unknown",

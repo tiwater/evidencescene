@@ -59,14 +59,14 @@ class AffordanceAnalyzer(ArticulationMixin):
         ] = {}
 
     @property
-    def _prismatic_baselines(self) -> dict[str, Any]:
+    def _prismatic_baselines(self) -> Mapping[str, Any]:
         store = getattr(self.evaluator, "store", None)
         if store is not None and hasattr(store, "_aux_prismatic_baselines"):
             return store._aux_prismatic_baselines
         return self._local_prismatic_baselines
 
     @property
-    def _revolute_baselines(self) -> dict[str, Any]:
+    def _revolute_baselines(self) -> Mapping[str, Any]:
         store = getattr(self.evaluator, "store", None)
         if store is not None and hasattr(store, "_aux_revolute_baselines"):
             return store._aux_revolute_baselines
@@ -152,9 +152,11 @@ class AffordanceAnalyzer(ArticulationMixin):
         """
         if direction not in ("front", "back", "left", "right", "center"):
             raise ValueError("direction must be 'front', 'back', 'left', 'right', or 'center'")
-        base = self.evaluator.region(region_id)
         rec = self.evaluator._resolve_record(cursor)
-        if base is None or rec is None:
+        if rec is None:
+            return None
+        base = self.evaluator.region(region_id, snapshot=rec.snapshot)
+        if base is None:
             return None
         in_x0, in_x1, in_y0, in_y1 = base.interior_bounds_xy_m
         cx, cy = base.center_xy_m
@@ -369,7 +371,7 @@ class AffordanceAnalyzer(ArticulationMixin):
         primary_view = rec.views[primary_cam]
         eff_robot_caps = self.evaluator._resolve_effective_robot_capsules(robot_link_capsules_world)
 
-        first_region = next(iter(self.evaluator._regions.values()), None)
+        first_region = next(iter(rec.snapshot.regions.values()), None)
         if first_region is not None:
             support_z = float(first_region.support_plane_z_m)
         else:
@@ -426,7 +428,7 @@ class AffordanceAnalyzer(ArticulationMixin):
             gx_grid = x0 + (np.arange(nx) + 0.5) * pitch_m
             gy_grid = y0 + (np.arange(ny) + 0.5) * pitch_m
             GX, GY = np.meshgrid(gx_grid, gy_grid, indexing="ij")
-            for reg in self.evaluator._regions.values():
+            for reg in rec.snapshot.regions.values():
                 if ":" in reg.region_id:
                     continue
                 rx0, rx1, ry0, ry1 = reg.outer_bounds_xy_m

@@ -75,33 +75,45 @@ class ReceptacleRegistryMixin:
         self,
         region_id: str,
         target_cursor: SceneCursor | None = None,
+        *,
+        snapshot: Any | None = None,
     ) -> RegionInteriorMemory3D | None:
-        """Resolve the latest valid ``RegionInteriorMemory3D`` for ``region_id`` at ``target_cursor``."""
+        """Resolve the valid ``RegionInteriorMemory3D`` for ``region_id`` at ``target_cursor``/``snapshot``."""
         rid = str(region_id)
-        hist = self._region_interiors.get(rid)
-        if not hist:
-            return None
-        cur = target_cursor if target_cursor is not None else self.store.snapshot().cursor
-        best: RegionInteriorMemory3D | None = None
-        for mem in hist:
-            if mem.observation_cursor.epoch != cur.epoch:
-                continue
-            if mem.observation_cursor.revision > cur.revision:
-                continue
-            if best is None or mem.observation_cursor.revision >= best.observation_cursor.revision:
-                best = mem
-        if best is None:
-            return None
-        if best.max_age_revisions is not None:
-            age = int(cur.revision) - int(best.observation_cursor.revision)
-            if age > int(best.max_age_revisions):
+        if snapshot is not None:
+            snap = snapshot
+        elif target_cursor is not None:
+            snap = self.store.snapshot_at(self._coerce_cursor(target_cursor))
+            if snap is None:
                 return None
-        return best
+        else:
+            snap = self.store.snapshot()
+        mem = snap.region_interiors.get(rid)
+        if mem is None:
+            return None
+        cur = target_cursor if target_cursor is not None else snap.cursor
+        if mem.observation_cursor.epoch != cur.epoch or mem.observation_cursor.revision > cur.revision:
+            return None
+        if mem.max_age_revisions is not None and (int(cur.revision) - int(mem.observation_cursor.revision)) > int(mem.max_age_revisions):
+            return None
+        return mem
 
 
-    def clear_region_interior_memory(self, region_id: str) -> bool:
+    def clear_region_interior_memory(
+        self,
+        region_id: str,
+        *,
+        expected_cursor: SceneCursor | None = None,
+        _commit: bool = True,
+    ) -> bool:
         """Clear persisted interior memory for ``region_id``. Returns True if any entry existed."""
-        return self._region_interiors.pop(str(region_id), None) is not None
+        rid = str(region_id)
+        head = self.store.snapshot()
+        had = rid in head.region_interiors
+        if had and _commit:
+            base_cur = self._coerce_cursor(expected_cursor) if expected_cursor is not None else head.cursor
+            self.store.commit_bundle(base_cur, remove_region_interior_ids=(rid,), cause="observation")
+        return had
 
 
     def record_region_interior_memory(
@@ -117,6 +129,8 @@ class ReceptacleRegistryMixin:
         robot_link_capsules_world: Sequence[Any] | None = None,
         interior_entity_ids: Sequence[str] = (),
         merged_voxel_count: int = 0,
+        expected_cursor: SceneCursor | None = None,
+        _commit: bool = True,
     ) -> tuple[RegionInteriorMemory3D, float, int, int]:
         """Fuse close-up calibrated views into ``RegionInteriorMemory3D`` for ``region_id``.
 
@@ -152,7 +166,9 @@ class ReceptacleRegistryMixin:
         )
         new_vis = new_vis_flat.reshape(nx, ny)
 
-        prev_mem = None if replace else self.get_region_interior_memory(rid, target_cursor=cursor)
+        head = self.store.snapshot()
+        prev_snap = self.store.snapshot_at(cursor) or head
+        prev_mem = None if replace else self.get_region_interior_memory(rid, target_cursor=cursor, snapshot=prev_snap)
         if (
             prev_mem is not None
             and prev_mem.zmax_grid.shape == (nx, ny)
@@ -168,6 +184,11 @@ class ReceptacleRegistryMixin:
             merged_obs = new_obs.copy()
             merged_views = dict(views_by_cam)
 
+        eff_cursor = (
+            SceneCursor(head.cursor.scene_id, head.cursor.epoch, head.cursor.revision + 1)
+            if _commit
+            else cursor
+        )
         mem = RegionInteriorMemory3D(
             region_id=rid,
             interior_bounds_xy_m=(in_x0, in_x1, in_y0, in_y1),
@@ -177,18 +198,15 @@ class ReceptacleRegistryMixin:
             zmax_grid=merged_z,
             obs_mask=merged_obs,
             views=merged_views,
-            observation_cursor=cursor,
+            observation_cursor=eff_cursor,
             observation_ns=observation_ns,
             max_age_revisions=int(max_age_revisions) if max_age_revisions is not None else None,
             interior_entity_ids=tuple(str(e) for e in interior_entity_ids),
             merged_voxel_count=int(merged_voxel_count),
         )
-        hist = self._region_interiors.setdefault(rid, [])
-        if replace:
-            hist.clear()
-        hist.append(mem)
-        if len(hist) > 8:
-            del hist[:-8]
+        if _commit:
+            base_cur = self._coerce_cursor(expected_cursor) if expected_cursor is not None else head.cursor
+            self.store.commit_bundle(base_cur, region_interiors={rid: mem}, cause="observation")
 
         total_cells = int(nx * ny)
         obs_cells = int(np.sum(merged_obs | new_vis))
@@ -266,15 +284,21 @@ class ReceptacleRegistryMixin:
         target_cursor: SceneCursor | None = None,
         *,
         live_views: Mapping[str, CalibratedCameraObservation] | None = None,
+        snapshot: Any | None = None,
     ) -> RegionInteriorMemory3D | None:
         """Return valid ``RegionInteriorMemory3D`` enclosing ``point_xyz_m`` unless live rays observe it empty."""
         pt = np.asarray(point_xyz_m, dtype=np.float64).reshape(3)
         if not np.isfinite(pt).all():
             return None
         px, py, pz = float(pt[0]), float(pt[1]), float(pt[2])
-        cur = target_cursor if target_cursor is not None else self.store.snapshot().cursor
-        for rid in list(self._region_interiors.keys()):
-            mem = self.get_region_interior_memory(rid, target_cursor=cur)
+        snap = snapshot if snapshot is not None else (
+            self.store.snapshot_at(self._coerce_cursor(target_cursor)) if target_cursor is not None else self.store.snapshot()
+        )
+        if snap is None:
+            return None
+        cur = target_cursor if target_cursor is not None else snap.cursor
+        for rid in snap.region_interiors.keys():
+            mem = self.get_region_interior_memory(rid, target_cursor=cur, snapshot=snap)
             if mem is None or not mem.views:
                 continue
             in_x0, in_x1, in_y0, in_y1 = mem.interior_bounds_xy_m
@@ -479,7 +503,7 @@ class ReceptacleRegistryMixin:
             finally:
                 self._baseline_clusters = prev_clusters_ref
 
-        # Single atomic SceneStore commit (`revision + 1`) BEFORE mutating evaluator auxiliary state!
+        # Single atomic SceneStore commit (`revision + 1`) publishing all regions, receptacles, heightfields & bindings!
         snap = self.store.commit_bundle(
             head.cursor,
             semantic_views=prep["sem_obs_list"],
@@ -487,18 +511,19 @@ class ReceptacleRegistryMixin:
             replace_entity_lifecycles=True,
             clear_affordance_anchors=True,
             station_xyyaw=eff_station,
+            regions=staged_regions,
+            replace_regions=True,
+            receptacles=staged_receptacles,
+            replace_receptacles=True,
+            region_baseline_heightfields=staged_bhf,
+            replace_region_baseline_heightfields=True,
+            replace_region_interiors=True,
+            bound_entities=staged_bound,
+            replace_bound_entities=True,
             cause="observation",
         )
-        for dst, src in (
-            (self._regions, staged_regions),
-            (self._receptacles, staged_receptacles),
-            (self._region_baseline_heightfields, staged_bhf),
-            (self._region_cursor_baselines, staged_cb),
-            (self._bound_entities, staged_bound),
-        ):
-            dst.clear()
-            dst.update(src)
-        self._region_interiors.clear()
+        self._region_cursor_baselines.clear()
+        self._region_cursor_baselines.update(staged_cb)
         self._workspace_bounds_xy_m = staged_ws_bounds
         self._baseline_clusters = staged_clusters
         self._publish_retained_views(snap, prep, is_baseline=True)
@@ -621,17 +646,21 @@ class ReceptacleRegistryMixin:
         )
 
 
-    def get_receptacle(self, receptacle_id: str) -> ReceptacleModel3D | None:
-        """Return a registered ReceptacleModel3D, or lazily synthesize one from a registered WorkspaceRegion3D."""
+    def get_receptacle(
+        self, receptacle_id: str, *, cursor: SceneCursor | None = None, snapshot: Any | None = None
+    ) -> ReceptacleModel3D | None:
+        """Return a registered ReceptacleModel3D at ``snapshot``/``cursor``, or lazily synthesize from a region."""
         rid = str(receptacle_id)
-        rec_model = self._receptacles.get(rid)
+        snap = snapshot if snapshot is not None else (
+            self.store.snapshot_at(self._coerce_cursor(cursor)) if cursor is not None else self.store.snapshot()
+        )
+        if snap is None:
+            return None
+        rec_model = snap.receptacles.get(rid)
         if rec_model is not None:
             return rec_model
-        reg = self._regions.get(rid)
-        if reg is not None:
-            return self._receptacle_from_workspace_region(reg, baseline_cursor=self.store.baseline_cursor())
-        return None
-
+        reg = snap.regions.get(rid)
+        return self._receptacle_from_workspace_region(reg, baseline_cursor=self.store.baseline_cursor()) if reg is not None else None
 
     def register_region(
         self,
@@ -642,71 +671,61 @@ class ReceptacleRegistryMixin:
         cursor: SceneCursor | None = None,
         preserve_floor_z: bool = False,
         preserve_rim_z: bool = False,
-    ) -> ReceptacleModel3D:
+        expected_cursor: SceneCursor | None = None,
+        _commit: bool = True,
+        _return_staged: bool = False,
+    ) -> Any:
         """Register or update an explicit 3D region, sync its first-class ReceptacleModel3D, and capture baseline heightfield."""
         rec = self._resolve_record(cursor)
         views_list = list(rec.views.values()) if rec is not None else []
         rec_mode, ws_mode = _normalize_receptacle_modes(mode if mode is not None else region.mode)
+        head = self.store.snapshot()
         receptacle = self._receptacle_from_workspace_region(
-            region,
-            mode_override=rec_mode,
-            wall_peel_m=wall_peel_m,
-            baseline_cursor=rec.cursor if rec is not None else self.store.snapshot().cursor,
-            views=views_list,
-            preserve_floor_z=preserve_floor_z,
-            preserve_rim_z=preserve_rim_z,
+            region, mode_override=rec_mode, wall_peel_m=wall_peel_m,
+            baseline_cursor=rec.cursor if rec is not None else head.cursor,
+            views=views_list, preserve_floor_z=preserve_floor_z, preserve_rim_z=preserve_rim_z,
         )
         synced_region = WorkspaceRegion3D(
-            region_id=str(region.region_id),
-            mode=ws_mode,
-            support_plane_z_m=receptacle.support_plane_z_m,
-            floor_z_m=receptacle.floor_z_m,
-            rim_z_m=receptacle.rim_z_m,
-            outer_bounds_xy_m=receptacle.outer_bounds_xy_m,
-            interior_bounds_xy_m=receptacle.interior_bounds_xy_m,
-            center_xy_m=receptacle.center_xy_m,
-            source_observation=region.source_observation,
+            region_id=str(region.region_id), mode=ws_mode, support_plane_z_m=receptacle.support_plane_z_m,
+            floor_z_m=receptacle.floor_z_m, rim_z_m=receptacle.rim_z_m,
+            outer_bounds_xy_m=receptacle.outer_bounds_xy_m, interior_bounds_xy_m=receptacle.interior_bounds_xy_m,
+            center_xy_m=receptacle.center_xy_m, source_observation=region.source_observation,
         )
-        self._regions[synced_region.region_id] = synced_region
-        self._receptacles[synced_region.region_id] = receptacle
+        bhf_upd: dict[str, tuple[np.ndarray, np.ndarray]] | None = None
         if rec is not None:
             bz_reg, bo_reg = build_world_heightfield(
-                views_list,
-                bounds_xy_m=synced_region.outer_bounds_xy_m,
+                views_list, bounds_xy_m=synced_region.outer_bounds_xy_m,
                 z_min_m=min(synced_region.support_plane_z_m, synced_region.floor_z_m) - 0.05,
-                z_max_m=max(synced_region.rim_z_m + 0.14, synced_region.floor_z_m + 0.22),
-                pitch_m=0.005,
+                z_max_m=max(synced_region.rim_z_m + 0.14, synced_region.floor_z_m + 0.22), pitch_m=0.005,
             )
-            self._region_baseline_heightfields[synced_region.region_id] = (bz_reg, bo_reg)
+            bhf_upd = {synced_region.region_id: (bz_reg, bo_reg)}
             in_x0, in_x1, in_y0, in_y1 = synced_region.interior_bounds_xy_m
-            eids_in_cav: list[str] = []
-            for b_eid, b_st in rec.snapshot.entity_states_3d.items():
-                if hasattr(b_st, "obb") and b_st.obb is not None:
-                    bc = b_st.obb.center_xyz_m
-                    if (
-                        (in_x0 - 0.015) <= float(bc[0]) <= (in_x1 + 0.015)
-                        and (in_y0 - 0.015) <= float(bc[1]) <= (in_y1 + 0.015)
-                    ):
-                        eids_in_cav.append(str(b_eid))
-            bz_f32 = np.asarray(bz_reg, dtype=np.float32)
-            bo_b = np.asarray(bo_reg, dtype=bool)
+            eids_in_cav = [
+                str(b_eid) for b_eid, b_st in rec.snapshot.entity_states_3d.items()
+                if hasattr(b_st, "obb") and b_st.obb is not None
+                and (in_x0 - 0.015) <= float(b_st.obb.center_xyz_m[0]) <= (in_x1 + 0.015)
+                and (in_y0 - 0.015) <= float(b_st.obb.center_xyz_m[1]) <= (in_y1 + 0.015)
+            ]
+            bz_f32, bo_b = np.asarray(bz_reg, dtype=np.float32), np.asarray(bo_reg, dtype=bool)
             bz_f32.setflags(write=False)
             bo_b.setflags(write=False)
             self._region_cursor_baselines[(synced_region.region_id, int(rec.cursor.epoch), int(rec.cursor.revision))] = {
-                "z_m": bz_f32,
-                "obs": bo_b,
-                "outer_bounds_xy_m": tuple(float(v) for v in synced_region.outer_bounds_xy_m),
-                "pitch_m": 0.005,
-                "entity_ids_in_cavity": tuple(eids_in_cav),
+                "z_m": bz_f32, "obs": bo_b, "outer_bounds_xy_m": tuple(float(v) for v in synced_region.outer_bounds_xy_m),
+                "pitch_m": 0.005, "entity_ids_in_cavity": tuple(eids_in_cav),
                 "observation_ids": {str(cid): str(getattr(v, "observation_id", "")) for cid, v in rec.views.items()},
                 "cursor": rec.cursor,
             }
             if len(self._region_cursor_baselines) > 256:
-                for drop_k in sorted(self._region_cursor_baselines.keys(), key=lambda k: (k[1], k[2], k[0]))[
-                    : len(self._region_cursor_baselines) - 256
-                ]:
+                for drop_k in sorted(self._region_cursor_baselines.keys(), key=lambda k: (k[1], k[2], k[0]))[: len(self._region_cursor_baselines) - 256]:
                     self._region_cursor_baselines.pop(drop_k, None)
-        return receptacle
+        if _commit:
+            base_cur = self._coerce_cursor(expected_cursor) if expected_cursor is not None else head.cursor
+            self.store.commit_bundle(
+                base_cur, regions={synced_region.region_id: synced_region},
+                receptacles={synced_region.region_id: receptacle},
+                region_baseline_heightfields=bhf_upd, cause="observation",
+            )
+        return (receptacle, synced_region, bhf_upd) if _return_staged else receptacle
 
 
     def register_receptacle(
@@ -730,6 +749,7 @@ class ReceptacleRegistryMixin:
         polygon_xy_m: Sequence[Sequence[float]] | None = None,
         union_with_bounds: bool = False,
         expand_footprint: bool = False,
+        expected_cursor: SceneCursor | None = None,
     ) -> ReceptacleModel3D:
         """Register a first-class 3D container or surface receptacle with auto wall-peeling and MVCC sync.
 
@@ -741,12 +761,14 @@ class ReceptacleRegistryMixin:
         (``expand_footprint=True``) so frame-0 occluding objects never carve or shrink the cavity.
         """
         rec = self._resolve_record(cursor)
-        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        head_snap = self.store.snapshot()
+        snap_src = rec.snapshot if rec is not None else head_snap
+        cur = rec.cursor if rec is not None else head_snap.cursor
         views_list = list(rec.views.values()) if rec is not None else []
         raw_mode_norm = str(mode or "container").strip().lower()
         auto_rim_mode = _is_auto_rim_mode(raw_mode_norm)
         rec_mode, ws_mode = _normalize_receptacle_modes(raw_mode_norm)
-        prev_receptacle = self._receptacles.get(str(receptacle_id))
+        prev_receptacle = snap_src.receptacles.get(str(receptacle_id))
 
         outer_xy: tuple[float, float, float, float] | None = None
         outer_poly_xy: tuple[tuple[float, float], ...] | None = None
@@ -1111,8 +1133,8 @@ class ReceptacleRegistryMixin:
                         inferred_floor = z_bot_ent
                     if inferred_rim is None:
                         inferred_rim = z_top_ent
-            elif str(entity_id) in self._bound_entities:
-                bnd = self._bound_entities[str(entity_id)]
+            elif str(entity_id) in snap_src.bound_entities:
+                bnd = snap_src.bound_entities[str(entity_id)]
                 if bnd.cluster is not None:
                     wb = bnd.cluster.world_bounds_m
                     outer_xy = (float(wb[0]), float(wb[1]), float(wb[2]), float(wb[3]))
@@ -1356,13 +1378,15 @@ class ReceptacleRegistryMixin:
             else:
                 eff_peel_arg = 0.0
 
-        receptacle = self.register_region(
+        receptacle, synced_region, bhf_upd = self.register_region(
             base_reg,
             mode=rec_mode,
             wall_peel_m=eff_peel_arg,
             cursor=cursor,
             preserve_floor_z=(floor_z_m is not None or fl_z < sup_z - 0.005),
             preserve_rim_z=(rim_z_m is not None),
+            _commit=False,
+            _return_staged=True,
         )
 
         base_meta = {
@@ -1405,43 +1429,31 @@ class ReceptacleRegistryMixin:
                 "mask_projection_z_m": round(float(mask_projection_z_m), 5) if mask_projection_z_m is not None else None,
             }
             receptacle = _dc_replace(
-                receptacle,
-                outer_bounds_xy_m=outer_xy,
-                interior_bounds_xy_m=in_bounds_poly,
-                center_xy_m=_polygon_centroid_xy(interior_poly_xy),
-                wall_thickness_m=round(float(peel_use), 5),
-                floor_z_m=round(float(fl_z), 5),
-                rim_z_m=round(float(rm_z), 5),
-                support_plane_z_m=round(float(sup_z), 5),
-                cavity_height_m=round(max(0.0, float(rm_z - fl_z)), 5),
-                source_entity_id=src_eid,
-                metrics=rec_metrics,
-                outer_polygon_xy_m=outer_poly_xy,
-                interior_polygon_xy_m=interior_poly_xy,
+                receptacle, outer_bounds_xy_m=outer_xy, interior_bounds_xy_m=in_bounds_poly,
+                center_xy_m=_polygon_centroid_xy(interior_poly_xy), wall_thickness_m=round(float(peel_use), 5),
+                floor_z_m=round(float(fl_z), 5), rim_z_m=round(float(rm_z), 5), support_plane_z_m=round(float(sup_z), 5),
+                cavity_height_m=round(max(0.0, float(rm_z - fl_z)), 5), source_entity_id=src_eid,
+                metrics=rec_metrics, outer_polygon_xy_m=outer_poly_xy, interior_polygon_xy_m=interior_poly_xy,
             )
-            self._receptacles[receptacle.receptacle_id] = receptacle
-            self._regions[receptacle.receptacle_id] = WorkspaceRegion3D(
-                region_id=receptacle.receptacle_id,
-                mode=ws_mode,
-                support_plane_z_m=receptacle.support_plane_z_m,
-                floor_z_m=receptacle.floor_z_m,
-                rim_z_m=receptacle.rim_z_m,
-                outer_bounds_xy_m=receptacle.outer_bounds_xy_m,
-                interior_bounds_xy_m=receptacle.interior_bounds_xy_m,
-                center_xy_m=receptacle.center_xy_m,
-                source_observation=src_obs,
+            synced_region = WorkspaceRegion3D(
+                region_id=receptacle.receptacle_id, mode=ws_mode, support_plane_z_m=receptacle.support_plane_z_m,
+                floor_z_m=receptacle.floor_z_m, rim_z_m=receptacle.rim_z_m,
+                outer_bounds_xy_m=receptacle.outer_bounds_xy_m, interior_bounds_xy_m=receptacle.interior_bounds_xy_m,
+                center_xy_m=receptacle.center_xy_m, source_observation=src_obs,
             )
         elif (
-            entity_id is not None
-            or footprint_expanded
-            or bounds_unioned
-            or holes_filled_pixels > 0
-            or partial_3d_coverage
-            or auto_rim_mode
-            or (rec_mode == "container" and fl_z < sup_z - 0.005)
+            entity_id is not None or footprint_expanded or bounds_unioned or holes_filled_pixels > 0
+            or partial_3d_coverage or auto_rim_mode or (rec_mode == "container" and fl_z < sup_z - 0.005)
         ):
             receptacle = _dc_replace(receptacle, source_entity_id=src_eid, metrics=base_meta)
-            self._receptacles[receptacle.receptacle_id] = receptacle
+        base_cur = self._coerce_cursor(expected_cursor) if expected_cursor is not None else self.store.snapshot().cursor
+        self.store.commit_bundle(
+            base_cur,
+            regions={receptacle.receptacle_id: synced_region},
+            receptacles={receptacle.receptacle_id: receptacle},
+            region_baseline_heightfields=bhf_upd,
+            cause="observation",
+        )
         return receptacle
 
     def _derive_ephemeral_receptacle_from_entity(

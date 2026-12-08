@@ -307,6 +307,9 @@ def test_multi_camera_multi_entity_single_revision_and_zero_shadow_state() -> No
         ("entity_lifecycle", "red"),
         ("entity_lifecycle", "green"),
         ("entity_lifecycle", "blue"),
+        ("bound_entity", "red"),
+        ("bound_entity", "green"),
+        ("bound_entity", "blue"),
     }
 
     # Ingest 3 updated cameras with 3 tracked entities -> STILL EXACTLY ONE `revision + 1`!
