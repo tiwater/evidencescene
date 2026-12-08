@@ -705,6 +705,8 @@ class RobotOpsMixin:
             st_h = snap.entity_states_3d.get(cand_eid)
             if st_h is not None and hasattr(st_h, "obb"):
                 return st_h.obb, "world", cand_eid, extra_ids
+        if raw_key.lower() != "auto":
+            raise ValueError(f"Unknown or unmeasured held_obb entity_id: {raw_key!r}")
         return None, str(held_obb_frame), None, extra_ids
 
     def upsert_robot(

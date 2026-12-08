@@ -719,3 +719,90 @@ def test_wave5_wire_validation_http_errors_and_watch_close():
     from evidencescene.cli import main as cli_main
 
     assert cli_main(["status", "--url", "http://127.0.0.1:1"]) == 1
+
+
+def test_wave3_whole_arm_auto_held_obb_unknown_string_and_earlier_chord_cap():
+    """Verify WholeArmTrajectoryQuery held_obb='auto' tool-local priority, unknown string fail-closed, and chord safe_dist cap."""
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    scene = client.open_scene("whole_arm_repro")
+
+    # Central wall obstacle at x in [-0.03, 0.03], z in [0.0, 0.16] + mug at x = -0.18, z in [0.0, 0.08]
+    boxes = [
+        ((-0.03, 0.03, -0.05, 0.05, 0.0, 0.16), (200, 60, 50)),
+        ((-0.21, -0.15, -0.03, 0.03, 0.0, 0.08), (50, 140, 210)),
+    ]
+    cam_l = _render_tabletop_frame("cam_l", cam_pos=(-0.45, -0.50, 0.65), target=(0.0, 0.0, 0.06), boxes=boxes)
+    cam_r = _render_tabletop_frame("cam_r", cam_pos=(0.45, -0.50, 0.65), target=(0.0, 0.0, 0.06), boxes=boxes)
+    scene.writer.ingest_frames([cam_l, cam_r], plane_hint=evidencescene.PlaneHint.horizontal(0.0))
+
+    ents = scene.queries.entities()
+    mug_eid = min(
+        ents.entity_states_3d.keys(),
+        key=lambda k: abs(float(ents.entity_states_3d[k]["obb"]["center_xyz_m"][0]) - (-0.18)),
+    )
+    # Mark held with grasp-time effector pose slightly above mug so held_obb_tool_local hangs below effector
+    scene.writer.update_entity(
+        mug_eid,
+        evidencescene.HoldEntity(effector_pose_se3=_pose_se3(-0.18, 0.0, 0.14)),
+    )
+
+    # 1. Arm capsules clear ABOVE the wall (z=0.22..0.28), but held_obb='auto' hangs down into wall (z<=0.16) -> blocked!
+    res_auto = scene.queries.check_clearance(
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                (Capsule3D((-0.18, 0.0, 0.28), (-0.18, 0.0, 0.22), radius_m=0.015),),
+                (Capsule3D((0.18, 0.0, 0.28), (0.18, 0.0, 0.22), radius_m=0.015),),
+            ),
+            effector_poses_world=(_pose_se3(-0.18, 0.0, 0.22), _pose_se3(0.18, 0.0, 0.22)),
+            held_obb="auto",
+            held_entity_ids=(mug_eid,),
+        )
+    )
+    assert res_auto.status == "blocked", res_auto
+    assert res_auto.metrics.get("swept_held_obb") is True
+
+    # 2. Unknown non-'auto' held_obb entity_id MUST fail closed (ValueError), never silently clear!
+    with pytest.raises(ValueError, match="Unknown or unmeasured held_obb"):
+        scene.queries.check_clearance(
+            WholeArmTrajectoryQuery(
+                link_capsule_frames=(
+                    (Capsule3D((-0.18, 0.0, 0.28), (-0.18, 0.0, 0.22), radius_m=0.015),),
+                    (Capsule3D((0.18, 0.0, 0.28), (0.18, 0.0, 0.22), radius_m=0.015),),
+                ),
+                effector_poses_world=(_pose_se3(-0.18, 0.0, 0.22), _pose_se3(0.18, 0.0, 0.22)),
+                held_obb="nonexistent_mug_typo",
+            )
+        )
+
+    # 3. Seg 0 exceeds max_link_rotation_rad (90 deg rotation, first_chord_dist=0.0), Seg 1 hits obstacle wall ->
+    #    safe_travel_distance_m MUST be capped to 0.0 (not segment 1's collision distance)!
+    res_chord_then_block = scene.queries.check_clearance(
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                (Capsule3D((-0.18, 0.0, 0.22), (-0.18, 0.0, 0.34), radius_m=0.015),),
+                (Capsule3D((-0.18, 0.0, 0.22), (-0.06, 0.0, 0.22), radius_m=0.015),),  # 90 deg rotation in seg 0!
+                (Capsule3D((0.0, 0.0, 0.08), (0.0, 0.0, 0.18), radius_m=0.015),),      # hits wall in seg 1!
+            ),
+            max_link_rotation_rad=0.5,
+        )
+    )
+    assert res_chord_then_block.status == "blocked"
+    assert res_chord_then_block.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6)
+
+    # 4. Seg 0 exceeds max_link_rotation_rad (first_chord_dist=0.0), Seg 1 enters unobserved space far away ->
+    #    earliest failing segment is seg 0 (chord bound), safe_travel_distance_m == 0.0!
+    res_chord_then_unk = scene.queries.check_clearance(
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                (Capsule3D((-0.18, 0.0, 0.22), (-0.18, 0.0, 0.34), radius_m=0.015),),
+                (Capsule3D((-0.18, 0.0, 0.22), (-0.06, 0.0, 0.22), radius_m=0.015),),  # 90 deg rotation in seg 0!
+                (Capsule3D((2.5, 2.5, 0.22), (2.5, 2.5, 0.34), radius_m=0.015),),      # unobserved far away in seg 1
+            ),
+            max_link_rotation_rad=0.5,
+        )
+    )
+    assert res_chord_then_unk.status == "unknown"
+    assert res_chord_then_unk.reason == "whole_arm_keyframe_rotation_exceeds_chord_bound"
+    assert res_chord_then_unk.first_blocking_segment == 0
+    assert res_chord_then_unk.safe_travel_distance_m == pytest.approx(0.0, abs=1e-6)
