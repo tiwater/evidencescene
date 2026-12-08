@@ -147,7 +147,9 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
 
         health = cam_client.health()
         assert health["status"] == "ok"
-        assert health["protocol_version"] == "es.service.v1"
+        assert health["protocol_version"] == "es.service.v2"
+        assert health["api_version"] == "v2"
+        assert "mvcc_robot" in health["capabilities"]
 
         # Multi-scene lifecycle & attach semantics
         cam_scene = cam_client.open_scene("cell_a", frame_id="world", if_exists="error")

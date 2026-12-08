@@ -18,7 +18,7 @@ from evidencescene.protocol.frame_wire import (
     open_shm_envelope,
 )
 from evidencescene.protocol.transport import LocalServiceDispatch
-from evidencescene.protocol.types import ChangeEventBatch, SceneCursor, json_sanitize
+from evidencescene.protocol.types import PROTOCOL_VERSION, ChangeEventBatch, SceneCursor, json_sanitize
 
 
 class LocalTransport:
@@ -180,7 +180,10 @@ class HttpTransport:
         content_type: str = "application/json",
         timeout_s: float | None = None,
     ) -> Any:
-        headers = {"Accept": "application/json"}
+        headers = {
+            "Accept": "application/json",
+            "X-EvidenceScene-Protocol": PROTOCOL_VERSION,
+        }
         if body is not None:
             headers["Content-Type"] = content_type
             headers["Content-Length"] = str(len(body))
@@ -190,10 +193,16 @@ class HttpTransport:
             resp = conn.getresponse()
             raw = resp.read()
             status = int(resp.status)
+            server_proto = (resp.getheader("X-EvidenceScene-Protocol") or "").strip()
         except OSError as exc:
             raise ServiceTransportError(f"Transport error talking to {self._base_url}: {exc}") from exc
         finally:
             conn.close()
+
+        if server_proto and server_proto != PROTOCOL_VERSION:
+            raise ServiceTransportError(
+                f"Protocol version mismatch with {self._base_url}: server={server_proto!r}, client={PROTOCOL_VERSION!r}"
+            )
 
         parsed: Any = None
         if raw:
@@ -222,18 +231,18 @@ class HttpTransport:
 
     @staticmethod
     def _scene_path(scene_id: str, *suffix: str) -> str:
-        parts = ["v1", "scenes", quote(str(scene_id), safe=""), *(quote(s, safe="") for s in suffix)]
+        parts = ["v2", "scenes", quote(str(scene_id), safe=""), *(quote(s, safe="") for s in suffix)]
         return "/" + "/".join(parts)
 
     def health(self) -> dict[str, Any]:
-        return self._send_json("GET", "/v1/health")
+        return self._send_json("GET", "/v2/health")
 
     def list_scenes(self) -> list[dict[str, Any]]:
-        res = self._send_json("GET", "/v1/scenes")
+        res = self._send_json("GET", "/v2/scenes")
         return list(res.get("scenes", []))
 
     def open_scene(self, payload: Mapping[str, Any]) -> dict[str, Any]:
-        return self._send_json("POST", "/v1/scenes", payload)
+        return self._send_json("POST", "/v2/scenes", payload)
 
     def get_scene_info(self, scene_id: str) -> dict[str, Any]:
         return self._send_json("GET", self._scene_path(scene_id))
@@ -319,7 +328,11 @@ class HttpTransport:
         sock_timeout = max(5.0, float(poll_interval_s) * 4.0 + 2.0)
         conn = self._open_conn(timeout_s=sock_timeout)
         try:
-            conn.request("GET", path, headers={"Accept": "text/event-stream"})
+            conn.request(
+                "GET",
+                path,
+                headers={"Accept": "text/event-stream", "X-EvidenceScene-Protocol": PROTOCOL_VERSION},
+            )
             resp = conn.getresponse()
             if resp.status >= 400:
                 raw = resp.read()

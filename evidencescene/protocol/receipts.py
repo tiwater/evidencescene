@@ -10,11 +10,29 @@ immutable Receipt dataclass exposing:
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 import math
+from types import MappingProxyType
 from typing import Any
 
-from evidencescene.protocol.types import SceneCursor, json_sanitize
+from evidencescene.protocol.types import SceneCursor, freeze_mappings, json_sanitize
+
+
+def _empty_mapping() -> Mapping[str, Any]:
+    return MappingProxyType({})
+
+
+class _FrozenReceiptBase:
+    """Base mixin enforcing read-only ``MappingProxyType`` immutability on all receipt mappings."""
+
+    def __post_init__(self) -> None:
+        for f in fields(self):  # type: ignore[arg-type]
+            val = getattr(self, f.name)
+            if isinstance(val, Mapping) and not isinstance(val, MappingProxyType):
+                object.__setattr__(self, f.name, freeze_mappings(val))
+            elif isinstance(val, tuple) and val:
+                if any(isinstance(item, Mapping) and not isinstance(item, MappingProxyType) for item in val):
+                    object.__setattr__(self, f.name, tuple(freeze_mappings(item) for item in val))
 
 
 def _parse_cursor(
@@ -82,14 +100,14 @@ def _extract_status(payload: Mapping[str, Any], default: str = "ok") -> str:
 
 
 @dataclass(frozen=True)
-class WriteReceipt:
+class WriteReceipt(_FrozenReceiptBase):
     """Typed receipt for scene mutations and operator commands."""
 
     cursor: SceneCursor
     status: str = "ok"
     subject_id: str | None = None
-    data: dict[str, Any] = field(default_factory=dict)
-    metrics: dict[str, Any] = field(default_factory=dict)
+    data: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -134,22 +152,22 @@ class WriteReceipt:
 
 
 @dataclass(frozen=True)
-class IngestReceipt:
+class IngestReceipt(_FrozenReceiptBase):
     """Typed receipt for ``SceneWriter.ingest_frames``."""
 
     cursor: SceneCursor
     status: str = "ok"
     stale_dropped: bool = False
     support_plane_z_m: float = 0.0
-    entity_states_3d: dict[str, Any] = field(default_factory=dict)
-    entity_lifecycles: dict[str, Any] = field(default_factory=dict)
-    relation_edges: tuple[dict[str, Any], ...] = ()
-    volumetric_graph: dict[str, Any] | None = None
-    tracking: dict[str, Any] | None = None
-    ingest_timing_ms: dict[str, Any] = field(default_factory=dict)
-    reference_poses_xyz_m: dict[str, Any] = field(default_factory=dict)
+    entity_states_3d: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    entity_lifecycles: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    relation_edges: tuple[Mapping[str, Any], ...] = ()
+    volumetric_graph: Mapping[str, Any] | None = None
+    tracking: Mapping[str, Any] | None = None
+    ingest_timing_ms: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    reference_poses_xyz_m: Mapping[str, Any] = field(default_factory=_empty_mapping)
     evicted_auto_entity_count: int = 0
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -209,18 +227,18 @@ class IngestReceipt:
 
 
 @dataclass(frozen=True)
-class TrackReceipt:
+class TrackReceipt(_FrozenReceiptBase):
     """Typed receipt for ``SceneWriter.track_step`` (full or sub-step ``fast=True``)."""
 
     cursor: SceneCursor
     status: str = "ok"
-    entity_tracks: dict[str, Any] = field(default_factory=dict)
-    events: tuple[dict[str, Any], ...] = ()
-    intruder_verdict: dict[str, Any] | None = None
+    entity_tracks: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    events: tuple[Mapping[str, Any], ...] = ()
+    intruder_verdict: Mapping[str, Any] | None = None
     cursor_kind: str = "full_observation"
     pinnable: bool = True
     latency_ms: float = 0.0
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -264,14 +282,14 @@ class TrackReceipt:
 
 
 @dataclass(frozen=True)
-class ReceptacleReceipt:
+class ReceptacleReceipt(_FrozenReceiptBase):
     """Typed receipt for ``SceneWriter.upsert_receptacle``."""
 
     cursor: SceneCursor
     status: str = "ok"
     receptacle_id: str = ""
-    receptacle: dict[str, Any] = field(default_factory=dict)
-    metrics: dict[str, Any] = field(default_factory=dict)
+    receptacle: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -298,21 +316,37 @@ class ReceptacleReceipt:
         )
 
 
+_SNAPSHOT_PROMOTED_KEYS = frozenset(
+    {
+        "status",
+        "frame_id",
+        "support_plane_z_m",
+        "entity_states_3d",
+        "entity_lifecycles",
+        "robot_specs",
+        "robot_states",
+        "relation_edges",
+        "cameras_used",
+        "data",
+    }
+)
+
+
 @dataclass(frozen=True)
-class SnapshotReceipt:
+class SnapshotReceipt(_FrozenReceiptBase):
     """Typed receipt for ``SceneQueries.snapshot`` and ``SceneViewer.snapshot``."""
 
     cursor: SceneCursor
     status: str = "ok"
     frame_id: str = "world"
     support_plane_z_m: float = 0.0
-    entity_states_3d: dict[str, Any] = field(default_factory=dict)
-    entity_lifecycles: dict[str, Any] = field(default_factory=dict)
-    robot_specs: dict[str, Any] = field(default_factory=dict)
-    robot_states: dict[str, Any] = field(default_factory=dict)
-    relation_edges: tuple[dict[str, Any], ...] = ()
+    entity_states_3d: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    entity_lifecycles: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    robot_specs: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    robot_states: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    relation_edges: tuple[Mapping[str, Any], ...] = ()
     cameras_used: tuple[str, ...] = ()
-    data: dict[str, Any] = field(default_factory=dict)
+    data: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -332,6 +366,12 @@ class SnapshotReceipt:
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any], *, default_scene_id: str = "") -> SnapshotReceipt:
         cur = _parse_cursor(payload, default_scene_id=default_scene_id)
+        if isinstance(payload.get("data"), Mapping) and set(payload.keys()) <= (
+            _SNAPSHOT_PROMOTED_KEYS | {"cursor", "scene_cursor", "decision"}
+        ):
+            extra_data = dict(payload["data"])
+        else:
+            extra_data = _clean_data_dict(payload, drop_keys=_SNAPSHOT_PROMOTED_KEYS)
         return cls(
             cursor=cur,
             status=_extract_status(payload, default="ok"),
@@ -343,25 +383,25 @@ class SnapshotReceipt:
             robot_states=dict(payload.get("robot_states") or {}),
             relation_edges=tuple(dict(e) for e in (payload.get("relation_edges") or ())),
             cameras_used=tuple(str(c) for c in (payload.get("cameras_used") or ())),
-            data=_clean_data_dict(payload),
+            data=extra_data,
         )
 
 
 @dataclass(frozen=True)
-class EntitiesReceipt:
+class EntitiesReceipt(_FrozenReceiptBase):
     """Typed receipt for unified ``SceneQueries.entities`` (states + lifecycles + tracks)."""
 
     cursor: SceneCursor
     status: str = "ok"
-    entities: dict[str, Any] = field(default_factory=dict)
-    entity_states_3d: dict[str, Any] = field(default_factory=dict)
-    entity_lifecycles: dict[str, Any] = field(default_factory=dict)
-    entity_tracks: dict[str, Any] = field(default_factory=dict)
+    entities: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    entity_states_3d: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    entity_lifecycles: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    entity_tracks: Mapping[str, Any] = field(default_factory=_empty_mapping)
     support_plane_z_m: float | None = None
     camera_ids: tuple[str, ...] = ()
     ambiguous_entity_ids: tuple[str, ...] = ()
-    relation_edges: tuple[dict[str, Any], ...] = ()
-    metrics: dict[str, Any] = field(default_factory=dict)
+    relation_edges: tuple[Mapping[str, Any], ...] = ()
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -397,26 +437,26 @@ class EntitiesReceipt:
 
 
 @dataclass(frozen=True)
-class ChangeReceipt:
+class ChangeReceipt(_FrozenReceiptBase):
     """Typed receipt for unified ``SceneQueries.changes`` (entity delta + optional local ROI change)."""
 
     cursor: SceneCursor
     status: str = "ok"
     before_cursor: SceneCursor | None = None
     after_cursor: SceneCursor | None = None
-    entity_deltas: dict[str, Any] = field(default_factory=dict)
+    entity_deltas: Mapping[str, Any] = field(default_factory=_empty_mapping)
     changed_entity_ids: tuple[str, ...] = ()
     unobserved_entity_ids: tuple[str, ...] = ()
     moved_entity_ids: tuple[str, ...] = ()
     appeared_entity_ids: tuple[str, ...] = ()
     disappeared_entity_ids: tuple[str, ...] = ()
-    relation_edges_added: tuple[dict[str, Any], ...] = ()
-    relation_edges_removed: tuple[dict[str, Any], ...] = ()
+    relation_edges_added: tuple[Mapping[str, Any], ...] = ()
+    relation_edges_removed: tuple[Mapping[str, Any], ...] = ()
     warnings: tuple[str, ...] = ()
     ephemeral_cursor_used: bool = False
     reason: str = ""
-    roi_change: dict[str, Any] | None = None
-    metrics: dict[str, Any] = field(default_factory=dict)
+    roi_change: Mapping[str, Any] | None = None
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -465,17 +505,17 @@ class ChangeReceipt:
 
 
 @dataclass(frozen=True)
-class PixelsReceipt:
+class PixelsReceipt(_FrozenReceiptBase):
     """Typed receipt for ``SceneQueries.query_pixels``."""
 
     cursor: SceneCursor
     status: str = "ok"
-    results: tuple[dict[str, Any], ...] = ()
+    results: tuple[Mapping[str, Any], ...] = ()
     valid_count: int = 0
     query_count: int = 0
     support_plane_z_m: float | None = None
     latency_ms: float = 0.0
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -506,7 +546,7 @@ class PixelsReceipt:
 
 
 @dataclass(frozen=True)
-class RoiObservationReceipt:
+class RoiObservationReceipt(_FrozenReceiptBase):
     """Typed receipt for ``SceneQueries.observe_roi`` and ``SceneViewer.observe_roi``."""
 
     cursor: SceneCursor
@@ -518,12 +558,12 @@ class RoiObservationReceipt:
     crop_size_hw: tuple[int, int] | None = None
     crop_intrinsics_3x3: tuple[tuple[float, ...], ...] | None = None
     valid_depth_fraction: float = 0.0
-    depth_quantiles_m: dict[str, float] | None = None
-    entities_in_roi: tuple[dict[str, Any], ...] = ()
+    depth_quantiles_m: Mapping[str, float] | None = None
+    entities_in_roi: tuple[Mapping[str, Any], ...] = ()
     available_camera_ids: tuple[str, ...] = ()
     rgb_png_b64: str | None = None
     latency_ms: float = 0.0
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -575,29 +615,29 @@ class RoiObservationReceipt:
 
 
 @dataclass(frozen=True)
-class ContactProposalsReceipt:
+class ContactProposalsReceipt(_FrozenReceiptBase):
     """Typed receipt for unified ``SceneQueries.propose_contacts`` (contact candidates + grasp geometry)."""
 
     cursor: SceneCursor
     status: str = "unknown"
     entity_id: str = ""
     contact_mode: str = "auto"
-    best_candidate: dict[str, Any] | None = None
-    candidates: tuple[dict[str, Any], ...] = ()
-    grasp_geometry: dict[str, Any] | None = None
-    bimanual_candidates: tuple[dict[str, Any], ...] = ()
-    entity_geometry: dict[str, Any] | None = None
-    hollow_rim: dict[str, Any] | None = None
-    protruding_handle: dict[str, Any] | None = None
-    tapered_neck: dict[str, Any] | None = None
-    prior_consistency: dict[str, Any] | None = None
-    approach_clearance: dict[str, Any] | None = None
+    best_candidate: Mapping[str, Any] | None = None
+    candidates: tuple[Mapping[str, Any], ...] = ()
+    grasp_geometry: Mapping[str, Any] | None = None
+    bimanual_candidates: tuple[Mapping[str, Any], ...] = ()
+    entity_geometry: Mapping[str, Any] | None = None
+    hollow_rim: Mapping[str, Any] | None = None
+    protruding_handle: Mapping[str, Any] | None = None
+    tapered_neck: Mapping[str, Any] | None = None
+    prior_consistency: Mapping[str, Any] | None = None
+    approach_clearance: Mapping[str, Any] | None = None
     ungraspable_exceeds_jaw_width: bool = False
     freshness_status: str = "fresh"
     missing_evidence: tuple[str, ...] = ()
-    reobservation_hint: dict[str, Any] | None = None
+    reobservation_hint: Mapping[str, Any] | None = None
     reason: str = ""
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -669,19 +709,19 @@ class ContactProposalsReceipt:
 
 
 @dataclass(frozen=True)
-class DropSlotsReceipt:
+class DropSlotsReceipt(_FrozenReceiptBase):
     """Typed receipt for unified ``SceneQueries.propose_drop_slots`` (slots + optional free-space summary)."""
 
     cursor: SceneCursor
     status: str = "unknown"
     region_id: str = ""
-    receptacle: dict[str, Any] | None = None
-    best_slot: dict[str, Any] | None = None
-    slots: tuple[dict[str, Any], ...] = ()
-    free_space: dict[str, Any] | None = None
-    reobservation_hint: dict[str, Any] | None = None
+    receptacle: Mapping[str, Any] | None = None
+    best_slot: Mapping[str, Any] | None = None
+    slots: tuple[Mapping[str, Any], ...] = ()
+    free_space: Mapping[str, Any] | None = None
+    reobservation_hint: Mapping[str, Any] | None = None
     reason: str = ""
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -723,7 +763,7 @@ class DropSlotsReceipt:
 
 
 @dataclass(frozen=True)
-class ClearanceReceipt:
+class ClearanceReceipt(_FrozenReceiptBase):
     """Typed receipt for unified ``SceneQueries.check_clearance``."""
 
     cursor: SceneCursor
@@ -738,11 +778,11 @@ class ClearanceReceipt:
     blocking_entity_id: str | None = None
     collision_phase: str | None = None
     distance_to_goal_m: float | None = None
-    segments: tuple[dict[str, Any], ...] = ()
-    reobservation_hint: dict[str, Any] | None = None
+    segments: tuple[Mapping[str, Any], ...] = ()
+    reobservation_hint: Mapping[str, Any] | None = None
     reason: str = ""
-    data: dict[str, Any] = field(default_factory=dict)
-    metrics: dict[str, Any] = field(default_factory=dict)
+    data: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -821,7 +861,7 @@ class ClearanceReceipt:
 
 
 @dataclass(frozen=True)
-class ArticulationReceipt:
+class ArticulationReceipt(_FrozenReceiptBase):
     """Typed receipt for unified read-only ``SceneQueries.query_articulation``."""
 
     cursor: SceneCursor
@@ -841,9 +881,9 @@ class ArticulationReceipt:
     confidence: float = 0.0
     freshness_status: str = "fresh"
     missing_evidence: tuple[str, ...] = ()
-    reobservation_hint: dict[str, Any] | None = None
+    reobservation_hint: Mapping[str, Any] | None = None
     reason: str = ""
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -913,7 +953,7 @@ class ArticulationReceipt:
 
 
 @dataclass(frozen=True)
-class VerificationReceipt:
+class VerificationReceipt(_FrozenReceiptBase):
     """Typed receipt for unified post-action verification ``SceneQueries.verify``."""
 
     cursor: SceneCursor
@@ -922,9 +962,9 @@ class VerificationReceipt:
     passed: bool = False
     confidence: float = 0.0
     reason: str = ""
-    details: dict[str, Any] = field(default_factory=dict)
-    reobservation_hint: dict[str, Any] | None = None
-    metrics: dict[str, Any] = field(default_factory=dict)
+    details: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    reobservation_hint: Mapping[str, Any] | None = None
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -957,17 +997,17 @@ class VerificationReceipt:
 
 
 @dataclass(frozen=True)
-class PrecisionReceipt:
+class PrecisionReceipt(_FrozenReceiptBase):
     """Typed receipt for unified ``SceneQueries.measure_precision`` (foreground, feature, alignment)."""
 
     cursor: SceneCursor
     status: str = "ok"
     kind: str = "feature"
-    feature: dict[str, Any] | None = None
-    alignment: dict[str, Any] | None = None
-    foreground: dict[str, Any] | None = None
+    feature: Mapping[str, Any] | None = None
+    alignment: Mapping[str, Any] | None = None
+    foreground: Mapping[str, Any] | None = None
     reason: str = ""
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1000,7 +1040,7 @@ class PrecisionReceipt:
 
 
 @dataclass(frozen=True)
-class VoAlignmentReceipt:
+class VoAlignmentReceipt(_FrozenReceiptBase):
     """Typed receipt for ``SceneQueries.align_vo_frame``."""
 
     cursor: SceneCursor
@@ -1018,7 +1058,7 @@ class VoAlignmentReceipt:
     drift_bound_m: float | None = None
     latency_ms: float = 0.0
     reason: str = ""
-    metrics: dict[str, Any] = field(default_factory=dict)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1079,13 +1119,13 @@ class VoAlignmentReceipt:
 
 
 @dataclass(frozen=True)
-class ViewerReceipt:
+class ViewerReceipt(_FrozenReceiptBase):
     """Typed receipt for ``SceneViewer`` read-only visualization queries."""
 
     cursor: SceneCursor
     status: str = "ok"
-    data: dict[str, Any] = field(default_factory=dict)
-    metrics: dict[str, Any] = field(default_factory=dict)
+    data: Mapping[str, Any] = field(default_factory=_empty_mapping)
+    metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
     def to_dict(self) -> dict[str, Any]:
         return {

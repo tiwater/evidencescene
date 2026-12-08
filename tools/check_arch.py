@@ -57,13 +57,25 @@ STRICT_INTRA_DAG_PACKAGES: frozenset[str] = frozenset(
     }
 )
 
-# Per-package module line-count ceilings (prevents monolith regression)
+# Per-package module line-count ceilings (prevents monolith regression across all packages)
 REFACTORED_PACKAGE_LINE_LIMITS: dict[str, int] = {
     "protocol": 1600,
+    "client": 1600,
+    "service": 1600,
+    "primitives": 1600,
+    "perception": 1600,
+    "observability": 1600,
+    "runtime": 1600,
+    "metrics": 1600,
+    "teleop": 1600,
     "affordance": 1600,
     "spatial_relations": 1600,
     "spatial_runtime": 1600,
     "volumetric": 2000,
+    # Non-regression ratchets on pre-existing large modules pending dedicated splits
+    "tracking": 2100,
+    "surface": 2600,
+    "spatial_state": 2700,
 }
 
 

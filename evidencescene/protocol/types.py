@@ -3,12 +3,26 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass
 import math
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
-PROTOCOL_VERSION = "es.service.v1"
+PROTOCOL_VERSION = "es.service.v2"
+
+
+def freeze_mappings(obj: Any) -> Any:
+    """Recursively wrap nested mappings in read-only ``MappingProxyType`` views."""
+    if isinstance(obj, MappingProxyType):
+        return obj
+    if isinstance(obj, Mapping):
+        return MappingProxyType({str(k): freeze_mappings(v) for k, v in obj.items()})
+    if isinstance(obj, tuple):
+        return tuple(freeze_mappings(v) for v in obj)
+    if isinstance(obj, list):
+        return [freeze_mappings(v) for v in obj]
+    return obj
 
 
 @dataclass(frozen=True)
@@ -63,7 +77,10 @@ class SceneInfo:
     cursor: SceneCursor
     created_at_ns: int
     active_watchers: int = 0
-    stats: dict[str, Any] = field(default_factory=dict)
+    stats: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "stats", freeze_mappings(dict(self.stats or {})))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -121,7 +138,14 @@ class ChangeEventBatch:
     cursor: SceneCursor
     resnapshot_required: bool
     changes: tuple[ChangeRecord, ...] = ()
-    dynamic_events: tuple[dict[str, Any], ...] = ()
+    dynamic_events: tuple[Mapping[str, Any], ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "dynamic_events",
+            tuple(freeze_mappings(dict(ev)) for ev in (self.dynamic_events or ())),
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -162,8 +186,10 @@ def json_sanitize(obj: Any) -> Any:
             return json_sanitize(obj.item())
     if hasattr(obj, "to_dict") and callable(obj.to_dict):
         return json_sanitize(obj.to_dict())
+    if hasattr(obj, "to_payload") and callable(obj.to_payload):
+        return json_sanitize(obj.to_payload())
     if is_dataclass(obj) and not isinstance(obj, type):
-        return json_sanitize(asdict(obj))
+        return {f.name: json_sanitize(getattr(obj, f.name)) for f in fields(obj)}
     if isinstance(obj, Mapping):
         return {str(k): json_sanitize(v) for k, v in obj.items()}
     if isinstance(obj, (list, tuple, set, frozenset)):

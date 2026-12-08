@@ -44,6 +44,7 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "SceneCapacityError": ("evidencescene.protocol.errors", "SceneCapacityError"),
     "ServiceTransportError": ("evidencescene.protocol.errors", "ServiceTransportError"),
     # Layer-0 first-class geometric robot specs
+    "UNSET": ("evidencescene.protocol.robot", "UNSET"),
     "RobotSpec": ("evidencescene.protocol.robot", "RobotSpec"),
     "EffectorSpec": ("evidencescene.protocol.robot", "EffectorSpec"),
     "RobotState": ("evidencescene.protocol.robot", "RobotState"),

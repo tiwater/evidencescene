@@ -878,9 +878,12 @@ def test_wide_room_adaptive_surfel_no_crash_and_timing() -> None:
         ),
         plane_hint=PlaneHint.horizontal(0.0),
     )
+    from collections.abc import Mapping
+
     assert res.cursor.revision == 1
+    assert res.status == "ok", res
     timing = res.ingest_timing_ms
-    assert isinstance(timing, dict), res
+    assert isinstance(timing, Mapping), res
     for key in (
         "backproject_ms",
         "surfel_ms",

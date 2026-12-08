@@ -1,14 +1,14 @@
 """Multithreaded HTTP/1.1 + Unix-Socket + SSE + Binary/SHM server for SceneService.
 
 Uses Python standard library only (zero third-party web framework dependencies):
-  - ``GET  /v1/health``
-  - ``GET  /v1/scenes`` | ``POST /v1/scenes``
-  - ``GET  /v1/scenes/<id>`` | ``POST /v1/scenes/<id>/reset`` | ``DELETE /v1/scenes/<id>``
-  - ``POST /v1/scenes/<id>/write/<action>``  (JSON, raw binary RGB-D, or POSIX SHM manifest)
-  - ``POST /v1/scenes/<id>/query/<query>``   (cursor-pinned read-only spatial queries)
-  - ``GET|POST /v1/scenes/<id>/view/<view>`` (human 3D viewer geometry & projections)
-  - ``GET  /v1/scenes/<id>/changes?epoch=&revision=[&wait_s=]``
-  - ``GET  /v1/scenes/<id>/watch?epoch=&revision=`` (Server-Sent Events ``text/event-stream``)
+  - ``GET  /v2/health``
+  - ``GET  /v2/scenes`` | ``POST /v2/scenes``
+  - ``GET  /v2/scenes/<id>`` | ``POST /v2/scenes/<id>/reset`` | ``DELETE /v2/scenes/<id>``
+  - ``POST /v2/scenes/<id>/write/<action>``  (JSON, raw binary RGB-D, or POSIX SHM manifest)
+  - ``POST /v2/scenes/<id>/query/<query>``   (cursor-pinned read-only spatial queries)
+  - ``GET|POST /v2/scenes/<id>/view/<view>`` (human 3D viewer geometry & projections)
+  - ``GET  /v2/scenes/<id>/changes?epoch=&revision=[&wait_s=]``
+  - ``GET  /v2/scenes/<id>/watch?epoch=&revision=`` (Server-Sent Events ``text/event-stream``)
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from evidencescene.protocol.frame_wire import (
     decode_binary_envelope,
     decode_shm_envelope,
 )
-from evidencescene.protocol.types import SceneCursor, json_sanitize
+from evidencescene.protocol.types import PROTOCOL_VERSION, SceneCursor, json_sanitize
 from evidencescene.service.scene_service import SceneService
 
 
@@ -44,11 +44,26 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
+        def _check_protocol_header(self) -> None:
+            client_proto = (self.headers.get("X-EvidenceScene-Protocol") or "").strip()
+            if client_proto and client_proto != PROTOCOL_VERSION:
+                raise InvalidRequestError(
+                    f"Protocol version mismatch: client requested {client_proto!r}, server speaks {PROTOCOL_VERSION!r}"
+                )
+
+        def _send_unknown_route(self, path: str, parts: list[str]) -> None:
+            if parts and parts[0] == "v1":
+                msg = f"Route {path!r} is unsupported; server speaks {PROTOCOL_VERSION} at '/v2/...'"
+            else:
+                msg = f"Unknown route: {path}"
+            self._send_json(404, {"error": {"code": "not_found", "message": msg}})
+
         def _send_json(self, status: int, payload: Any) -> None:
             body = json.dumps(json_sanitize(payload), separators=(",", ":"), allow_nan=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-EvidenceScene-Protocol", PROTOCOL_VERSION)
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -85,7 +100,7 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
             self.send_response(204)
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-EvidenceScene-Protocol")
             self.send_header("Content-Length", "0")
             self.end_headers()
 
@@ -94,16 +109,17 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
             parts = [unquote(seg) for seg in parsed.path.strip("/").split("/") if seg]
             qs = parse_qs(parsed.query)
             try:
-                if parts == ["v1", "health"]:
+                self._check_protocol_header()
+                if parts == ["v2", "health"]:
                     self._send_json(200, service.health())
                     return
-                if parts == ["v1", "scenes"]:
+                if parts == ["v2", "scenes"]:
                     self._send_json(200, {"scenes": service.list_scenes()})
                     return
-                if len(parts) == 3 and parts[:2] == ["v1", "scenes"]:
+                if len(parts) == 3 and parts[:2] == ["v2", "scenes"]:
                     self._send_json(200, service.get_scene_info(parts[2]))
                     return
-                if len(parts) == 5 and parts[:2] == ["v1", "scenes"] and parts[3] == "view":
+                if len(parts) == 5 and parts[:2] == ["v2", "scenes"] and parts[3] == "view":
                     scene_id, view_name = parts[2], parts[4]
                     payload: dict[str, Any] = {}
                     if "entity_id" in qs:
@@ -116,7 +132,7 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
                         }
                     self._send_json(200, service.dispatch_view(scene_id, view_name, payload))
                     return
-                if len(parts) == 4 and parts[:2] == ["v1", "scenes"] and parts[3] == "changes":
+                if len(parts) == 4 and parts[:2] == ["v2", "scenes"] and parts[3] == "changes":
                     scene_id = parts[2]
                     if "epoch" not in qs or "revision" not in qs:
                         raise InvalidRequestError("Query parameters 'epoch' and 'revision' are required")
@@ -129,7 +145,7 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
                         batch = service.changes_since(scene_id, cursor)
                     self._send_json(200, batch.to_dict())
                     return
-                if len(parts) == 4 and parts[:2] == ["v1", "scenes"] and parts[3] == "watch":
+                if len(parts) == 4 and parts[:2] == ["v2", "scenes"] and parts[3] == "watch":
                     scene_id = parts[2]
                     info = service.get_scene_info(scene_id)
                     if "epoch" in qs and "revision" in qs:
@@ -140,6 +156,7 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
                     poll_s = float(qs["poll_s"][0]) if "poll_s" in qs else 0.5
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("X-EvidenceScene-Protocol", PROTOCOL_VERSION)
                     self.send_header("Cache-Control", "no-cache")
                     self.send_header("Connection", "close")
                     self.send_header("Access-Control-Allow-Origin", "*")
@@ -182,7 +199,7 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
                             break
                     return
 
-                self._send_json(404, {"error": {"code": "not_found", "message": f"Unknown route: {parsed.path}"}})
+                self._send_unknown_route(parsed.path, parts)
             except Exception as exc:
                 self._send_error_exc(exc)
 
@@ -191,15 +208,16 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
             parts = [unquote(seg) for seg in parsed.path.strip("/").split("/") if seg]
             ctype = (self.headers.get("Content-Type") or "application/json").split(";", 1)[0].strip().lower()
             try:
-                if parts == ["v1", "scenes"]:
+                self._check_protocol_header()
+                if parts == ["v2", "scenes"]:
                     body = self._read_json_body()
                     self._send_json(200, service.open_scene(body))
                     return
-                if len(parts) == 4 and parts[:2] == ["v1", "scenes"] and parts[3] == "reset":
+                if len(parts) == 4 and parts[:2] == ["v2", "scenes"] and parts[3] == "reset":
                     body = self._read_json_body()
                     self._send_json(200, service.reset_scene(parts[2], body))
                     return
-                if len(parts) == 5 and parts[:2] == ["v1", "scenes"] and parts[3] == "write":
+                if len(parts) == 5 and parts[:2] == ["v2", "scenes"] and parts[3] == "write":
                     scene_id, action = parts[2], parts[4]
                     if ctype == BINARY_FRAMES_MIME:
                         raw = self._read_body()
@@ -214,7 +232,7 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
                         res = service.dispatch_write(scene_id, action, body)
                     self._send_json(200, res)
                     return
-                if len(parts) == 5 and parts[:2] == ["v1", "scenes"] and parts[3] == "query":
+                if len(parts) == 5 and parts[:2] == ["v2", "scenes"] and parts[3] == "query":
                     scene_id, query_name = parts[2], parts[4]
                     if ctype == BINARY_FRAMES_MIME:
                         raw = self._read_body()
@@ -229,14 +247,14 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
                         res = service.dispatch_query(scene_id, query_name, body)
                     self._send_json(200, res)
                     return
-                if len(parts) == 5 and parts[:2] == ["v1", "scenes"] and parts[3] == "view":
+                if len(parts) == 5 and parts[:2] == ["v2", "scenes"] and parts[3] == "view":
                     scene_id, view_name = parts[2], parts[4]
                     body = self._read_json_body()
                     res = service.dispatch_view(scene_id, view_name, body)
                     self._send_json(200, res)
                     return
 
-                self._send_json(404, {"error": {"code": "not_found", "message": f"Unknown route: {parsed.path}"}})
+                self._send_unknown_route(parsed.path, parts)
             except Exception as exc:
                 self._send_error_exc(exc)
 
@@ -244,10 +262,11 @@ def _make_handler(service: SceneService, server_stop: threading.Event) -> type[B
             parsed = urlparse(self.path)
             parts = [unquote(seg) for seg in parsed.path.strip("/").split("/") if seg]
             try:
-                if len(parts) == 3 and parts[:2] == ["v1", "scenes"]:
+                self._check_protocol_header()
+                if len(parts) == 3 and parts[:2] == ["v2", "scenes"]:
                     self._send_json(200, service.close_scene(parts[2]))
                     return
-                self._send_json(404, {"error": {"code": "not_found", "message": f"Unknown route: {parsed.path}"}})
+                self._send_unknown_route(parsed.path, parts)
             except Exception as exc:
                 self._send_error_exc(exc)
 

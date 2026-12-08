@@ -662,3 +662,269 @@ def test_first_class_robot_1arg_clearance_whole_arm_and_1arg_drop_slots():
     scene.writer.update_entity(mug_eid, HoldEntity())
     slots_1arg = scene.queries.propose_drop_slots("tray")
     assert slots_1arg.status == "ok" and len(slots_1arg.slots) >= 1, slots_1arg
+
+
+def test_v013_review_hardening_robot_merge_snapshot_immutability_and_entities_mvcc():
+    """Regression suite for v0.13.0 code review findings #1, #2, #3, #4, #6."""
+    import http.client
+    from types import MappingProxyType
+    from evidencescene.protocol.receipts import SnapshotReceipt
+    from evidencescene.protocol.robot import UNSET
+    from evidencescene.protocol.types import PROTOCOL_VERSION, json_sanitize
+    from evidencescene.service.http_server import SceneHTTPServer
+
+    assert PROTOCOL_VERSION == "es.service.v2"
+
+    # Finding #1 (P0): EffectorState(pose_se3=T) omits held_entity_id (UNSET) -> preserves held binding!
+    T0 = np.eye(4, dtype=np.float64)
+    T0[:3, 3] = [0.0, 0.0, 0.10]
+    T1 = np.eye(4, dtype=np.float64)
+    T1[:3, 3] = [0.05, 0.02, 0.18]
+    eff_stream = EffectorState(pose_se3=T1)
+    assert eff_stream.held_entity_id is UNSET
+    assert "held_entity_id" not in eff_stream.to_payload()
+    assert EffectorState.from_payload(eff_stream.to_payload()).held_entity_id is UNSET
+
+    eff_clear = EffectorState(pose_se3=T1, held_entity_id=None)
+    assert eff_clear.held_entity_id is None
+    assert "held_entity_id" in eff_clear.to_payload()
+    assert eff_clear.to_payload()["held_entity_id"] is None
+    assert EffectorState.from_payload(eff_clear.to_payload()).held_entity_id is None
+
+    # Test end-to-end over real HTTP v2 server so JSON wire round-trip preserves UNSET vs None!
+    svc = SceneService()
+    server = SceneHTTPServer(svc, host="127.0.0.1", port=0)
+    server.start_background()
+    try:
+        # Finding #4: /v1 routes fail loudly at handshake; mismatched protocol header fails fast
+        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5.0)
+        try:
+            conn.request("GET", "/v1/health")
+            resp_v1 = conn.getresponse()
+            body_v1 = resp_v1.read().decode("utf-8")
+            assert resp_v1.status == 404
+            assert "es.service.v2" in body_v1
+
+            conn.request("GET", "/v2/health", headers={"X-EvidenceScene-Protocol": "es.service.v1"})
+            resp_mismatch = conn.getresponse()
+            body_mm = resp_mismatch.read().decode("utf-8")
+            assert resp_mismatch.status == 400
+            assert "Protocol version mismatch" in body_mm
+        finally:
+            conn.close()
+
+        client = SceneClient.connect(server.url, use_shm=False)
+        try:
+            robot = RobotSpec(robot_id="arm0", effectors={"default": EffectorSpec(max_jaw_width_m=0.085)})
+            # Finding #6: RobotSpec / RobotState deep-frozen via MappingProxyType
+            assert isinstance(robot.effectors, MappingProxyType)
+            with pytest.raises(TypeError):
+                robot.effectors["other"] = EffectorSpec()  # type: ignore[index]
+            assert json_sanitize(robot)["robot_id"] == "arm0"
+
+            scene = client.open_scene("review_hardening", robot=robot)
+            cap = Capsule3D((0.0, -0.35, 0.20), (0.0, -0.20, 0.25), radius_m=0.03)
+            cam_l = _render_tabletop_frame(
+                "cam_l",
+                cam_pos=(-0.45, -0.45, 0.60),
+                target=(0.0, 0.0, 0.04),
+                boxes=[((-0.03, 0.03, -0.03, 0.03, 0.0, 0.08), (210, 60, 50))],
+            )
+            cam_r = _render_tabletop_frame(
+                "cam_r",
+                cam_pos=(0.45, -0.45, 0.60),
+                target=(0.0, 0.0, 0.04),
+                boxes=[((-0.03, 0.03, -0.03, 0.03, 0.0, 0.08), (210, 60, 50))],
+            )
+            scene.writer.ingest_frames(
+                [cam_l, cam_r],
+                robot_state=RobotState(
+                    robot_id="arm0",
+                    base_pose_xyyaw=(0.0, -0.45, 0.0),
+                    link_capsules_world=(cap,),
+                    effectors={"default": EffectorState(pose_se3=T0, jaw_width_m=0.04, held_entity_id="mug_1")},
+                ),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            # High-rate pose streaming WITHOUT re-passing held_entity_id or link_capsules_world
+            scene.writer.update_robot(
+                RobotState(
+                    robot_id="arm0",
+                    effectors={"default": EffectorState(pose_se3=T1)},
+                )
+            )
+            snap_stream = scene.queries.snapshot()
+            assert snap_stream.robot_states["arm0"]["effectors"]["default"]["held_entity_id"] == "mug_1"
+            assert snap_stream.entity_lifecycles["mug_1"]["state"] == "held_by_effector"
+            assert snap_stream.entity_lifecycles["mug_1"]["world_xyz_m"] == pytest.approx([0.05, 0.02, 0.18])
+            assert len(snap_stream.robot_states["arm0"]["link_capsules_world"]) == 1
+
+            # Explicit link_capsules_world=() clears capsules EVEN when base_pose_xyyaw is also updated
+            scene.writer.update_robot(
+                RobotState(
+                    robot_id="arm0",
+                    base_pose_xyyaw=(0.1, -0.45, 0.0),
+                    link_capsules_world=(),
+                )
+            )
+            snap_clear_caps = scene.queries.snapshot()
+            assert snap_clear_caps.robot_states["arm0"]["link_capsules_world"] == []
+            assert snap_clear_caps.robot_states["arm0"]["effectors"]["default"]["held_entity_id"] == "mug_1"
+
+            # Finding #2: entities(states=["held_by_effector"], include_lifecycles=False) must NOT return empty!
+            ents_filtered = scene.queries.entities(states=["held_by_effector"], include_lifecycles=False)
+            assert "mug_1" in ents_filtered.entities
+            assert ents_filtered.entity_lifecycles == {}
+            assert ents_filtered.entities["mug_1"]["lifecycle"] is None
+
+            # Explicit held_entity_id=None DOES release cleanly
+            scene.writer.update_robot(
+                RobotState(
+                    robot_id="arm0",
+                    effectors={"default": EffectorState(pose_se3=T1, held_entity_id=None)},
+                )
+            )
+            snap_rel = scene.queries.snapshot()
+            assert snap_rel.robot_states["arm0"]["effectors"]["default"]["held_entity_id"] is None
+            assert snap_rel.entity_lifecycles["mug_1"]["state"] == "post_release_settling"
+
+            # Finding #3: SnapshotReceipt.data does NOT duplicate promoted fields (1x payload) & round-trips cleanly
+            for promoted in (
+                "entity_states_3d",
+                "entity_lifecycles",
+                "robot_specs",
+                "robot_states",
+                "relation_edges",
+                "cameras_used",
+            ):
+                assert promoted not in snap_rel.data
+            rt_snap = SnapshotReceipt.from_dict(snap_rel.to_dict())
+            assert rt_snap == snap_rel
+            assert "robot_states" not in rt_snap.data
+
+            # Finding #6: Frozen Receipts wrap nested mappings in read-only MappingProxyType
+            assert isinstance(snap_rel.data, MappingProxyType)
+            assert isinstance(snap_rel.robot_states, MappingProxyType)
+            with pytest.raises(TypeError):
+                snap_rel.data["injected"] = 1  # type: ignore[index]
+            with pytest.raises(TypeError):
+                snap_rel.robot_states["arm0"]["robot_id"] = "hacked"  # type: ignore[index]
+        finally:
+            client.close()
+    finally:
+        server.stop()
+
+
+def test_whole_arm_trajectory_validation_held_obb_and_chord_cutting_guard():
+    """Regression suite for Finding #5: WholeArmTrajectoryQuery validation, held_obb sweep, and rotation bound."""
+    import math
+    from evidencescene.volumetric import OrientedBox3D
+
+    # 1. Mismatched capsule counts across frames fail fast with ValueError
+    with pytest.raises(ValueError, match="expected 2"):
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                (
+                    Capsule3D((0.0, 0.0, 0.2), (0.0, 0.0, 0.1), radius_m=0.02),
+                    Capsule3D((0.0, 0.0, 0.1), (0.0, 0.0, 0.05), radius_m=0.015),
+                ),
+                (Capsule3D((0.1, 0.0, 0.2), (0.1, 0.0, 0.1), radius_m=0.02),),
+            )
+        )
+
+    # 2. held_obb without effector_poses_world fails fast
+    with pytest.raises(ValueError, match="effector_poses_world"):
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=((Capsule3D((0.0, 0.0, 0.2), (0.0, 0.0, 0.1), radius_m=0.02),),),
+            held_obb="mug_1",
+        )
+
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    scene = client.open_scene("whole_arm_hardening")
+    # Scene with a central obstacle wall at x in [-0.03, 0.03], y in [-0.04, 0.04], z in [0.0, 0.14],
+    # and a mug at x = -0.18, y = 0.0, z in [0.0, 0.08]
+    boxes = [
+        ((-0.03, 0.03, -0.04, 0.04, 0.0, 0.14), (200, 60, 50)),
+        ((-0.21, -0.15, -0.03, 0.03, 0.0, 0.08), (50, 140, 210)),
+    ]
+    cam_l = _render_tabletop_frame("cam_l", cam_pos=(-0.45, -0.50, 0.65), target=(0.0, 0.0, 0.06), boxes=boxes)
+    cam_r = _render_tabletop_frame("cam_r", cam_pos=(0.45, -0.50, 0.65), target=(0.0, 0.0, 0.06), boxes=boxes)
+    scene.writer.ingest_frames([cam_l, cam_r], plane_hint=PlaneHint.horizontal(0.0))
+
+    ents = scene.queries.entities()
+    mug_eid = min(
+        ents.entity_states_3d.keys(),
+        key=lambda k: abs(float(ents.entity_states_3d[k]["obb"]["center_xyz_m"][0]) - (-0.18)),
+    )
+    scene.writer.update_entity(mug_eid, HoldEntity())
+
+    # 3. Auto-excluding held mug prevents wrist capsule at mug's initial location from false self-collision!
+    wrist_clear_of_wall = scene.queries.check_clearance(
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                (Capsule3D((-0.18, 0.0, 0.16), (-0.18, 0.0, 0.05), radius_m=0.018),),
+                (Capsule3D((-0.18, -0.15, 0.16), (-0.18, -0.15, 0.05), radius_m=0.018),),
+            )
+        )
+    )
+    assert wrist_clear_of_wall.status == "clear", wrist_clear_of_wall
+    assert mug_eid in wrist_clear_of_wall.metrics.get("excluded_held_entity_ids", [])
+
+    # 4. Arm capsules clear OVER the obstacle wall (z=0.22..0.19), but carried tall held_obb hangs down
+    #    (tool-local center z=-0.09, height=0.12 -> reaches z=0.07) and COLLIDES with wall (z<=0.14)!
+    T_start = np.eye(4, dtype=np.float64)
+    T_start[:3, 3] = [-0.18, 0.0, 0.19]
+    T_end = np.eye(4, dtype=np.float64)
+    T_end[:3, 3] = [0.18, 0.0, 0.19]
+    high_arm_frames = (
+        (Capsule3D((-0.18, 0.0, 0.25), (-0.18, 0.0, 0.19), radius_m=0.018),),
+        (Capsule3D((0.18, 0.0, 0.25), (0.18, 0.0, 0.19), radius_m=0.018),),
+    )
+    # Without held_obb -> high arm is clear
+    arm_only = scene.queries.check_clearance(WholeArmTrajectoryQuery(link_capsule_frames=high_arm_frames))
+    assert arm_only.status == "clear", arm_only
+
+    # With carried held_obb hanging below TCP -> BLOCKED by central wall!
+    carried_obb = OrientedBox3D(
+        center_xyz_m=(0.0, 0.0, -0.09),
+        extents_xyz_m=(0.06, 0.06, 0.12),
+        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        principal_axis_xyz=(0.0, 0.0, 1.0),
+        up_alignment_cos=1.0,
+    )
+    arm_with_held = scene.queries.check_clearance(
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=high_arm_frames,
+            held_obb=carried_obb,
+            held_obb_frame="tool",
+            effector_poses_world=(T_start, T_end),
+        )
+    )
+    assert arm_with_held.status == "blocked", arm_with_held
+    assert arm_with_held.metrics.get("swept_held_obb") is True
+
+    # 5. Chord-cutting epistemic guard: 90-degree single-step link rotation fails closed to `unknown`
+    #    instead of fabricating `clear`, while densifying into 3 steps (45->22.5 deg) certifies `clear`!
+    sparse_rot = scene.queries.check_clearance(
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                (Capsule3D((-0.18, -0.18, 0.22), (-0.18, -0.18, 0.08), radius_m=0.015),),
+                (Capsule3D((-0.18, -0.18, 0.22), (-0.04, -0.18, 0.22), radius_m=0.015),),
+            )
+        )
+    )
+    assert sparse_rot.status == "unknown", sparse_rot
+    assert sparse_rot.reason == "whole_arm_keyframe_rotation_exceeds_chord_bound"
+    assert sparse_rot.reobservation_hint is not None
+    assert sparse_rot.metrics["max_link_rotation_rad"] > 1.5
+
+    # Densify into 4 keyframes (30 deg per step < 37 deg limit) -> certified `clear`!
+    dense_frames = []
+    for k in range(4):
+        ang = (math.pi / 2.0) * (k / 3.0)
+        tip = (-0.18 + 0.14 * math.sin(ang), -0.18, 0.22 - 0.14 * math.cos(ang))
+        dense_frames.append((Capsule3D((-0.18, -0.18, 0.22), tip, radius_m=0.015),))
+    dense_rot = scene.queries.check_clearance(WholeArmTrajectoryQuery(link_capsule_frames=tuple(dense_frames)))
+    assert dense_rot.status == "clear", dense_rot
+    assert dense_rot.metrics["max_link_rotation_rad"] < 0.65

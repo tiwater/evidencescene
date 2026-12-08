@@ -62,6 +62,7 @@ from evidencescene.volumetric.graph_types import (
     OrientedBox3D,
     _cursor_to_dict,
 )
+from evidencescene.volumetric.whole_arm_clearance import evaluate_whole_arm_clearance
 
 
 class VolumetricClearanceField:
@@ -1435,6 +1436,13 @@ class VolumetricClearanceField:
         *,
         cursor: Any = None,
         field_version: int | None = None,
+        held_obb: OrientedBox3D | None = None,
+        effector_poses_world: Sequence[np.ndarray | Sequence[Any]] | None = None,
+        held_entity_ids: Sequence[str] = (),
+        held_exclusion_radius_m: float = 0.0,
+        exclude_initial_held_volume: bool = True,
+        held_obb_frame: str = "world",
+        max_link_rotation_rad: float = 0.65,
         step_m: float = 0.025,
         safety_margin_m: float = 0.008,
         exclude_entity_ids: Sequence[str] = (),
@@ -1451,14 +1459,6 @@ class VolumetricClearanceField:
         views_override: Sequence[CalibratedViewAdapter] | None = None,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D clearance over a sequence of FK whole-arm world-frame link capsules."""
-        t0 = time.perf_counter()
-        if unknown_policy not in ("conservative", "optimistic"):
-            raise ValueError(f"Unsupported unknown_policy {unknown_policy!r}; expected 'conservative' or 'optimistic'")
-        norm_frames = [normalize_world_capsules(fr) for fr in link_capsule_frames]
-        norm_frames = [fr for fr in norm_frames if fr]
-        if not norm_frames:
-            raise ValueError("WholeArmTrajectoryQuery requires at least one frame with non-empty world link capsules")
-
         with self._snap_lock:
             if field_version is not None:
                 snap = self._snapshots.get(int(field_version))
@@ -1472,413 +1472,44 @@ class VolumetricClearanceField:
             occ_xyz = snap.voxel_xyz
             tree = self._get_tree_for_snapshot(snap)
             active_views = list(views_override) if views_override is not None else list(snap.views_by_cam.values())
+            snap_robot_caps = snap.robot_link_capsules_world
+            snap_robot_filtered_points = int(snap.robot_capsule_filtered_points)
         else:
             resolved_version = int(self._version)
             occ_xyz = self._voxel_xyz
             tree = self._get_tree()
             active_views = list(views_override) if views_override is not None else list(self._views_by_cam.values())
+            snap_robot_caps = ()
+            snap_robot_filtered_points = 0
 
-        # Exclude named entities, live self-robot capsules, support plane, and optional goal sphere
-        all_exclude_ids = tuple(dict.fromkeys(str(e) for e in exclude_entity_ids))
-        excl_obbs: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
-        if all_exclude_ids and entity_states_3d:
-            for eid in all_exclude_ids:
-                st = entity_states_3d.get(eid)
-                if st is None:
-                    continue
-                half_pad = 0.5 * st.obb.extents_array() + self.voxel_size_m + 0.006
-                excl_obbs.append((st.obb.center_array(), st.obb.rotation_matrix(), half_pad))
-
-        active_robot_caps = normalize_world_capsules(robot_link_capsules_world)
-        snap_robot_caps = snap.robot_link_capsules_world if snap is not None else ()
-        if snap_robot_caps:
-            active_robot_caps = tuple(dict.fromkeys([*active_robot_caps, *snap_robot_caps]))
-        snap_caps_set = set(snap_robot_caps)
-        extra_robot_caps = tuple(c for c in active_robot_caps if c not in snap_caps_set)
-
-        support_z_cutoff: float | None = None
-        if exclude_support_plane_m is not None:
-            ex_sup_m = float(exclude_support_plane_m)
-            if not math.isfinite(ex_sup_m) or ex_sup_m < 0.0:
-                raise ValueError("exclude_support_plane_m must be finite and non-negative")
-            eff_sup_z = float(support_plane_z_m) if support_plane_z_m is not None else 0.0
-            support_z_cutoff = eff_sup_z + ex_sup_m
-
-        last_tip = np.asarray(norm_frames[-1][-1].p1_local_m, dtype=np.float64)
-        goal_ref_xyz, goal_excl_r, goal_excl_ids = _resolve_swept_goal_exclusion(
-            last_tip,
+        return evaluate_whole_arm_clearance(
+            voxel_size_m=float(self.voxel_size_m),
+            resolved_version=resolved_version,
+            occ_xyz=occ_xyz,
+            tree=tree,
+            active_views=active_views,
+            snap_robot_caps=snap_robot_caps,
+            snap_robot_filtered_points=snap_robot_filtered_points,
+            link_capsule_frames=link_capsule_frames,
+            cursor=cursor,
+            held_obb=held_obb,
+            effector_poses_world=effector_poses_world,
+            held_entity_ids=held_entity_ids,
+            held_exclusion_radius_m=held_exclusion_radius_m,
+            exclude_initial_held_volume=exclude_initial_held_volume,
+            held_obb_frame=held_obb_frame,
+            max_link_rotation_rad=max_link_rotation_rad,
+            step_m=step_m,
+            safety_margin_m=safety_margin_m,
+            exclude_entity_ids=exclude_entity_ids,
+            entity_states_3d=entity_states_3d,
+            unknown_policy=unknown_policy,
+            min_observed_free_ratio=min_observed_free_ratio,
+            ray_free_margin_m=ray_free_margin_m,
+            exclude_support_plane_m=exclude_support_plane_m,
+            support_plane_z_m=support_plane_z_m,
+            robot_link_capsules_world=robot_link_capsules_world,
+            region_free_memories=region_free_memories,
             exclude_goal_radius_m=exclude_goal_radius_m,
             exclude_target_xyz_m=exclude_target_xyz_m,
-            entity_states_3d=entity_states_3d,
-        )
-
-        excluded_robot_capsule_voxels = 0
-        excluded_support_voxels = 0
-        excluded_goal_voxels = 0
-        if (excl_obbs or extra_robot_caps or support_z_cutoff is not None or goal_excl_r > 0.0) and len(occ_xyz) > 0:
-            in_ent = np.zeros((len(occ_xyz),), dtype=bool)
-            for c_e, R_e, h_e in excl_obbs:
-                in_ent |= _box_sdf_points(occ_xyz, c_e, R_e, h_e) <= 1e-6
-            in_rcap = (
-                mask_points_in_world_capsules(occ_xyz, extra_robot_caps, pad_m=robot_capsule_pad_m(self.voxel_size_m))
-                if extra_robot_caps
-                else np.zeros((len(occ_xyz),), dtype=bool)
-            )
-            in_sup = (occ_xyz[:, 2] <= support_z_cutoff) if support_z_cutoff is not None else np.zeros((len(occ_xyz),), dtype=bool)
-            in_goal = (
-                (np.sum((occ_xyz - goal_ref_xyz[None, :]) ** 2, axis=1) <= (goal_excl_r * goal_excl_r))
-                if goal_excl_r > 0.0
-                else np.zeros((len(occ_xyz),), dtype=bool)
-            )
-            in_ex = in_ent | in_rcap | in_sup | in_goal
-            if np.any(in_ex):
-                excluded_robot_capsule_voxels = int(np.sum(in_rcap & (~in_ent)))
-                excluded_support_voxels = int(np.sum(in_sup & (~in_ent) & (~in_rcap)))
-                excluded_goal_voxels = int(np.sum(in_goal & (~in_ent) & (~in_rcap) & (~in_sup)))
-                occ_xyz = occ_xyz[~in_ex]
-                tree = cKDTree(occ_xyz, balanced_tree=False, compact_nodes=False, leafsize=24) if len(occ_xyz) > 0 else None
-
-        def _owner_of_point(pt_w: np.ndarray) -> str | None:
-            if not entity_states_3d:
-                return None
-            best_eid: str | None = None
-            best_d = 0.025
-            for eid, st in entity_states_3d.items():
-                if eid in all_exclude_ids:
-                    continue
-                d_b = float(_box_sdf_points(pt_w.reshape(1, 3), st.obb.center_array(), st.obb.rotation_matrix(), 0.5 * st.obb.extents_array())[0])
-                if d_b <= best_d:
-                    best_d = d_b
-                    best_eid = eid
-            return best_eid
-
-        half_vox = 0.5 * self.voxel_size_m
-        seg_pairs = (
-            [(norm_frames[i], norm_frames[i + 1]) for i in range(len(norm_frames) - 1)]
-            if len(norm_frames) > 1
-            else [(norm_frames[0], norm_frames[0])]
-        )
-        eff_step = max(float(step_m), 0.008)
-        spine_step = max(eff_step, 0.015)
-        probe_step = max(eff_step * 2.0, 0.030)
-
-        # Build interpolated world-capsule pose slices across all trajectory segments
-        pose_slices: list[tuple[Capsule3D, ...]] = []
-        seg_meta: list[tuple[int, int, int, np.ndarray, float, float]] = []
-        total_length = 0.0
-        for seg_idx, (f0, f1) in enumerate(seg_pairs):
-            p_start = len(pose_slices)
-            if len(f0) == len(f1):
-                max_disp = 0.0
-                for c0, c1 in zip(f0, f1):
-                    d0 = float(np.linalg.norm(np.asarray(c1.p0_local_m) - np.asarray(c0.p0_local_m)))
-                    d1 = float(np.linalg.norm(np.asarray(c1.p1_local_m) - np.asarray(c0.p1_local_m)))
-                    max_disp = max(max_disp, d0, d1)
-                n_sub = 1 if max_disp <= 1e-9 else max(2, int(math.ceil(max_disp / eff_step)) + 1)
-                alphas = np.linspace(0.0, 1.0, n_sub, dtype=np.float64)
-                for a in alphas:
-                    a_f = float(a)
-                    frame_caps = tuple(
-                        Capsule3D(
-                            p0_local_m=(
-                                float(c0.p0_local_m[0] + a_f * (c1.p0_local_m[0] - c0.p0_local_m[0])),
-                                float(c0.p0_local_m[1] + a_f * (c1.p0_local_m[1] - c0.p0_local_m[1])),
-                                float(c0.p0_local_m[2] + a_f * (c1.p0_local_m[2] - c0.p0_local_m[2])),
-                            ),
-                            p1_local_m=(
-                                float(c0.p1_local_m[0] + a_f * (c1.p1_local_m[0] - c0.p1_local_m[0])),
-                                float(c0.p1_local_m[1] + a_f * (c1.p1_local_m[1] - c0.p1_local_m[1])),
-                                float(c0.p1_local_m[2] + a_f * (c1.p1_local_m[2] - c0.p1_local_m[2])),
-                            ),
-                            radius_m=float(c0.radius_m + a_f * (c1.radius_m - c0.radius_m)),
-                        )
-                        for c0, c1 in zip(f0, f1)
-                    )
-                    pose_slices.append(frame_caps)
-                seg_len = max_disp
-            else:
-                alphas = np.array([0.0, 1.0], dtype=np.float64)
-                pose_slices.append(f0)
-                pose_slices.append(f1)
-                seg_len = 0.05
-            seg_meta.append((seg_idx, p_start, len(pose_slices), alphas, total_length, seg_len))
-            total_length += seg_len
-
-        p_tot = len(pose_slices)
-        pose_min_clear = np.full((p_tot,), np.inf, dtype=np.float64)
-        pose_occ_hits = np.zeros((p_tot,), dtype=np.int32)
-        pose_contact_idx = np.full((p_tot,), -1, dtype=np.int64)
-
-        spine_chunks: list[np.ndarray] = []
-        spine_rads: list[np.ndarray] = []
-        spine_pose_ids: list[np.ndarray] = []
-        probe_chunks: list[np.ndarray] = []
-        probe_ranges: list[tuple[int, int]] = []
-        probe_cursor = 0
-        max_rad = 0.02
-
-        for pi, caps in enumerate(pose_slices):
-            p_probes: list[np.ndarray] = []
-            for c in caps:
-                max_rad = max(max_rad, float(c.radius_m))
-                sp = c.spine_samples_local(step_m=spine_step)
-                spine_chunks.append(sp)
-                spine_rads.append(np.full((len(sp),), float(c.radius_m), dtype=np.float64))
-                spine_pose_ids.append(np.full((len(sp),), pi, dtype=np.int32))
-                p_probes.append(c.shell_probes_local(step_m=probe_step))
-            pr_cat = np.vstack(p_probes)
-            probe_chunks.append(pr_cat)
-            probe_ranges.append((probe_cursor, probe_cursor + len(pr_cat)))
-            probe_cursor += len(pr_cat)
-
-        if tree is not None and spine_chunks:
-            all_spine = np.vstack(spine_chunks)
-            all_rads = np.concatenate(spine_rads)
-            all_pids = np.concatenate(spine_pose_ids)
-            dub = max(0.12, max_rad + float(safety_margin_m) + half_vox + 0.05)
-            dists, idxs = tree.query(all_spine, k=1, distance_upper_bound=dub)
-            clrs = dists - all_rads - half_vox
-            for pi in range(p_tot):
-                mask_p = all_pids == pi
-                if not np.any(mask_p):
-                    continue
-                c_p = clrs[mask_p]
-                i_p = idxs[mask_p]
-                arg_m = int(np.argmin(c_p))
-                c_min = float(c_p[arg_m])
-                pose_min_clear[pi] = c_min
-                hits = c_p < float(safety_margin_m)
-                if np.any(hits):
-                    pose_occ_hits[pi] = int(np.sum(hits))
-                    c_i = int(i_p[arg_m])
-                    if c_i < len(occ_xyz):
-                        pose_contact_idx[pi] = c_i
-
-        probes_flat = np.vstack(probe_chunks) if probe_chunks else np.zeros((0, 3), dtype=np.float64)
-        free_flat_all, far_plane_free_probes = _classify_probes_observed_free_detailed(
-            probes_flat,
-            active_views,
-            ray_free_margin_m=ray_free_margin_m,
-        )
-        if active_robot_caps and active_views and np.any(~free_flat_all):
-            unfree_idx = np.flatnonzero(~free_flat_all)
-            rcap_ray_pad = robot_capsule_pad_m(self.voxel_size_m)
-            rcap_cleared = _classify_probes_in_self_robot_capsules(
-                probes_flat[unfree_idx],
-                active_views,
-                active_robot_caps,
-                probe_strict_pad_m=max(0.006, 0.75 * self.voxel_size_m),
-                front_margin_pad_m=max(float(ray_free_margin_m) + 0.004, rcap_ray_pad),
-                ray_hit_pad_m=rcap_ray_pad,
-                robot_confirmed_globally=bool(
-                    excluded_robot_capsule_voxels > 0
-                    or (snap is not None and snap.robot_capsule_filtered_points > 0)
-                ),
-            )
-            if np.any(rcap_cleared):
-                free_flat_all[unfree_idx[rcap_cleared]] = True
-        if support_z_cutoff is not None and active_views and np.any(~free_flat_all):
-            unfree_idx = np.flatnonzero(~free_flat_all)
-            cand_pts = probes_flat[unfree_idx]
-            eff_sup_z = float(support_plane_z_m) if support_plane_z_m is not None else 0.0
-            in_band = (cand_pts[:, 2] >= eff_sup_z - 0.015) & (cand_pts[:, 2] <= support_z_cutoff + float(ray_free_margin_m) + 0.005)
-            if np.any(in_band):
-                band_vis = _classify_probes_observed_free(cand_pts[in_band], active_views, ray_free_margin_m=-0.015)
-                if np.any(band_vis):
-                    free_flat_all[unfree_idx[in_band][band_vis]] = True
-        if region_free_memories and np.any(~free_flat_all):
-            for rmem in region_free_memories:
-                rviews = rmem.get("views")
-                rb = rmem.get("bounds_xyz_m")
-                if not rviews or rb is None or len(rb) < 6:
-                    continue
-                rem_u = np.flatnonzero(~free_flat_all)
-                if len(rem_u) == 0:
-                    break
-                pts_u = probes_flat[rem_u]
-                bx0, bx1, by0, by1, bz0, bz1 = (float(v) for v in rb[:6])
-                in_rb = (
-                    (pts_u[:, 0] >= bx0) & (pts_u[:, 0] <= bx1)
-                    & (pts_u[:, 1] >= by0) & (pts_u[:, 1] <= by1)
-                    & (pts_u[:, 2] >= bz0) & (pts_u[:, 2] <= bz1)
-                )
-                if np.any(in_rb):
-                    sub_u = rem_u[in_rb]
-                    reg_free = _classify_probes_observed_free(probes_flat[sub_u], rviews, ray_free_margin_m=ray_free_margin_m)
-                    if np.any(reg_free):
-                        free_flat_all[sub_u[reg_free]] = True
-
-        first_collision_seg: int | None = None
-        first_collision_dist: float | None = None
-        first_collision_xyz: tuple[float, float, float] | None = None
-        first_collision_eid: str | None = None
-        first_unknown_seg: int | None = None
-        first_unknown_dist: float | None = None
-        global_min_clear: float | None = float(pose_min_clear.min()) if np.isfinite(pose_min_clear).any() else None
-        total_probes_all = int(free_flat_all.size)
-        free_probes_all = int(np.sum(free_flat_all))
-        unobserved_pocket_pts: list[np.ndarray] = []
-        seg_results: list[SweptSegmentResult] = []
-
-        for seg_idx, p0_i, p1_i, alphas, seg_start_dist, seg_len in seg_meta:
-            n_poses = p1_i - p0_i
-            seg_c_arr = pose_min_clear[p0_i:p1_i]
-            seg_min_clear: float | None = float(seg_c_arr.min()) if np.isfinite(seg_c_arr).any() else None
-            seg_hits_arr = pose_occ_hits[p0_i:p1_i]
-            seg_occ_hits = int(np.sum(seg_hits_arr))
-            seg_first_contact: tuple[float, float, float] | None = None
-            seg_block_eid: str | None = None
-            seg_blocked_alpha: float | None = None
-
-            hit_local = np.flatnonzero(seg_hits_arr > 0)
-            if len(hit_local) > 0:
-                first_p_loc = int(hit_local[0])
-                seg_blocked_alpha = float(alphas[first_p_loc])
-                c_idx = int(pose_contact_idx[p0_i + first_p_loc])
-                if c_idx >= 0:
-                    contact_pt = occ_xyz[c_idx]
-                    seg_first_contact = (float(contact_pt[0]), float(contact_pt[1]), float(contact_pt[2]))
-                    seg_block_eid = _owner_of_point(contact_pt)
-
-            seg_free_count = 0
-            seg_total_probes = 0
-            seg_unobs_alpha: float | None = None
-            for loc_i, pi in enumerate(range(p0_i, p1_i)):
-                pr0, pr1 = probe_ranges[pi]
-                f_slice = free_flat_all[pr0:pr1]
-                seg_free_count += int(np.sum(f_slice))
-                seg_total_probes += int(f_slice.size)
-                if f_slice.size > 0 and float(np.mean(f_slice)) < float(min_observed_free_ratio):
-                    if seg_unobs_alpha is None:
-                        seg_unobs_alpha = float(alphas[loc_i])
-                    u_pts = probes_flat[pr0:pr1][~f_slice]
-                    if len(u_pts):
-                        unobserved_pocket_pts.append(u_pts)
-
-            seg_unobs_count = seg_total_probes - seg_free_count
-            seg_free_ratio = seg_free_count / float(max(1, seg_total_probes))
-            if seg_blocked_alpha is not None:
-                seg_status = "blocked"
-            elif seg_free_ratio < float(min_observed_free_ratio) or seg_unobs_alpha is not None:
-                seg_status = "unknown"
-            else:
-                seg_status = "clear"
-
-            seg_results.append(
-                SweptSegmentResult(
-                    segment_index=seg_idx,
-                    status=seg_status,
-                    min_clearance_m=seg_min_clear,
-                    observed_free_ratio=seg_free_ratio,
-                    occupied_voxel_count=seg_occ_hits,
-                    unobserved_voxel_count=seg_unobs_count,
-                    first_contact_xyz_m=seg_first_contact,
-                    blocking_entity_id=seg_block_eid,
-                )
-            )
-            if seg_blocked_alpha is not None and first_collision_seg is None:
-                prev_alpha = max(0.0, seg_blocked_alpha - (1.0 / max(1, n_poses - 1)))
-                first_collision_seg = seg_idx
-                first_collision_dist = seg_start_dist + prev_alpha * seg_len
-                first_collision_xyz = seg_first_contact
-                first_collision_eid = seg_block_eid
-            if (
-                unknown_policy == "conservative"
-                and first_unknown_seg is None
-                and (seg_free_ratio < float(min_observed_free_ratio) or seg_unobs_alpha is not None)
-            ):
-                stop_alpha = seg_unobs_alpha if seg_unobs_alpha is not None else 0.0
-                prev_alpha = max(0.0, stop_alpha - (1.0 / max(1, n_poses - 1)))
-                first_unknown_seg = seg_idx
-                first_unknown_dist = seg_start_dist + prev_alpha * seg_len
-
-        overall_free_ratio = free_probes_all / float(max(1, total_probes_all))
-        if first_collision_seg is not None:
-            overall_decision = "blocked"
-            overall_reason = "whole_arm_collision_with_measured_surface"
-            first_block_seg: int | None = first_collision_seg
-            first_block_xyz: tuple[float, float, float] | None = first_collision_xyz
-            blocking_eid: str | None = first_collision_eid
-            assert first_collision_dist is not None
-            safe_dist = min(first_collision_dist, first_unknown_dist) if (unknown_policy == "conservative" and first_unknown_dist is not None) else first_collision_dist
-        elif unknown_policy == "conservative" and (first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)):
-            overall_decision = "unknown"
-            overall_reason = "whole_arm_trajectory_enters_unobserved_space"
-            first_block_seg = first_unknown_seg
-            first_block_xyz = None
-            blocking_eid = None
-            safe_dist = first_unknown_dist if first_unknown_dist is not None else 0.0
-        else:
-            overall_decision = "clear"
-            overall_reason = "whole_arm_trajectory_verified_observed_free"
-            first_block_seg = None
-            first_block_xyz = None
-            blocking_eid = None
-            safe_dist = total_length
-
-        safe_frac = (safe_dist / total_length) if total_length > 1e-9 else (1.0 if overall_decision == "clear" else 0.0)
-        safe_frac = float(np.clip(safe_frac, 0.0, 1.0))
-
-        reobs_hint: dict[str, Any] | None = None
-        if overall_decision == "unknown":
-            if unobserved_pocket_pts:
-                u_ctr = tuple(float(v) for v in np.median(np.vstack(unobserved_pocket_pts), axis=0))
-            else:
-                u_ctr = tuple(float(v) for v in last_tip)
-            reobs_hint = {
-                "missing_evidence": ["unobserved_whole_arm_corridor_volume"],
-                "target_entity_id": None,
-                "region_id": None,
-                "recommended_camera_role": "mobile",
-                "recommended_camera_id": None,
-                "recommended_viewpoint_xyz_m": [round(u_ctr[0], 4), round(u_ctr[1], 4), round(u_ctr[2] + 0.30, 4)],
-                "reason": "Inspect occluded/unobserved volume along whole-arm trajectory before execution.",
-                "unobserved_centroid_xyz_m": [round(v, 5) for v in u_ctr],
-            }
-
-        collision_phase, dist_to_goal_m = _classify_swept_collision_phase(
-            first_block_xyz if overall_decision == "blocked" else None,
-            first_block_seg if overall_decision == "blocked" else None,
-            first_collision_dist if overall_decision == "blocked" else None,
-            goal_ref_xyz=goal_ref_xyz,
-            total_length_m=total_length,
-            num_segments=len(seg_pairs),
-            exclude_goal_radius_m=goal_excl_r,
-            max_capsule_radius_m=max_rad,
-        )
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        return SweptCollisionVerdict(
-            cursor=cursor,
-            decision=overall_decision,
-            min_clearance_m=global_min_clear,
-            safe_travel_fraction=safe_frac,
-            safe_travel_distance_m=safe_dist,
-            total_path_length_m=total_length,
-            observed_free_ratio=overall_free_ratio,
-            first_blocking_segment=first_block_seg,
-            first_blocking_xyz_m=first_block_xyz,
-            blocking_entity_id=blocking_eid,
-            segments=tuple(seg_results),
-            reobservation_hint=reobs_hint,
-            latency_ms=float(elapsed_ms),
-            reason=overall_reason,
-            metrics=MappingProxyType(
-                {
-                    "query_kind": "whole_arm",
-                    "frame_count": len(norm_frames),
-                    "pose_slice_count": p_tot,
-                    "clearance_field_version": resolved_version,
-                    "occupied_voxel_count": int(len(occ_xyz)),
-                    "excluded_robot_capsule_voxel_count": int(
-                        excluded_robot_capsule_voxels + (snap.robot_capsule_filtered_points if snap is not None else 0)
-                    ),
-                    "excluded_support_voxel_count": int(excluded_support_voxels),
-                    "excluded_goal_voxel_count": int(excluded_goal_voxels),
-                    "excluded_goal_entity_ids": sorted(goal_excl_ids),
-                    "far_plane_free_probe_count": int(far_plane_free_probes),
-                    "collision_phase": collision_phase,
-                    "distance_to_goal_m": round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
-                    "elapsed_ms": round(float(elapsed_ms), 3),
-                }
-            ),
         )

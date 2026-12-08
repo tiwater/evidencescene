@@ -39,7 +39,7 @@ ES separates **stateful service semantics** from **transport deployment**, shari
                   ▼ (Embedded Mode: Simulators/Tests)                   ▼ (Service Mode: `evidencescene serve`)
            LocalTransport                                        HttpTransport (TCP / Unix Socket)
       (In-process, zero-copy)                                    • RGB-D Ingest: POSIX SHM or raw binary framing
-                  │                                              • Queries / Writes: Versioned JSON RPC (/v1/...)
+                  │                                              • Queries / Writes: Versioned JSON RPC (/v2/...)
                   │                                              • Watch Stream: Server-Sent Events (SSE)
                   └──────────────────────────┬──────────────────────────┘
                                              ▼
@@ -55,8 +55,8 @@ ES separates **stateful service semantics** from **transport deployment**, shari
 - **Embedded in-process (`LocalTransport`)**: Direct reference passing for `CalibratedRGBDFrame` NumPy buffers — zero copy, sub-millisecond overhead (ideal for SIRA/RoboCasa simulator evaluation and unit tests).
 - **Same-host out-of-process (`HttpTransport` over TCP loopback or Unix Domain Socket)**:
   - High-rate RGB-D bundles (`ingest_frames`, `track_step`) use **POSIX Shared Memory (`shm`)** or **length-prefixed raw binary framing (`application/vnd.evidencescene.frames+bin`)** — never base64/text-encoded depth arrays.
-  - Queries, operator mutations, and viewer metadata use JSON over HTTP/1.1 (`/v1/scenes/{scene_id}/...`).
-  - Watch subscriptions use **Server-Sent Events (`text/event-stream`)** (`GET /v1/scenes/{scene_id}/watch`) and long-poll `wait_for_changes` (`GET /v1/scenes/{scene_id}/changes?wait_s=...`).
+  - Queries, operator mutations, and viewer metadata use JSON over HTTP/1.1 (`/v2/scenes/{scene_id}/...`, protocol `es.service.v2`).
+  - Watch subscriptions use **Server-Sent Events (`text/event-stream`)** (`GET /v2/scenes/{scene_id}/watch`) and long-poll `wait_for_changes` (`GET /v2/scenes/{scene_id}/changes?wait_s=...`).
 
 ---
 

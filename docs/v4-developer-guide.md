@@ -143,7 +143,7 @@ with SceneClient.connect("http://127.0.0.1:8765") as agent_client:
             print("Committed:", batch.cursor, "changes:", len(batch.changes), "4D events:", batch.dynamic_events)
 ```
 
-Over HTTP/Unix sockets, `watch(...)` streams Server-Sent Events (`GET /v1/scenes/{id}/watch`), and `wait_for_changes(...)` supports long-polling (`GET /v1/scenes/{id}/changes?epoch=E&revision=R&wait_s=5`).
+Over HTTP/Unix sockets (`es.service.v2`), `watch(...)` streams Server-Sent Events (`GET /v2/scenes/{id}/watch`), and `wait_for_changes(...)` supports long-polling (`GET /v2/scenes/{id}/changes?epoch=E&revision=R&wait_s=5`).
 
 ---
 

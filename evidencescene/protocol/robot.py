@@ -13,7 +13,35 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import math
+from types import MappingProxyType
 from typing import Any
+
+
+def _freeze_mappings(obj: Any) -> Any:
+    if isinstance(obj, MappingProxyType):
+        return obj
+    if isinstance(obj, Mapping):
+        return MappingProxyType({str(k): _freeze_mappings(v) for k, v in obj.items()})
+    if isinstance(obj, tuple):
+        return tuple(_freeze_mappings(v) for v in obj)
+    if isinstance(obj, list):
+        return [_freeze_mappings(v) for v in obj]
+    return obj
+
+
+class _UnsetType:
+    """Sentinel distinguishing omitted partial-update fields from explicit ``None`` values."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "UNSET"
+
+    def __bool__(self) -> bool:
+        return False
+
+
+UNSET = _UnsetType()
 
 
 def _opt_float(val: Any) -> float | None:
@@ -59,15 +87,15 @@ def _opt_range(val: Sequence[Any] | None) -> tuple[float, float] | None:
     return (lo, hi)
 
 
-def _serialize_capsule(item: Any) -> dict[str, Any]:
+def _serialize_capsule(item: Any) -> Mapping[str, Any]:
     if hasattr(item, "to_dict") and callable(item.to_dict):
-        return dict(item.to_dict())
+        return _freeze_mappings(dict(item.to_dict()))
     if isinstance(item, Mapping):
-        return dict(item)
+        return _freeze_mappings(dict(item))
     raise TypeError(f"Unsupported capsule entry type: {type(item).__name__}")
 
 
-def _serialize_capsules_tuple(value: Sequence[Any] | None) -> tuple[dict[str, Any], ...]:
+def _serialize_capsules_tuple(value: Sequence[Any] | None) -> tuple[Mapping[str, Any], ...]:
     if not value:
         return ()
     return tuple(_serialize_capsule(item) for item in value)
@@ -261,7 +289,7 @@ class RobotSpec:
     """Static Cartesian morphology profile for an operating robot registered in ``SceneStore``."""
 
     robot_id: str = "default"
-    effectors: Mapping[str, EffectorSpec] = field(default_factory=lambda: {"default": EffectorSpec()})
+    effectors: Mapping[str, EffectorSpec] = field(default_factory=lambda: MappingProxyType({"default": EffectorSpec()}))
 
     def __post_init__(self) -> None:
         rid = str(self.robot_id).strip()
@@ -278,7 +306,7 @@ class RobotSpec:
                 raise TypeError(f"Unsupported effector spec for {eid!r}: {type(es).__name__}")
         if not norm:
             norm["default"] = EffectorSpec()
-        object.__setattr__(self, "effectors", norm)
+        object.__setattr__(self, "effectors", MappingProxyType(norm))
 
     def effector(self, effector_id: str = "default") -> EffectorSpec | None:
         if effector_id in self.effectors:
@@ -302,18 +330,26 @@ class RobotSpec:
 
 @dataclass(frozen=True)
 class EffectorState:
-    """Dynamic world-frame state of one robot end-effector pinned at a ``SceneCursor``."""
+    """Dynamic world-frame state of one robot end-effector pinned at a ``SceneCursor``.
+
+    Partial-update semantics (RFC 7396 merge-patch):
+      - ``pose_se3=None`` / ``jaw_width_m=None`` preserve previously stored values.
+      - ``held_entity_id=UNSET`` (default) preserves the previously stored held binding so
+        high-rate pose streaming ``EffectorState(pose_se3=T)`` never silently releases a held item.
+      - ``held_entity_id=None`` explicitly releases any currently held entity.
+      - ``held_entity_id="<id>"`` atomically binds ``<id>`` as held by this effector.
+    """
 
     pose_se3: tuple[tuple[float, float, float, float], ...] | None = None
     jaw_width_m: float | None = None
-    held_entity_id: str | None = None
+    held_entity_id: str | None | _UnsetType = UNSET
 
     def __post_init__(self) -> None:
         if self.pose_se3 is not None:
             object.__setattr__(self, "pose_se3", _normalize_se3_opt(self.pose_se3))
         if self.jaw_width_m is not None:
             object.__setattr__(self, "jaw_width_m", float(self.jaw_width_m))
-        if self.held_entity_id is not None:
+        if self.held_entity_id is not UNSET and self.held_entity_id is not None:
             hid = str(self.held_entity_id).strip()
             object.__setattr__(self, "held_entity_id", hid or None)
 
@@ -330,29 +366,42 @@ class EffectorState:
         return (float(self.pose_se3[0][0]), float(self.pose_se3[1][0]), float(self.pose_se3[2][0]))
 
     def to_payload(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "pose_se3": [list(row) for row in self.pose_se3] if self.pose_se3 is not None else None,
             "jaw_width_m": _opt_float(self.jaw_width_m),
-            "held_entity_id": self.held_entity_id,
         }
+        if self.held_entity_id is not UNSET:
+            out["held_entity_id"] = self.held_entity_id
+        return out
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> EffectorState:
+        held: str | None | _UnsetType = (
+            _opt_str(payload.get("held_entity_id")) if "held_entity_id" in payload else UNSET
+        )
         return cls(
             pose_se3=_normalize_se3_opt(payload.get("pose_se3")),
             jaw_width_m=_opt_float(payload.get("jaw_width_m")),
-            held_entity_id=_opt_str(payload.get("held_entity_id")),
+            held_entity_id=held,
         )
 
 
 @dataclass(frozen=True)
 class RobotState:
-    """Dynamic world-frame Cartesian kinematics of an operating robot pinned at a ``SceneCursor``."""
+    """Dynamic world-frame Cartesian kinematics of an operating robot pinned at a ``SceneCursor``.
+
+    Partial-update semantics:
+      - ``base_pose_xyyaw=None`` preserves the prior base pose.
+      - ``link_capsules_world=None`` (default) preserves prior world link capsules; passing
+        ``link_capsules_world=()`` explicitly clears them.
+      - Omitted effector IDs in ``effectors`` preserve their prior state; included effectors
+        merge per ``EffectorState`` semantics.
+    """
 
     robot_id: str = "default"
     base_pose_xyyaw: tuple[float, float, float] | None = None
-    link_capsules_world: tuple[Any, ...] = ()
-    effectors: Mapping[str, EffectorState] = field(default_factory=dict)
+    link_capsules_world: tuple[Mapping[str, Any], ...] | None = None
+    effectors: Mapping[str, EffectorState] = field(default_factory=lambda: MappingProxyType({}))
     timestamp_ns: int | None = None
     clock_id: str | None = None
 
@@ -363,7 +412,7 @@ class RobotState:
         object.__setattr__(self, "robot_id", rid)
         if self.base_pose_xyyaw is not None:
             object.__setattr__(self, "base_pose_xyyaw", _opt_xyz(self.base_pose_xyyaw))
-        if self.link_capsules_world:
+        if self.link_capsules_world is not None:
             object.__setattr__(self, "link_capsules_world", _serialize_capsules_tuple(self.link_capsules_world))
         norm: dict[str, EffectorState] = {}
         for eid, st in (self.effectors or {}).items():
@@ -373,7 +422,7 @@ class RobotState:
                 norm[str(eid)] = EffectorState.from_payload(st)
             else:
                 raise TypeError(f"Unsupported effector state for {eid!r}: {type(st).__name__}")
-        object.__setattr__(self, "effectors", norm)
+        object.__setattr__(self, "effectors", MappingProxyType(norm))
 
     def effector(self, effector_id: str = "default") -> EffectorState | None:
         if effector_id in self.effectors:
@@ -384,13 +433,23 @@ class RobotState:
 
     @property
     def held_entity_ids(self) -> tuple[str, ...]:
-        return tuple(sorted({st.held_entity_id for st in self.effectors.values() if st.held_entity_id}))
+        return tuple(
+            sorted(
+                {
+                    st.held_entity_id
+                    for st in self.effectors.values()
+                    if isinstance(st.held_entity_id, str) and st.held_entity_id
+                }
+            )
+        )
 
     def to_payload(self) -> dict[str, Any]:
         return {
             "robot_id": self.robot_id,
             "base_pose_xyyaw": list(self.base_pose_xyyaw) if self.base_pose_xyyaw is not None else None,
-            "link_capsules_world": [dict(c) for c in self.link_capsules_world],
+            "link_capsules_world": (
+                [dict(c) for c in self.link_capsules_world] if self.link_capsules_world is not None else None
+            ),
             "effectors": {eid: st.to_payload() for eid, st in self.effectors.items()},
             "timestamp_ns": _opt_int(self.timestamp_ns),
             "clock_id": _opt_str(self.clock_id),
@@ -400,10 +459,12 @@ class RobotState:
     def from_payload(cls, payload: Mapping[str, Any]) -> RobotState:
         raw_eff = payload.get("effectors") or {}
         effs = {str(k): EffectorState.from_payload(v) for k, v in raw_eff.items()}
+        raw_caps = payload.get("link_capsules_world")
+        caps = _serialize_capsules_tuple(raw_caps) if raw_caps is not None else None
         return cls(
             robot_id=str(payload.get("robot_id", "default")),
             base_pose_xyyaw=_opt_xyz(payload.get("base_pose_xyyaw")),
-            link_capsules_world=_serialize_capsules_tuple(payload.get("link_capsules_world")),
+            link_capsules_world=caps,
             effectors=effs,
             timestamp_ns=_opt_int(payload.get("timestamp_ns")),
             clock_id=_opt_str(payload.get("clock_id")),
@@ -417,4 +478,5 @@ __all__ = [
     "ReachCapabilitySpec",
     "RobotSpec",
     "RobotState",
+    "UNSET",
 ]

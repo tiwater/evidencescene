@@ -89,6 +89,7 @@ from evidencescene.protocol.requests import (
     parse_region_memory,
 )
 from evidencescene.protocol.robot import (
+    UNSET,
     EffectorSpec,
     EffectorState,
     GripperSpec,
@@ -103,6 +104,7 @@ from evidencescene.protocol.types import (
     ChangeRecord,
     SceneCursor,
     SceneInfo,
+    freeze_mappings,
     json_sanitize,
 )
 
@@ -177,6 +179,7 @@ __all__ = [
     "ToolTipQuery",
     "TrackConfig",
     "TrackReceipt",
+    "UNSET",
     "VerificationCheck",
     "VerificationReceipt",
     "ViewerReceipt",
@@ -189,6 +192,7 @@ __all__ = [
     "decode_shm_envelope",
     "encode_binary_envelope",
     "error_from_payload",
+    "freeze_mappings",
     "json_sanitize",
     "open_shm_envelope",
     "parse_clearance_query",

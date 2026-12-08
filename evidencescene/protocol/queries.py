@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import math
 from typing import Any
 
 
@@ -290,11 +291,43 @@ class ToolTipQuery:
         )
 
 
+def _ser_se3_or_xyz(val: Any) -> Any:
+    raw = val.tolist() if hasattr(val, "tolist") and callable(val.tolist) else val
+    if isinstance(raw, (list, tuple)) and len(raw) == 4 and isinstance(raw[0], (list, tuple)):
+        return tuple(tuple(float(v) for v in row) for row in raw)
+    if isinstance(raw, (list, tuple)) and len(raw) == 3:
+        return (float(raw[0]), float(raw[1]), float(raw[2]))
+    raise ValueError(f"Expected 4x4 SE(3) matrix or 3D xyz waypoint, got {val!r}")
+
+
 @dataclass(frozen=True)
 class WholeArmTrajectoryQuery:
-    """Whole-arm swept clearance over a sequence of FK world-frame link-capsule frames."""
+    """Whole-arm swept clearance over a sequence of FK world-frame link-capsule frames.
+
+    Notes on interpolation & chord-cutting:
+      - All frames in ``link_capsule_frames`` MUST contain the same non-zero number of
+        capsules ordered consistently along the kinematic chain; mismatched counts fail
+        fast with ``ValueError`` / ``InvalidRequestError``.
+      - Consecutive keyframes are linearly interpolated per capsule endpoint. Because
+        linear endpoint interpolation chord-cuts rotational arcs by ``0.5 * L * (1 - cos(theta/2))``,
+        callers should densify FK keyframes so per-step link rotation stays within
+        ``max_link_rotation_rad`` (default ``0.65`` rad ≈ 37°). Under conservative policy,
+        exceeding this bound fails closed to ``unknown`` rather than fabricating ``clear``.
+      - To sweep a carried object rigidly with the wrist/TCP, supply both ``held_obb``
+        (explicit OBB or entity ID string) and per-frame ``effector_poses_world`` (same
+        length as ``link_capsule_frames``). Registered held entities are auto-excluded
+        from static occupancy when ``auto_exclude_held_lifecycle=True``.
+    """
 
     link_capsule_frames: tuple[tuple[dict[str, Any], ...], ...]
+    held_obb: Any = None
+    effector_poses_world: tuple[Any, ...] | None = None
+    held_entity_ids: tuple[str, ...] = ()
+    held_exclusion_radius_m: float = 0.0
+    exclude_initial_held_volume: bool = True
+    held_obb_frame: str = "world"
+    auto_exclude_held_lifecycle: bool = True
+    max_link_rotation_rad: float = 0.65
     safety_margin_m: float = 0.008
     step_m: float = 0.025
     unknown_policy: str = "conservative"
@@ -308,7 +341,40 @@ class WholeArmTrajectoryQuery:
 
     def __post_init__(self) -> None:
         norm_frames = tuple(tuple(_ser_capsule(c) for c in frame) for frame in self.link_capsule_frames)
+        if not norm_frames:
+            raise ValueError("WholeArmTrajectoryQuery requires at least one link_capsule_frames entry")
+        n_links = len(norm_frames[0])
+        if n_links <= 0:
+            raise ValueError("WholeArmTrajectoryQuery frames must each contain at least one capsule")
+        for idx, fr in enumerate(norm_frames):
+            if len(fr) != n_links:
+                raise ValueError(
+                    f"WholeArmTrajectoryQuery frame {idx} has {len(fr)} capsules, expected {n_links} "
+                    "(all keyframes must share an identical kinematic link-capsule count)"
+                )
         object.__setattr__(self, "link_capsule_frames", norm_frames)
+        if self.held_obb is not None:
+            object.__setattr__(self, "held_obb", _ser_obb(self.held_obb))
+        if self.effector_poses_world is not None:
+            norm_poses = tuple(_ser_se3_or_xyz(p) for p in self.effector_poses_world)
+            if len(norm_poses) != len(norm_frames):
+                raise ValueError(
+                    f"effector_poses_world length ({len(norm_poses)}) must equal "
+                    f"link_capsule_frames length ({len(norm_frames)})"
+                )
+            object.__setattr__(self, "effector_poses_world", norm_poses)
+        if self.held_obb is not None and self.effector_poses_world is None:
+            raise ValueError(
+                "WholeArmTrajectoryQuery requires effector_poses_world (matching link_capsule_frames) "
+                "when sweeping a carried held_obb"
+            )
+        if str(self.held_obb_frame) not in ("world", "tool"):
+            raise ValueError(f"Unsupported held_obb_frame {self.held_obb_frame!r}; expected 'world' or 'tool'")
+        max_rot = float(self.max_link_rotation_rad)
+        if not math.isfinite(max_rot) or max_rot <= 0.0:
+            raise ValueError("max_link_rotation_rad must be finite and positive")
+        object.__setattr__(self, "max_link_rotation_rad", max_rot)
+        object.__setattr__(self, "held_entity_ids", tuple(str(x) for x in self.held_entity_ids))
         object.__setattr__(self, "exclude_entity_ids", tuple(str(x) for x in self.exclude_entity_ids))
         if self.exclude_target_xyz_m is not None:
             object.__setattr__(self, "exclude_target_xyz_m", _opt_xyz(self.exclude_target_xyz_m))
@@ -317,6 +383,18 @@ class WholeArmTrajectoryQuery:
         return {
             "query_kind": "whole_arm",
             "link_capsule_frames": [[dict(c) for c in frame] for frame in self.link_capsule_frames],
+            "held_obb": self.held_obb,
+            "effector_poses_world": (
+                [[list(r) for r in p] if isinstance(p[0], tuple) else list(p) for p in self.effector_poses_world]
+                if self.effector_poses_world is not None
+                else None
+            ),
+            "held_entity_ids": list(self.held_entity_ids),
+            "held_exclusion_radius_m": float(self.held_exclusion_radius_m),
+            "exclude_initial_held_volume": bool(self.exclude_initial_held_volume),
+            "held_obb_frame": str(self.held_obb_frame),
+            "auto_exclude_held_lifecycle": bool(self.auto_exclude_held_lifecycle),
+            "max_link_rotation_rad": float(self.max_link_rotation_rad),
             "safety_margin_m": float(self.safety_margin_m),
             "step_m": float(self.step_m),
             "unknown_policy": str(self.unknown_policy),
@@ -331,8 +409,17 @@ class WholeArmTrajectoryQuery:
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> WholeArmTrajectoryQuery:
+        raw_poses = payload.get("effector_poses_world")
         return cls(
             link_capsule_frames=tuple(tuple(_ser_capsule(c) for c in fr) for fr in payload["link_capsule_frames"]),
+            held_obb=payload.get("held_obb"),
+            effector_poses_world=tuple(_ser_se3_or_xyz(p) for p in raw_poses) if raw_poses is not None else None,
+            held_entity_ids=tuple(str(x) for x in (payload.get("held_entity_ids") or ())),
+            held_exclusion_radius_m=float(payload.get("held_exclusion_radius_m", 0.0)),
+            exclude_initial_held_volume=bool(payload.get("exclude_initial_held_volume", True)),
+            held_obb_frame=str(payload.get("held_obb_frame", "world")),
+            auto_exclude_held_lifecycle=bool(payload.get("auto_exclude_held_lifecycle", True)),
+            max_link_rotation_rad=float(payload.get("max_link_rotation_rad", 0.65)),
             safety_margin_m=float(payload.get("safety_margin_m", 0.008)),
             step_m=float(payload.get("step_m", 0.025)),
             unknown_policy=str(payload.get("unknown_policy", "conservative")),

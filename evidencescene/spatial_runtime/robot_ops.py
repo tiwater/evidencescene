@@ -8,7 +8,7 @@ from typing import Any
 
 import numpy as np
 
-from evidencescene.protocol.robot import EffectorState, RobotSpec, RobotState
+from evidencescene.protocol.robot import UNSET, EffectorState, RobotSpec, RobotState
 from evidencescene.spatial_runtime.types import _normalize_se3
 from evidencescene.spatial_state import (
     EntityLifecycleRecord,
@@ -20,6 +20,7 @@ from evidencescene.spatial_state import (
 from evidencescene.volumetric import (
     Capsule3D,
     EntityTrack4D,
+    OrientedBox3D,
     SweptCollisionVerdict,
     VolumetricClearanceField,
     normalize_world_capsules,
@@ -194,10 +195,24 @@ class RobotOpsMixin:
                 st_dict = dict(base_raw)
                 effs = {str(k): dict(v) if isinstance(v, Mapping) else v for k, v in (st_dict.get("effectors") or {}).items()}
             else:
-                st_dict = RobotState(robot_id=rid).to_payload()
+                st_dict = {
+                    "robot_id": rid,
+                    "base_pose_xyyaw": None,
+                    "link_capsules_world": [],
+                    "effectors": {},
+                    "timestamp_ns": None,
+                    "clock_id": None,
+                }
                 effs = {}
 
-            prev_eff = dict(effs.get(eff_id) or EffectorState().to_payload())
+            prev_eff = dict(
+                effs.get(eff_id)
+                or {
+                    "pose_se3": None,
+                    "jaw_width_m": None,
+                    "held_entity_id": None,
+                }
+            )
             prev_eff["held_entity_id"] = eid
             if effector_pose_se3 is not None:
                 prev_eff["pose_se3"] = _normalize_se3(effector_pose_se3).tolist()
@@ -253,14 +268,12 @@ class RobotOpsMixin:
             merged_base = None
             station_upd = _UNSET
 
-        if incoming.link_capsules_world:
+        if incoming.link_capsules_world is not None:
             merged_caps = [dict(c) for c in incoming.link_capsules_world]
-        elif prev_dict is not None and prev_dict.get("link_capsules_world") and (
-            incoming.effectors or incoming.base_pose_xyyaw is not None
-        ):
+        elif prev_dict is not None and prev_dict.get("link_capsules_world") is not None:
             merged_caps = [dict(c) for c in prev_dict["link_capsules_world"]]
         else:
-            merged_caps = [dict(c) for c in incoming.link_capsules_world]
+            merged_caps = []
 
         prev_effs: dict[str, dict[str, Any]] = {}
         if prev_dict is not None and isinstance(prev_dict.get("effectors"), Mapping):
@@ -285,7 +298,10 @@ class RobotOpsMixin:
                 if eff_st.jaw_width_m is not None
                 else (prev_e.get("jaw_width_m") if prev_e is not None else None)
             )
-            new_held = eff_st.held_entity_id
+            if eff_st.held_entity_id is UNSET:
+                new_held = prev_held
+            else:
+                new_held = eff_st.held_entity_id
             merged_effs[eid] = {
                 "pose_se3": pose_payload,
                 "jaw_width_m": jaw_val,
@@ -401,10 +417,12 @@ class RobotOpsMixin:
         caps = normalize_world_capsules(robot_link_capsules_world)
         effs = dict(effector_poses_world) if effector_poses_world is not None else None
         st = station_xyyaw
+        explicit_caps = robot_link_capsules_world is not None
         if robot_state is not None:
             rs = robot_state if isinstance(robot_state, RobotState) else RobotState.from_payload(robot_state)
-            if not caps and rs.link_capsules_world:
+            if not explicit_caps and rs.link_capsules_world is not None:
                 caps = normalize_world_capsules(rs.link_capsules_world)
+                explicit_caps = True
             if st is None and rs.base_pose_xyyaw is not None:
                 st = rs.base_pose_xyyaw
             if rs.effectors:
@@ -413,7 +431,7 @@ class RobotOpsMixin:
                     if est.pose_se3 is not None and eid not in eff_map:
                         eff_map[eid] = np.asarray(est.pose_se3, dtype=np.float64)
                 effs = eff_map or effs
-        if not caps and robot_link_capsules_world is None:
+        if not explicit_caps:
             with self._lock:
                 head = self._store.snapshot()
                 caps = self._snapshot_robot_capsules_locked(head)
@@ -525,6 +543,14 @@ class RobotOpsMixin:
         *,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
+        held_obb: OrientedBox3D | str | None = None,
+        effector_poses_world: Sequence[np.ndarray | Sequence[Any]] | None = None,
+        held_entity_ids: Sequence[str] = (),
+        held_exclusion_radius_m: float = 0.0,
+        exclude_initial_held_volume: bool = True,
+        held_obb_frame: str = "world",
+        auto_exclude_held_lifecycle: bool = True,
+        max_link_rotation_rad: float = 0.65,
         step_m: float = 0.025,
         safety_margin_m: float = 0.008,
         exclude_entity_ids: Sequence[str] = (),
@@ -586,6 +612,39 @@ class RobotOpsMixin:
             eff_support_z = float(support_plane_z_m) if support_plane_z_m is not None else float(self._last_support_plane_z_m)
             stored_robot_capsules = self._snapshot_robot_capsules_locked(snap)
             cur = snap.cursor
+            auto_held_ids: list[str] = []
+            if bool(auto_exclude_held_lifecycle):
+                for lc_eid, lc_rec in snap.entity_lifecycles.items():
+                    if lc_rec.state == "held_by_effector":
+                        auto_held_ids.append(str(lc_eid))
+                for r_st in snap.robot_states.values():
+                    if isinstance(r_st, Mapping) and isinstance(r_st.get("effectors"), Mapping):
+                        for e_st in r_st["effectors"].values():
+                            if isinstance(e_st, Mapping) and e_st.get("held_entity_id"):
+                                auto_held_ids.append(str(e_st["held_entity_id"]))
+            resolved_held_obb: OrientedBox3D | None = None
+            resolved_held_frame = str(held_obb_frame)
+            if isinstance(held_obb, str):
+                h_eid = str(held_obb).strip()
+                if h_eid:
+                    auto_held_ids.append(h_eid)
+                    st_h = snap.entity_states_3d.get(h_eid)
+                    if st_h is not None:
+                        resolved_held_obb = st_h.obb
+                        resolved_held_frame = "world"
+                    else:
+                        lc_h = snap.entity_lifecycles.get(h_eid)
+                        if lc_h is not None and isinstance(lc_h.metrics, Mapping) and lc_h.metrics.get("held_obb_local"):
+                            raw_ho = lc_h.metrics["held_obb_local"]
+                            resolved_held_obb = OrientedBox3D(
+                                center_xyz_m=tuple(float(v) for v in raw_ho["center_xyz_m"]),
+                                extents_xyz_m=tuple(float(v) for v in raw_ho["extents_xyz_m"]),
+                                rotation_3x3=tuple(tuple(float(x) for x in r) for r in raw_ho["rotation_3x3"]),
+                            )
+                            resolved_held_frame = "tool"
+            elif isinstance(held_obb, OrientedBox3D):
+                resolved_held_obb = held_obb
+            eff_held_ids = tuple(dict.fromkeys([*(str(e) for e in held_entity_ids), *auto_held_ids]))
             raw_region_mems: list[tuple[str, tuple[float, float, float, float, float, float], Mapping[str, Any]]] = []
             if bool(use_merged_region_memory) and self._store._aux_region_interiors:
                 for rid_m, hist_m in self._store._aux_region_interiors.items():
@@ -636,6 +695,13 @@ class RobotOpsMixin:
                 link_capsule_frames,
                 cursor=cur,
                 field_version=ep_ver,
+                held_obb=resolved_held_obb,
+                effector_poses_world=effector_poses_world,
+                held_entity_ids=eff_held_ids,
+                held_exclusion_radius_m=held_exclusion_radius_m,
+                exclude_initial_held_volume=exclude_initial_held_volume,
+                held_obb_frame=resolved_held_frame,
+                max_link_rotation_rad=max_link_rotation_rad,
                 step_m=step_m,
                 safety_margin_m=safety_margin_m,
                 exclude_entity_ids=exclude_entity_ids,
@@ -665,6 +731,13 @@ class RobotOpsMixin:
             link_capsule_frames,
             cursor=cur,
             field_version=target_field_version,
+            held_obb=resolved_held_obb,
+            effector_poses_world=effector_poses_world,
+            held_entity_ids=eff_held_ids,
+            held_exclusion_radius_m=held_exclusion_radius_m,
+            exclude_initial_held_volume=exclude_initial_held_volume,
+            held_obb_frame=resolved_held_frame,
+            max_link_rotation_rad=max_link_rotation_rad,
             step_m=step_m,
             safety_margin_m=safety_margin_m,
             exclude_entity_ids=exclude_entity_ids,
