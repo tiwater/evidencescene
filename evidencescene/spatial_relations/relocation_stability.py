@@ -258,6 +258,9 @@ class RelocationStabilityMixin:
         before_baseline_source = "floor_plane"
         if before_cursor is not None:
             b_cur = self._coerce_cursor(before_cursor)
+            # Distinguish SceneStore snapshot eviction (RevisionConflict) from RGB-D byte eviction
+            # (where the MVCC snapshot is still retained and archived baselines / fail-closed unknown apply).
+            self._resolve_snapshot(b_cur)
             before_rec = self._resolve_record(b_cur)
             if before_rec is not None:
                 resolved_before_cur = before_rec.cursor

@@ -1335,6 +1335,9 @@ class LifecycleRoiMixin:
             raise ValueError("radius_m must be a positive finite float")
         center_t = (float(center[0]), float(center[1]), float(center[2]))
 
+        self._resolve_snapshot(before_cursor)
+        if after_cursor is not None:
+            self._resolve_snapshot(after_cursor)
         before_rec = self._resolve_record(before_cursor)
         after_rec = self._resolve_record(after_cursor)
         rt_ref_roi = self._runtime

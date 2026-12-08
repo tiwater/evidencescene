@@ -51,9 +51,11 @@ import math
 from typing import Sequence
 from evidencescene import (
     IngestConfig,
+    LiftEvacuationCheck,
     ReceptacleSpec,
     RelocateEntity,
     RelocationCheck,
+    RobotState,
     RoiChangeQuery,
 )
 from evidencescene.affordance import AffordanceAnalyzer
@@ -1523,6 +1525,140 @@ def test_v48_es_wk8_byte_eviction_archived_baselines_fail_closed_and_no_pin_alia
             sc.queries.changes(
                 before_cursor=pre_place_cur,
                 roi=RoiChangeQuery(center_xyz_m=(0.24, 0.0, 0.02), radius_m=0.04),
+            )
+    finally:
+        client.close()
+
+
+def test_lift_evacuation_distinguishes_rgbd_byte_eviction_from_store_eviction() -> None:
+    """LiftEvacuationCheck succeeds when retained, fails closed on RGB-D byte eviction, and raises RevisionConflict on Store/epoch eviction."""
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    try:
+        block_box = ((-0.04, 0.04, -0.04, 0.04, 0.0, 0.065), (225, 110, 45), "table_block")
+        ref_xyz = (0.0, 0.0, 0.032)
+        sc = client.open_scene(
+            "lift_evac_eviction_boundaries",
+            max_retained_rgbd_revisions=32,
+            max_retained_rgbd_bytes=1_500_000,
+        )
+        ingest_cfg = IngestConfig(stride=2, enable_clearance_field=False)
+        plane_h = PlaneHint.horizontal(0.0)
+
+        def _two_cam(boxes_arg, ts_ns: int, salt: int):
+            f_h, _ = _render_scene(
+                "head",
+                cam_pos=(0.0, -0.44, 0.56),
+                target=(0.0, 0.0, 0.03),
+                boxes=boxes_arg,
+                mount="head",
+                observation_ns=ts_ns,
+                salt_px=salt,
+            )
+            f_w, _ = _render_scene(
+                "wrist",
+                cam_pos=(0.14, -0.26, 0.48),
+                target=(0.0, 0.0, 0.03),
+                boxes=boxes_arg,
+                mount="wrist",
+                observation_ns=ts_ns,
+                salt_px=salt + 100,
+            )
+            return [f_h, f_w]
+
+        # 1. Retained positive control: ingest an initial baseline frame (rev 1, retained as epoch baseline),
+        #    then capture before_cursor at rev 2 (block present) and lift away at rev 3 -> observed_free.
+        sc.writer.ingest_frames(_two_cam([block_box], 500_000, salt=0), config=ingest_cfg, plane_hint=plane_h)
+        r_before = sc.writer.ingest_frames(_two_cam([block_box], 1_000_000, salt=1), config=ingest_cfg, plane_hint=plane_h)
+        r_lifted = sc.writer.ingest_frames(_two_cam([], 2_000_000, salt=2), config=ingest_cfg, plane_hint=plane_h)
+        v_pos = sc.queries.verify(
+            LiftEvacuationCheck(
+                reference_point_xyz_m=ref_xyz,
+                before_cursor=r_before.cursor,
+                after_cursor=r_lifted.cursor,
+            )
+        )
+        assert v_pos.status == "observed_free", v_pos
+        assert v_pos.passed is True, v_pos
+        assert len(v_pos.details["evacuated_cameras"]) >= 1, v_pos.details
+
+        # 2. RGB-D byte eviction while SceneStore still retains r_before.cursor -> structured fail-closed (no RevisionConflict).
+        for step in range(3, 15):
+            sc.writer.ingest_frames(
+                _two_cam([], step * 1_000_000, salt=step),
+                config=ingest_cfg,
+                plane_hint=plane_h,
+            )
+        rt = svc.get_runtime("lift_evac_eviction_boundaries")
+        stats = rt.rgbd_retention_stats()
+        assert stats["evicted_for_bytes"] >= 1, stats
+        assert rt.store.snapshot_at(r_before.cursor) is not None
+        with rt._lock:
+            assert rt._lookup_rgbd_views_locked(r_before.cursor) is None
+
+        v_byte_evicted = sc.queries.verify(
+            LiftEvacuationCheck(
+                reference_point_xyz_m=ref_xyz,
+                before_cursor=r_before.cursor,
+            )
+        )
+        assert v_byte_evicted.status == "occluded_unknown", v_byte_evicted
+        assert v_byte_evicted.passed is False
+        assert v_byte_evicted.reason == "evicted_rgbd_views_for_cursor", v_byte_evicted
+        assert v_byte_evicted.details["hardware_approval"] is False
+
+        # 3. Same-epoch SceneStore snapshot eviction (> max_retained_snapshots lightweight commits) -> RevisionConflict!
+        max_snaps = int(rt.store._max_retained_snapshots)
+        for i in range(max_snaps + 5):
+            sc.writer.update_robot(
+                RobotState(
+                    robot_id="default",
+                    timestamp_ns=20_000_000 + i * 1_000,
+                    clock_id="sim_clock",
+                )
+            )
+        assert rt.store.snapshot_at(r_before.cursor) is None
+        with pytest.raises(RevisionConflict):
+            sc.queries.verify(
+                LiftEvacuationCheck(
+                    reference_point_xyz_m=ref_xyz,
+                    before_cursor=r_before.cursor,
+                )
+            )
+        with pytest.raises(RevisionConflict):
+            sc.queries.changes(
+                before_cursor=r_before.cursor,
+                roi=RoiChangeQuery(center_xyz_m=ref_xyz, radius_m=0.04),
+            )
+        with pytest.raises(RevisionConflict):
+            rt.assess_local_roi_change(ref_xyz, 0.04, before_cursor=r_before.cursor)
+        with pytest.raises(RevisionConflict):
+            sc.queries.verify(
+                RelocationCheck(
+                    entity_id="table_block",
+                    target_xyz_m=ref_xyz,
+                    before_cursor=r_before.cursor,
+                )
+            )
+
+        # 4. Cross-epoch reset() -> RevisionConflict even for a cursor that was retained at head prior to reset.
+        r_prev_head = sc.writer.ingest_frames(
+            _two_cam([block_box], 50_000_000, salt=50),
+            config=ingest_cfg,
+            plane_hint=plane_h,
+        )
+        sc.reset(reason="lift_evac_epoch_boundary")
+        sc.writer.ingest_frames(
+            _two_cam([], 60_000_000, salt=60),
+            config=ingest_cfg,
+            plane_hint=plane_h,
+        )
+        with pytest.raises(RevisionConflict):
+            sc.queries.verify(
+                LiftEvacuationCheck(
+                    reference_point_xyz_m=ref_xyz,
+                    before_cursor=r_prev_head.cursor,
+                )
             )
     finally:
         client.close()

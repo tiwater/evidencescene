@@ -570,6 +570,10 @@ class VerificationLifecycleMixin:
                 raise RevisionConflict("before_cursor belongs to a different or reset scene epoch", cursor=snap.cursor)
             if a_cur.scene_id != snap.cursor.scene_id or a_cur.epoch != snap.cursor.epoch:
                 raise RevisionConflict("after_cursor belongs to a different or reset scene epoch", cursor=snap.cursor)
+            b_snap = snap if b_cur == snap.cursor else self._store.snapshot_at(b_cur)
+            a_snap = snap if a_cur == snap.cursor else self._store.snapshot_at(a_cur)
+            if b_snap is None or a_snap is None:
+                raise RevisionConflict("Requested snapshot cursor has been evicted from SceneStore", cursor=snap.cursor)
             b_ephem = (int(b_cur.epoch), int(b_cur.revision)) in self._ephemeral_cursor_keys or (
                 isinstance(before_cursor, Mapping)
                 and (

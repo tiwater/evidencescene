@@ -26,7 +26,9 @@ from evidencescene import (
     PlaneHint,
     ReachCapabilitySpec,
     ReceptacleSpec,
+    RelocationCheck,
     RobotState,
+    RoiChangeQuery,
     SceneClient,
     SceneCursor,
     SceneHTTPServer,
@@ -1197,4 +1199,288 @@ def test_entity_states_top_level_label_ambiguity_support_plane_and_camera_ids() 
             assert isinstance(st["label_ambiguity"], bool)
     finally:
         svc.shutdown()
+
+
+def test_http_shm_cursor_pin_unpin_reclamation_and_eviction_boundaries() -> None:
+    """Public HTTP+SHM wire transport enforces pin survival, non-aliasing, post-unpin reclamation, and Store vs RGB-D eviction."""
+    svc = SceneService()
+    bx0, bx1, by0, by1 = 0.14, 0.34, -0.09, 0.09
+    wt = 0.015
+    slot_walls = [
+        {"id": "w0", "bounds": (bx0, bx1, by0, by0 + wt, 0.0, 0.075), "rgb": (90, 120, 165)},
+        {"id": "w1", "bounds": (bx0, bx1, by1 - wt, by1, 0.0, 0.075), "rgb": (90, 120, 165)},
+        {"id": "w2", "bounds": (bx0, bx0 + wt, by0 + wt, by1 - wt, 0.0, 0.075), "rgb": (90, 120, 165)},
+        {"id": "w3", "bounds": (bx1 - wt, bx1, by0 + wt, by1 - wt, 0.0, 0.075), "rgb": (90, 120, 165)},
+    ]
+    block_outside = {"id": "block", "bounds": (-0.08, -0.02, -0.03, 0.03, 0.0, 0.055), "rgb": (225, 170, 50)}
+    block_inside = {"id": "block", "bounds": (0.21, 0.27, -0.03, 0.03, 0.0, 0.055), "rgb": (225, 170, 50)}
+    block_outside_xyz = (-0.05, 0.0, 0.028)
+    slot_center_xyz = (0.24, 0.0, 0.028)
+
+    def _two_cam_frames(boxes_arg: list[dict[str, Any]], ts_ns: int, salt: int) -> list[CalibratedRGBDFrame]:
+        obs_h, _ = render_box_scene_rgbd(
+            camera_id="head",
+            cam_pos=(0.10, -0.40, 0.58),
+            target=(0.14, 0.0, 0.03),
+            boxes=boxes_arg,
+            camera_role="head",
+            observation_ns=ts_ns,
+        )
+        obs_w, _ = render_box_scene_rgbd(
+            camera_id="wrist",
+            cam_pos=(0.22, -0.10, 0.50),
+            target=(0.20, 0.0, 0.03),
+            boxes=boxes_arg,
+            camera_role="wrist",
+            observation_ns=ts_ns,
+        )
+        out: list[CalibratedRGBDFrame] = []
+        for idx_c, obs in enumerate((obs_h, obs_w)):
+            rgb_s = obs.rgb.copy()
+            rgb_s[0, 0, 0] = int(((salt + idx_c * 101) * 37 + 11) % 251)
+            rgb_s[0, 1, 1] = int(((salt + idx_c * 101) * 53 + 7) % 251)
+            fr = obs.to_calibrated_frame()
+            out.append(replace(fr, rgb_u8=rgb_s))
+        return out
+
+    with SceneHTTPServer(svc, host="127.0.0.1", port=0) as srv:
+        client = SceneClient.connect(srv.url, use_shm=True)
+        try:
+            assert client.is_local is False
+            assert client._transport.use_shm is True
+
+            # Each 2-cam 160x120 ingest is ~269 KB; 1.4 MB retains ~5 ingests and byte-evicts earlier unpinned revisions.
+            sc = client.open_scene(
+                "http_shm_pin_eviction",
+                max_retained_rgbd_revisions=32,
+                max_retained_rgbd_bytes=1_400_000,
+                max_pinned_cursors=2,
+            )
+            ingest_cfg = IngestConfig(stride=2, enable_clearance_field=False)
+            plane_h = PlaneHint.horizontal(0.0)
+
+            # Ingest initial epoch baseline frame (rev 1), then capture pinned milestone at rev 2 so post-unpin
+            # reclamation proves BOTH RGB-D pool AND SceneStore snapshot pin release (zero retention leak).
+            sc.writer.ingest_frames(
+                _two_cam_frames(slot_walls + [block_outside], 500_000, salt=0),
+                config=ingest_cfg,
+                plane_hint=plane_h,
+            )
+            r1 = sc.writer.ingest_frames(
+                _two_cam_frames(slot_walls + [block_outside], 1_000_000, salt=1),
+                config=ingest_cfg,
+                plane_hint=plane_h,
+            )
+            c_pin = r1.cursor
+            pin_res = sc.pin_cursor(c_pin, label="milestone_before")
+            assert pin_res.data["pinned"] is True
+            assert pin_res.data["pinned_count"] == 1
+
+            sc.writer.upsert_receptacle(
+                ReceptacleSpec(
+                    receptacle_id="tray_slot",
+                    mode="container",
+                    bounds_xy_m=(bx0, bx1, by0, by1),
+                    floor_z_m=0.0,
+                    rim_z_m=0.075,
+                    wall_peel_m=0.016,
+                )
+            )
+
+            # Capture an unpinned baseline cursor (step 4) and also verify label=None pin/unpin round-trip over HTTP.
+            c_unpinned: SceneCursor | None = None
+            for step in range(2, 5):
+                ri = sc.writer.ingest_frames(
+                    _two_cam_frames(slot_walls + [block_outside], step * 1_000_000, salt=step),
+                    config=ingest_cfg,
+                    plane_hint=plane_h,
+                )
+                if step == 3:
+                    p_tmp = sc.pin_cursor(ri.cursor)
+                    assert p_tmp.data["pinned"] is True and p_tmp.data["pinned_count"] == 2
+                    u_tmp = sc.unpin_cursor(ri.cursor)
+                    assert u_tmp.data["unpinned"] is True and u_tmp.data["pinned_count"] == 1
+                if step == 4:
+                    c_unpinned = ri.cursor
+            assert c_unpinned is not None
+
+            # Ingest enough distinct frames over HTTP+SHM to byte-evict c_unpinned while c_pin remains pinned.
+            for step in range(5, 16):
+                sc.writer.ingest_frames(
+                    _two_cam_frames(slot_walls + [block_outside], step * 1_000_000, salt=step),
+                    config=ingest_cfg,
+                    plane_hint=plane_h,
+                )
+
+            # Move block from outside into tray_slot over HTTP+SHM.
+            r_after = sc.writer.ingest_frames(
+                _two_cam_frames(slot_walls + [block_inside], 20_000_000, salt=20),
+                config=ingest_cfg,
+                plane_hint=plane_h,
+            )
+            c_after = r_after.cursor
+
+            rt = svc.get_runtime("http_shm_pin_eviction")
+            stats_before_unpin = rt.rgbd_retention_stats()
+            assert stats_before_unpin["evicted_for_bytes"] >= 4, stats_before_unpin
+            assert rt.store.snapshot_at(c_pin) is not None
+            assert rt.store.snapshot_at(c_unpinned) is not None
+
+            # --- Phase 1: BEFORE unpin_cursor(c_pin) over HTTP+SHM ---
+            # 1a. Pinned c_pin survived RGB-D byte eviction cleanly across all three query types.
+            rel_pin = sc.queries.verify(
+                RelocationCheck(entity_id="block", region_id="tray_slot", before_cursor=c_pin)
+            )
+            assert rel_pin.status == "verified", rel_pin
+            assert rel_pin.passed is True
+            assert rel_pin.metrics["before_cursor_baseline_source"] == "retained_rgbd"
+
+            evac_pin = sc.queries.verify(
+                LiftEvacuationCheck(reference_point_xyz_m=block_outside_xyz, before_cursor=c_pin)
+            )
+            assert evac_pin.status == "observed_free", evac_pin
+            assert evac_pin.passed is True
+
+            chg_pin = sc.queries.changes(
+                before_cursor=c_pin,
+                roi=RoiChangeQuery(center_xyz_m=slot_center_xyz, radius_m=0.04),
+            )
+            assert chg_pin.roi_change is not None
+            assert chg_pin.roi_change["status"] == "changed", chg_pin.roi_change
+
+            # 1b. Unpinned byte-evicted c_unpinned uses archived heightfield for registered receptacle,
+            #     and fails closed structurally everywhere else (NO pin aliasing to c_pin!).
+            rel_arch = sc.queries.verify(
+                RelocationCheck(entity_id="block", region_id="tray_slot", before_cursor=c_unpinned)
+            )
+            assert rel_arch.status == "verified", rel_arch
+            assert rel_arch.passed is True
+            assert rel_arch.metrics["before_cursor_rgbd_evicted"] is True
+            assert rel_arch.metrics["before_cursor_baseline_source"] == "archived_region_heightfield"
+
+            rel_unreg = sc.queries.verify(
+                RelocationCheck(entity_id="block", target_xyz_m=slot_center_xyz, before_cursor=c_unpinned)
+            )
+            assert rel_unreg.status == "unknown", rel_unreg
+            assert rel_unreg.passed is False
+            assert rel_unreg.reason == "before_cursor_evicted"
+            assert rel_unreg.reobservation_hint is not None
+
+            evac_unpinned = sc.queries.verify(
+                LiftEvacuationCheck(reference_point_xyz_m=block_outside_xyz, before_cursor=c_unpinned)
+            )
+            assert evac_unpinned.status == "occluded_unknown", evac_unpinned
+            assert evac_unpinned.passed is False
+            assert evac_unpinned.reason == "evicted_rgbd_views_for_cursor"
+
+            chg_unpinned = sc.queries.changes(
+                before_cursor=c_unpinned,
+                roi=RoiChangeQuery(center_xyz_m=slot_center_xyz, radius_m=0.04),
+            )
+            assert chg_unpinned.roi_change is not None
+            assert chg_unpinned.roi_change["status"] == "unavailable", chg_unpinned.roi_change
+            assert chg_unpinned.roi_change["reason"] == "evicted_rgbd_views_for_cursor"
+            assert chg_unpinned.roi_change["metrics"]["before_cursor_evicted"] is True
+
+            # Attempting to pin an already RGB-D-evicted cursor over HTTP raises RevisionConflict.
+            with pytest.raises(RevisionConflict):
+                sc.pin_cursor(c_unpinned, label="too_late")
+
+            # --- Phase 2: AFTER unpin_cursor(c_pin) over HTTP+SHM ---
+            unp = sc.unpin_cursor(c_pin)
+            assert unp.data["unpinned"] is True
+            assert unp.data["pinned_count"] == 0
+            assert sc.pinned_cursors() == []
+
+            # Ingest one more distinct frame so byte budget definitely reclaims formerly pinned c_pin (no leak).
+            sc.writer.ingest_frames(
+                _two_cam_frames(slot_walls + [block_inside], 21_000_000, salt=21),
+                config=ingest_cfg,
+                plane_hint=plane_h,
+            )
+            assert rt.store.snapshot_at(c_pin) is not None
+            with rt._lock:
+                assert rt._lookup_rgbd_views_locked(c_pin) is None
+
+            evac_after_unpin = sc.queries.verify(
+                LiftEvacuationCheck(reference_point_xyz_m=block_outside_xyz, before_cursor=c_pin)
+            )
+            assert evac_after_unpin.status == "occluded_unknown", evac_after_unpin
+            assert evac_after_unpin.passed is False
+            assert evac_after_unpin.reason == "evicted_rgbd_views_for_cursor"
+
+            chg_after_unpin = sc.queries.changes(
+                before_cursor=c_pin,
+                roi=RoiChangeQuery(center_xyz_m=slot_center_xyz, radius_m=0.04),
+            )
+            assert chg_after_unpin.roi_change is not None
+            assert chg_after_unpin.roi_change["status"] == "unavailable", chg_after_unpin.roi_change
+            assert chg_after_unpin.roi_change["reason"] == "evicted_rgbd_views_for_cursor"
+
+            rel_unreg_after_unpin = sc.queries.verify(
+                RelocationCheck(entity_id="block", target_xyz_m=slot_center_xyz, before_cursor=c_pin)
+            )
+            assert rel_unreg_after_unpin.status == "unknown", rel_unreg_after_unpin
+            assert rel_unreg_after_unpin.reason == "before_cursor_evicted"
+
+            with pytest.raises(RevisionConflict):
+                sc.pin_cursor(c_pin, label="repin_after_reclaim")
+
+            # --- Phase 3: SceneStore snapshot eviction vs RGB-D byte eviction + cross-epoch reset over HTTP+SHM ---
+            max_snaps = int(rt.store._max_retained_snapshots)
+            for i in range(max_snaps + 5):
+                sc.writer.update_robot(
+                    RobotState(
+                        robot_id="default",
+                        timestamp_ns=30_000_000 + i * 1_000,
+                        clock_id="sim_clock",
+                    )
+                )
+            assert rt.store.snapshot_at(c_unpinned) is None
+            assert rt.store.snapshot_at(c_pin) is None
+
+            with pytest.raises(RevisionConflict):
+                sc.queries.verify(
+                    RelocationCheck(entity_id="block", region_id="tray_slot", before_cursor=c_unpinned)
+                )
+            with pytest.raises(RevisionConflict):
+                sc.queries.verify(
+                    LiftEvacuationCheck(reference_point_xyz_m=block_outside_xyz, before_cursor=c_unpinned)
+                )
+            with pytest.raises(RevisionConflict):
+                sc.queries.changes(
+                    before_cursor=c_unpinned,
+                    roi=RoiChangeQuery(center_xyz_m=slot_center_xyz, radius_m=0.04),
+                )
+            with pytest.raises(RevisionConflict):
+                sc.queries.entities(at_cursor=c_unpinned)
+
+            # Cross-epoch reset over HTTP+SHM invalidates prior-epoch head cursor across all queries.
+            r_pre_reset = sc.writer.ingest_frames(
+                _two_cam_frames(slot_walls + [block_outside], 40_000_000, salt=40),
+                config=ingest_cfg,
+                plane_hint=plane_h,
+            )
+            sc.reset(reason="http_epoch_boundary")
+            sc.writer.ingest_frames(
+                _two_cam_frames(slot_walls + [block_inside], 50_000_000, salt=50),
+                config=ingest_cfg,
+                plane_hint=plane_h,
+            )
+            with pytest.raises(RevisionConflict):
+                sc.queries.verify(
+                    RelocationCheck(entity_id="block", target_xyz_m=slot_center_xyz, before_cursor=r_pre_reset.cursor)
+                )
+            with pytest.raises(RevisionConflict):
+                sc.queries.verify(
+                    LiftEvacuationCheck(reference_point_xyz_m=block_outside_xyz, before_cursor=r_pre_reset.cursor)
+                )
+            with pytest.raises(RevisionConflict):
+                sc.queries.changes(
+                    before_cursor=r_pre_reset.cursor,
+                    roi=RoiChangeQuery(center_xyz_m=slot_center_xyz, radius_m=0.04),
+                )
+            assert c_after.epoch < sc.cursor.epoch
+        finally:
+            client.close()
 

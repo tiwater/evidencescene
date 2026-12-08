@@ -2735,6 +2735,132 @@ def test_v451_far_plane_fail_closed_controls_dropout_exclude_and_dead_frame() ->
         client.close()
 
 
+def test_far_plane_invalid_mask_negative_and_out_of_range_depth_fail_closed() -> None:
+    """Under far_plane_is_free_space=True, only valid raw NaN/+inf rays certify clear; masked/invalid depth stays unknown."""
+    cube = ((0.18, 0.23, -0.025, 0.025, 0.0, 0.055), (220, 60, 48))
+    cam_pos = (-0.28, -0.22, 0.22)
+    target = (0.20, 0.0, 0.06)
+    table_xy = (0.08, 0.34, -0.12, 0.12)
+    corr_start = (0.205, 0.0, 0.20)
+    corr_end = (0.205, 0.0, 0.10)
+    tool_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.03), 0.015)
+
+    # Reference frame with finite tabletop + cube foreground and open backdrop so valid foreground count is >> 16
+    f_ref = _render_open_backdrop_scene(
+        "head",
+        cam_pos=cam_pos,
+        target=target,
+        table_xy=table_xy,
+        boxes=[cube],
+        max_depth_m=4.0,
+        backdrop_value=float("nan"),
+        far_plane_is_free_space=True,
+        observation_ns=1_000_000,
+    )
+    fg_mask = np.isfinite(f_ref.depth_m) & (f_ref.depth_m >= f_ref.min_depth_m) & (f_ref.depth_m <= f_ref.max_depth_m)
+    assert int(np.count_nonzero(fg_mask)) >= 1000
+    all_valid = np.ones_like(fg_mask, dtype=bool)
+    # Foreground pixels remain valid so has_verified_finite_foreground_depth() stays True,
+    # while open-backdrop pixels are explicitly marked valid_mask=False.
+    fg_only_valid = fg_mask.copy()
+
+    positive_cases = [
+        ("pos_valid_nan", float("nan"), all_valid, 10_000_000),
+        ("pos_valid_posinf", float("inf"), all_valid, 20_000_000),
+    ]
+    negative_cases = [
+        ("neg_masked_nan", float("nan"), fg_only_valid, 30_000_000),
+        ("neg_masked_posinf", float("inf"), fg_only_valid, 40_000_000),
+        ("neg_neginf", float("-inf"), all_valid, 50_000_000),
+        ("neg_negative_finite", -0.5, all_valid, 60_000_000),
+        ("neg_out_of_range_gt_max_depth", 6.0, all_valid, 70_000_000),
+    ]
+
+    client = SceneClient.in_process(SceneService())
+    try:
+        for name, backdrop_val, vmask, ts_ns in positive_cases:
+            frame = _render_open_backdrop_scene(
+                "head",
+                cam_pos=cam_pos,
+                target=target,
+                table_xy=table_xy,
+                boxes=[cube],
+                max_depth_m=4.0,
+                backdrop_value=backdrop_val,
+                far_plane_is_free_space=True,
+                valid_mask=vmask,
+                observation_ns=ts_ns,
+            )
+            sc = client.open_scene(f"fp_ctrl_{name}")
+            sc.writer.ingest_frames(
+                [frame],
+                config=IngestConfig(enable_entity_graph=False),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            corr = sc.queries.check_clearance(
+                CorridorQuery(start_xyz_m=corr_start, target_xyz_m=corr_end, corridor_radius_m=0.018)
+            )
+            assert corr.status == "clear", (name, corr)
+            assert corr.metrics["far_plane_free_space_used"] is True, (name, corr.metrics)
+            assert corr.metrics["observed_free_far_plane_samples"] > 0, (name, corr.metrics)
+            assert corr.metrics["fabricated_depth"] is False, (name, corr.metrics)
+
+            sw = sc.queries.check_clearance(
+                SweptPathQuery(
+                    waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)),
+                    tool_capsule=tool_cap,
+                    held_obb=None,
+                    unknown_policy="conservative",
+                )
+            )
+            assert sw.status == "clear", (name, sw)
+            assert sw.metrics["far_plane_free_space_used"] is True, (name, sw.metrics)
+            assert sw.metrics["observed_free_far_plane_probes"] > 0, (name, sw.metrics)
+            assert sw.metrics["fabricated_depth"] is False, (name, sw.metrics)
+
+        for name, backdrop_val, vmask, ts_ns in negative_cases:
+            frame = _render_open_backdrop_scene(
+                "head",
+                cam_pos=cam_pos,
+                target=target,
+                table_xy=table_xy,
+                boxes=[cube],
+                max_depth_m=4.0,
+                backdrop_value=backdrop_val,
+                far_plane_is_free_space=True,
+                valid_mask=vmask,
+                observation_ns=ts_ns,
+            )
+            sc = client.open_scene(f"fp_ctrl_{name}")
+            sc.writer.ingest_frames(
+                [frame],
+                config=IngestConfig(enable_entity_graph=False),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            corr = sc.queries.check_clearance(
+                CorridorQuery(start_xyz_m=corr_start, target_xyz_m=corr_end, corridor_radius_m=0.018)
+            )
+            assert corr.status == "unknown", (name, corr)
+            assert corr.metrics["far_plane_free_space_used"] is False, (name, corr.metrics)
+            assert corr.metrics["observed_free_far_plane_samples"] == 0, (name, corr.metrics)
+            assert corr.metrics["fabricated_depth"] is False, (name, corr.metrics)
+
+            sw = sc.queries.check_clearance(
+                SweptPathQuery(
+                    waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)),
+                    tool_capsule=tool_cap,
+                    held_obb=None,
+                    unknown_policy="conservative",
+                )
+            )
+            assert sw.status == "unknown", (name, sw)
+            assert sw.metrics["far_plane_free_space_used"] is False, (name, sw.metrics)
+            assert sw.metrics["observed_free_far_plane_probes"] == 0, (name, sw.metrics)
+            assert sw.metrics["fabricated_depth"] is False, (name, sw.metrics)
+    finally:
+        client.close()
+
+
 
 # --- Consolidated from test_v47_lru_eviction_revolute_and_swept_clearance.py ---
 
