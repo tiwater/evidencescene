@@ -1,47 +1,33 @@
-"""6-DoF grasp synthesis, rim-pinch, standing parallax, reach envelopes, mask collars, and intent canonicalization."""
+"""6-DoF grasp synthesis, rim-pinch, standing parallax, reach envelopes, mask collars, and geometric contact modes."""
 
 from __future__ import annotations
 
 import math
-import threading
+from typing import Any, Sequence
+
 import numpy as np
-from evidencescene.affordance import GRASP_FRAME_CONVENTION
-from evidencescene.client import SceneClient
-from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
-from evidencescene.service import SceneHTTPServer, SceneService
-from evidencescene.spatial_runtime import PlaneHint
-from evidencescene.volumetric import Capsule3D
 import pytest
-from evidencescene.volumetric.clearance_field import Capsule3D
-from evidencescene.volumetric.entity_graph import EntityMaskHint2D
-import time
-from evidencescene.volumetric.clearance_field import Capsule3D, mask_points_in_world_capsules
-from evidencescene.volumetric.entity_graph import CalibratedViewAdapter, build_volumetric_entity_graph
-from typing import Sequence
-from evidencescene.affordance import AffordanceAnalyzer, canonicalize_affordance_intent
-from evidencescene.primitives import CalibratedRGBDFrame
-from evidencescene.spatial_state import RevisionConflict
-from evidencescene.spatial_runtime import Capsule3D, PlaneHint
 from scipy import ndimage
-from evidencescene.service import SceneService
-from evidencescene.spatial_relations import CalibratedCameraObservation, reconstruct_entity_geometry_from_rgbd
-from pathlib import Path
-from typing import Any
+
 from evidencescene import (
     CalibratedRGBDFrame,
-    EvidenceSceneRuntime,
+    GripperSpec,
+    IngestConfig,
+    InvalidRequestError,
     PlaneHint,
+    ReachCapabilitySpec,
     SceneClient,
     SceneService,
+    TrackConfig,
 )
+from evidencescene.affordance import (
+    CONTACT_MODES,
+    GRASP_FRAME_CONVENTION,
+    AffordanceAnalyzer,
+    validate_contact_mode,
+)
+from evidencescene.spatial_relations import CalibratedCameraObservation, reconstruct_entity_geometry_from_rgbd
 from evidencescene.volumetric import EntityMaskHint2D
-from evidencescene.perception.sam3_segmenter import (
-    ConceptDetection,
-    ExternalBoxProposal,
-    SAM3ConceptSegmenter,
-    suppress_cross_concept_splits,
-)
-from evidencescene.protocol.requests import ReachCapabilitySpec
 
 
 # --- Consolidated from test_v41_part_a_grasp_and_receptacles.py ---
@@ -165,22 +151,28 @@ def test_p0_1_thin_edge_pinch_6dof_frame_and_jaw_width_overflow() -> None:
     wide_box = ((0.06, 0.20, -0.07, 0.07, 0.0, 0.060), (195, 70, 55))
     f_l = _render_frame("cam_l", cam_pos=(-0.22, -0.35, 0.55), target=(0.02, 0.0, 0.02), boxes=[fork_box, wide_box])
     f_r = _render_frame("cam_r", cam_pos=(0.24, 0.32, 0.55), target=(0.02, 0.0, 0.02), boxes=[fork_box, wide_box])
-    scene.writer.ingest_frames([f_l, f_r], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_clearance_field=True)
+    scene.writer.ingest_frames(
+        [f_l, f_r],
+        config=IngestConfig(stride=1, enable_clearance_field=True),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
 
     # Thin fork -> thin_edge_pinch with right-handed 6-DoF pose under plus_z_approach_plus_x_jaw
-    res_fork = scene.queries.entity_affordances(
+    res_fork = scene.queries.propose_contacts(
         "fork",
         seed_world_xyz_m=(-0.095, 0.0, 0.008),
-        max_jaw_width_m=0.080,
-        finger_thickness_m=0.014,
-        min_grasp_depth_m=0.008,
-        check_neighbor_clearance=True,
+        gripper_override=GripperSpec(
+            max_jaw_width_m=0.080,
+            finger_thickness_m=0.014,
+            min_grasp_depth_m=0.008,
+        ),
     )
-    assert res_fork["decision"] == "ready"
-    assert res_fork["ungraspable_exceeds_jaw_width"] is False
-    assert res_fork["grasp_frame_convention"] == GRASP_FRAME_CONVENTION
-    best = res_fork["best_proposal"]
+    assert res_fork.status == "ready"
+    assert res_fork.ungraspable_exceeds_jaw_width is False
+    assert res_fork.metrics["grasp_frame_convention"] == GRASP_FRAME_CONVENTION
+    best = res_fork.best_candidate
     assert best is not None
+    assert best["grasp_frame_convention"] == GRASP_FRAME_CONVENTION
     assert best["grasp_mode"] == "thin_edge_pinch"
     assert best["neighbor_clearance_decision"] == "clear"
     T = np.asarray(best["grasp_pose_4x4"], dtype=np.float64)
@@ -191,25 +183,25 @@ def test_p0_1_thin_edge_pinch_6dof_frame_and_jaw_width_overflow() -> None:
     assert abs(T[1, 0]) > 0.85
 
     # Wide solid block with explicit max_jaw_width_m=0.080 -> ungraspable_exceeds_jaw_width=True
-    res_wide = scene.queries.entity_affordances(
+    res_wide = scene.queries.propose_contacts(
         "wide_block",
         seed_world_xyz_m=(0.13, 0.0, 0.055),
-        max_jaw_width_m=0.080,
-        finger_thickness_m=0.015,
-        check_neighbor_clearance=True,
+        gripper_override=GripperSpec(
+            max_jaw_width_m=0.080,
+            finger_thickness_m=0.015,
+        ),
     )
-    assert res_wide["decision"] == "insufficient_grasp_geometry"
-    assert res_wide["ungraspable_exceeds_jaw_width"] is True
-    assert res_wide["reason"] == "ungraspable_exceeds_jaw_width"
-    assert res_wide["proposals"] == []
+    assert res_wide.status == "insufficient_grasp_geometry"
+    assert res_wide.ungraspable_exceeds_jaw_width is True
+    assert res_wide.reason == "ungraspable_exceeds_jaw_width"
+    assert res_wide.candidates == ()
 
     # Tweak #1 backward compatibility: omitting max_jaw_width_m NEVER triggers ungraspable_exceeds_jaw_width
-    res_wide_default = scene.queries.entity_affordances(
+    res_wide_default = scene.queries.propose_contacts(
         "wide_block",
         seed_world_xyz_m=(0.13, 0.0, 0.055),
-        check_neighbor_clearance=True,
     )
-    assert res_wide_default["ungraspable_exceeds_jaw_width"] is False
+    assert res_wide_default.ungraspable_exceeds_jaw_width is False
 
 
 def test_p0_1_hollow_rim_narrow_jaw_neighbor_pruning_and_unchecked_fallback() -> None:
@@ -223,26 +215,31 @@ def test_p0_1_hollow_rim_narrow_jaw_neighbor_pruning_and_unchecked_fallback() ->
     overhang_bar = ((0.065, 0.125, -0.045, 0.045, 0.165, 0.195), (100, 110, 130))
     f_top = _render_frame("top", cam_pos=(0.0, -0.04, 0.62), target=(0.02, 0.0, 0.04), boxes=[overhang_bar], hollow_cyls=[bowl])
     f_side = _render_frame("side", cam_pos=(-0.30, -0.25, 0.52), target=(0.02, 0.0, 0.04), boxes=[overhang_bar], hollow_cyls=[bowl])
-    scene.writer.ingest_frames([f_top, f_side], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_clearance_field=True)
+    scene.writer.ingest_frames(
+        [f_top, f_side],
+        config=IngestConfig(stride=1, enable_clearance_field=True),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
 
     # 16 cm bowl with max_jaw_width_m=0.080 MUST still yield rim_pinch (12 mm wall fits 80 mm jaw!)
-    res = scene.queries.entity_affordances(
+    res = scene.queries.propose_contacts(
         "large_bowl",
         seed_world_xyz_m=(0.0, 0.0, 0.070),
-        max_jaw_width_m=0.080,
-        finger_thickness_m=0.014,
-        min_grasp_depth_m=0.014,
-        check_neighbor_clearance=True,
+        gripper_override=GripperSpec(
+            max_jaw_width_m=0.080,
+            finger_thickness_m=0.014,
+            min_grasp_depth_m=0.014,
+        ),
     )
-    assert res["decision"] == "ready"
-    assert res["ungraspable_exceeds_jaw_width"] is False
-    best = res["best_proposal"]
+    assert res.status == "ready"
+    assert res.ungraspable_exceeds_jaw_width is False
+    best = res.best_candidate
     assert best is not None
     assert best["grasp_mode"] == "rim_pinch"
     assert best["neighbor_clearance_decision"] == "clear"
     # Selected rim grasp must stay away from the +X neighbor obstacle (x < 0.065)
     assert best["grasp_xyz_m"][0] < 0.065
-    assert res["metrics"]["neighbor_clearance_checked"] is True
+    assert res.metrics["neighbor_clearance_checked"] is True
 
     # Flanking 3D clutter along +/-X next to a 4 cm target cube: ClearanceField MUST prune the colliding
     # X-closing jaw yaw (neighbor_blocked_count >= 1) and rotate the gripper to close cleanly along Y!
@@ -252,31 +249,41 @@ def test_p0_1_hollow_rim_narrow_jaw_neighbor_pruning_and_unchecked_fallback() ->
     flank_neg = ((-0.080, -0.036, -0.035, 0.035, 0.0, 0.11), (90, 110, 140))
     fc1 = _render_frame("c1", cam_pos=(0.0, -0.35, 0.55), target=(0.0, 0.0, 0.03), boxes=[target_cube, flank_pos, flank_neg])
     fc2 = _render_frame("c2", cam_pos=(0.0, 0.35, 0.55), target=(0.0, 0.0, 0.03), boxes=[target_cube, flank_pos, flank_neg])
-    scene_clutter.writer.ingest_frames([fc1, fc2], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_clearance_field=True)
-    res_clutter = scene_clutter.queries.entity_affordances(
+    scene_clutter.writer.ingest_frames(
+        [fc1, fc2],
+        config=IngestConfig(stride=1, enable_clearance_field=True),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
+    res_clutter = scene_clutter.queries.propose_contacts(
         "cube",
         seed_world_xyz_m=(0.0, 0.0, 0.050),
-        max_jaw_width_m=0.080,
-        finger_thickness_m=0.015,
-        check_neighbor_clearance=True,
+        gripper_override=GripperSpec(
+            max_jaw_width_m=0.080,
+            finger_thickness_m=0.015,
+        ),
     )
-    assert res_clutter["decision"] == "ready"
-    assert res_clutter["metrics"]["neighbor_blocked_count"] >= 1
-    T_cl = np.asarray(res_clutter["best_proposal"]["grasp_pose_4x4"], dtype=np.float64)
+    assert res_clutter.status == "ready"
+    assert res_clutter.metrics["neighbor_blocked_count"] >= 1
+    assert res_clutter.best_candidate is not None
+    T_cl = np.asarray(res_clutter.best_candidate["grasp_pose_4x4"], dtype=np.float64)
     assert abs(T_cl[1, 0]) > 0.85  # jaw-closing +X rotated to clear Y corridor!
 
     # Tweak #1: when enable_clearance_field=False, degrade cleanly to neighbor_clearance_decision="unchecked"
     scene_nocf = client.open_scene("grasp_no_cf")
-    scene_nocf.writer.ingest_frames([f_top, f_side], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_clearance_field=False)
-    res_nocf = scene_nocf.queries.entity_affordances(
+    scene_nocf.writer.ingest_frames(
+        [f_top, f_side],
+        config=IngestConfig(stride=1, enable_clearance_field=False),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
+    res_nocf = scene_nocf.queries.propose_contacts(
         "large_bowl",
         seed_world_xyz_m=(0.0, 0.0, 0.070),
-        max_jaw_width_m=0.080,
-        check_neighbor_clearance=True,
+        gripper_override=GripperSpec(max_jaw_width_m=0.080),
     )
-    assert res_nocf["decision"] == "ready"
-    assert res_nocf["best_proposal"]["neighbor_clearance_decision"] == "unchecked"
-    assert res_nocf["best_proposal"]["neighbor_clearance_m"] is None
+    assert res_nocf.status == "ready"
+    assert res_nocf.best_candidate is not None
+    assert res_nocf.best_candidate["neighbor_clearance_decision"] == "unchecked"
+    assert res_nocf.best_candidate["neighbor_clearance_m"] is None
 
 
 def test_p0_1_spherical_deep_wrap_on_fruit() -> None:
@@ -287,17 +294,22 @@ def test_p0_1_spherical_deep_wrap_on_fruit() -> None:
     apple = ((0.0, 0.0, 0.032), 0.032, (215, 45, 40))
     f1 = _render_frame("c1", cam_pos=(-0.22, -0.28, 0.50), target=(0.0, 0.0, 0.03), spheres=[apple])
     f2 = _render_frame("c2", cam_pos=(0.24, 0.22, 0.50), target=(0.0, 0.0, 0.03), spheres=[apple])
-    scene.writer.ingest_frames([f1, f2], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_clearance_field=True)
+    scene.writer.ingest_frames(
+        [f1, f2],
+        config=IngestConfig(stride=1, enable_clearance_field=True),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
 
-    res = scene.queries.entity_affordances(
+    res = scene.queries.propose_contacts(
         "apple",
         seed_world_xyz_m=(0.0, 0.0, 0.055),
-        max_jaw_width_m=0.080,
-        min_grasp_depth_m=0.018,
-        check_neighbor_clearance=True,
+        gripper_override=GripperSpec(
+            max_jaw_width_m=0.080,
+            min_grasp_depth_m=0.018,
+        ),
     )
-    assert res["decision"] == "ready"
-    best = res["best_proposal"]
+    assert res.status == "ready"
+    best = res.best_candidate
     assert best is not None
     assert best["grasp_mode"] == "spherical_deep_wrap"
     # Deep equatorial wrap must sit well below top crown (0.064 m)
@@ -503,43 +515,59 @@ def test_v42_p0_2_explicit_grasp_z_fields_across_modes() -> None:
     )
     scene.writer.ingest_frames(
         [f_top, f_ob],
+        config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True),
         plane_hint=PlaneHint.horizontal(0.0),
-        enable_entity_graph=True,
-        enable_clearance_field=True,
     )
 
-    # Check solid body top-down (entity_affordances AND grasp_geometry)
-    aff_solid = scene.queries.entity_affordances("solid_blk", seed_world_xyz_m=(-0.155, 0.0, 0.055), max_jaw_width_m=0.085)
-    assert aff_solid["decision"] == "ready" and aff_solid["best_proposal"] is not None, aff_solid
-    _assert_explicit_grasp_z_fields(aff_solid["best_proposal"], expected_top_z=0.060)
-    assert float(aff_solid["best_proposal"]["grasp_depth_below_top_m"]) >= 0.014
-    for pr in aff_solid["proposals"]:
+    # Check solid body top-down (propose_contacts AND embedded grasp_geometry)
+    aff_solid = scene.queries.propose_contacts(
+        "solid_blk",
+        seed_world_xyz_m=(-0.155, 0.0, 0.055),
+        gripper_override=GripperSpec(max_jaw_width_m=0.085),
+        include_grasp_geometry=True,
+    )
+    assert aff_solid.status == "ready" and aff_solid.best_candidate is not None, aff_solid
+    _assert_explicit_grasp_z_fields(aff_solid.best_candidate, expected_top_z=0.060)
+    assert float(aff_solid.best_candidate["grasp_depth_below_top_m"]) >= 0.014
+    for pr in aff_solid.candidates:
         _assert_explicit_grasp_z_fields(pr, expected_top_z=0.060)
 
-    gg_solid = scene.queries.grasp_geometry("solid_blk", seed_world_xyz_m=(-0.155, 0.0, 0.055), max_jaw_width_m=0.085)
-    assert gg_solid["decision"] == "ready", gg_solid
+    gg_solid = aff_solid.grasp_geometry
+    assert gg_solid is not None and gg_solid["status"] == "ready", gg_solid
     _assert_explicit_grasp_z_fields(gg_solid, expected_top_z=0.060)
 
     # Check thin-edge pinch
-    aff_thin = scene.queries.entity_affordances("thin_utensil", seed_world_xyz_m=(0.04, 0.0, 0.014), max_jaw_width_m=0.085)
-    assert aff_thin["decision"] == "ready" and aff_thin["best_proposal"] is not None, aff_thin
-    assert aff_thin["best_proposal"]["grasp_mode"] == "thin_edge_pinch", aff_thin["best_proposal"]
-    _assert_explicit_grasp_z_fields(aff_thin["best_proposal"], expected_top_z=0.016, tol_top=0.006)
-    assert float(aff_thin["best_proposal"]["grasp_depth_below_top_m"]) > 0.001
+    aff_thin = scene.queries.propose_contacts(
+        "thin_utensil",
+        seed_world_xyz_m=(0.04, 0.0, 0.014),
+        gripper_override=GripperSpec(max_jaw_width_m=0.085),
+    )
+    assert aff_thin.status == "ready" and aff_thin.best_candidate is not None, aff_thin
+    assert aff_thin.best_candidate["grasp_mode"] == "thin_edge_pinch", aff_thin.best_candidate
+    _assert_explicit_grasp_z_fields(aff_thin.best_candidate, expected_top_z=0.016, tol_top=0.006)
+    assert float(aff_thin.best_candidate["grasp_depth_below_top_m"]) > 0.001
 
     # Check spherical deep wrap
-    aff_sph = scene.queries.entity_affordances("apple", seed_world_xyz_m=(0.0, 0.14, 0.055), max_jaw_width_m=0.085)
-    assert aff_sph["decision"] == "ready" and aff_sph["best_proposal"] is not None, aff_sph
-    assert aff_sph["best_proposal"]["grasp_mode"] == "spherical_deep_wrap", aff_sph["best_proposal"]
-    _assert_explicit_grasp_z_fields(aff_sph["best_proposal"], expected_top_z=0.064, tol_top=0.010)
-    assert float(aff_sph["best_proposal"]["grasp_depth_below_top_m"]) >= 0.018
+    aff_sph = scene.queries.propose_contacts(
+        "apple",
+        seed_world_xyz_m=(0.0, 0.14, 0.055),
+        gripper_override=GripperSpec(max_jaw_width_m=0.085),
+    )
+    assert aff_sph.status == "ready" and aff_sph.best_candidate is not None, aff_sph
+    assert aff_sph.best_candidate["grasp_mode"] == "spherical_deep_wrap", aff_sph.best_candidate
+    _assert_explicit_grasp_z_fields(aff_sph.best_candidate, expected_top_z=0.064, tol_top=0.010)
+    assert float(aff_sph.best_candidate["grasp_depth_below_top_m"]) >= 0.018
 
     # Check hollow rim pinch
-    aff_bowl = scene.queries.entity_affordances("bowl", seed_world_xyz_m=(0.18, 0.0, 0.055), max_jaw_width_m=0.085)
-    assert aff_bowl["decision"] == "ready" and aff_bowl["best_proposal"] is not None, aff_bowl
-    assert aff_bowl["best_proposal"]["grasp_mode"] == "rim_pinch", aff_bowl["best_proposal"]
-    _assert_explicit_grasp_z_fields(aff_bowl["best_proposal"], expected_top_z=0.065, tol_top=0.008)
-    assert float(aff_bowl["best_proposal"]["grasp_depth_below_top_m"]) >= 0.012
+    aff_bowl = scene.queries.propose_contacts(
+        "bowl",
+        seed_world_xyz_m=(0.18, 0.0, 0.055),
+        gripper_override=GripperSpec(max_jaw_width_m=0.085),
+    )
+    assert aff_bowl.status == "ready" and aff_bowl.best_candidate is not None, aff_bowl
+    assert aff_bowl.best_candidate["grasp_mode"] == "rim_pinch", aff_bowl.best_candidate
+    _assert_explicit_grasp_z_fields(aff_bowl.best_candidate, expected_top_z=0.065, tol_top=0.008)
+    assert float(aff_bowl.best_candidate["grasp_depth_below_top_m"]) >= 0.012
 
 
 
@@ -711,11 +739,16 @@ def test_v43_p0_1_tall_standing_vertical_cylinder_parallax_correction() -> None:
             ((true_xy[0], true_xy[1], 0.0), (0.0, 0.0, 1.0), 0.032, 0.16, (45, 165, 95), "bottle"),
         ],
     )
-    client = SceneClient.in_process(SceneService())
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
     scene = client.open_scene("v43_p01_vert")
     try:
-        scene.writer.ingest_frames([frame], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        states = scene.queries.entity_states()["entity_states_3d"]
+        scene.writer.ingest_frames(
+            [frame],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        states = scene.queries.entities().entity_states_3d
         assert len(states) >= 1
         # Select the bottle entity (near x=0.30, y=0.00; exclude distant back wall)
         eid = min(
@@ -732,9 +765,13 @@ def test_v43_p0_1_tall_standing_vertical_cylinder_parallax_correction() -> None:
         assert math.hypot(st["base_contact_xy_m"][0] - true_xy[0], st["base_contact_xy_m"][1] - true_xy[1]) <= 0.012
         assert st["standing_axis_xyz"][2] >= 0.98
 
-        aff_on = scene.queries.entity_affordances(eid, parallax_correction=True)
-        assert aff_on["decision"] == "ready"
-        bp_on = aff_on["best_proposal"]
+        aff_on = scene.queries.propose_contacts(
+            eid,
+            include_grasp_geometry=True,
+        )
+        assert aff_on.status == "ready"
+        bp_on = aff_on.best_candidate
+        assert bp_on is not None
         assert bp_on["parallax_corrected"] is True
         assert bp_on["base_contact_xy_m"] is not None
         assert bp_on["standing_axis_xyz"] is not None
@@ -748,18 +785,19 @@ def test_v43_p0_1_tall_standing_vertical_cylinder_parallax_correction() -> None:
         assert abs(p_pose[0][3] - bp_on["pregrasp_xyz_m"][0]) < 1e-4
         assert abs(p_pose[1][3] - bp_on["pregrasp_xyz_m"][1]) < 1e-4
 
-        gg_on = scene.queries.grasp_geometry(eid, parallax_correction=True)
-        assert gg_on["decision"] == "ready"
+        gg_on = aff_on.grasp_geometry
+        assert gg_on is not None and gg_on["status"] == "ready"
         assert gg_on["parallax_corrected"] is True
         assert math.hypot(gg_on["grasp_xyz_m"][0] - true_xy[0], gg_on["grasp_xyz_m"][1] - true_xy[1]) <= 0.012
 
-        # Opt-out parallax_correction=False disables shift and reports parallax_corrected=False
-        aff_off = scene.queries.entity_affordances(eid, parallax_correction=False)
-        assert aff_off["decision"] == "ready"
-        assert aff_off["best_proposal"]["parallax_corrected"] is False
+        # Internal ablation: parallax_correction=False on AffordanceAnalyzer disables shift
+        aff_off = svc._scenes[scene.scene_id].affordance.query_entity_affordances(eid, parallax_correction=False)
+        assert aff_off.decision == "ready"
+        assert aff_off.best_proposal is not None
+        assert aff_off.best_proposal.parallax_corrected is False
         err_off = math.hypot(
-            aff_off["best_proposal"]["grasp_xyz_m"][0] - true_xy[0],
-            aff_off["best_proposal"]["grasp_xyz_m"][1] - true_xy[1],
+            aff_off.best_proposal.grasp_xyz_m[0] - true_xy[0],
+            aff_off.best_proposal.grasp_xyz_m[1] - true_xy[1],
         )
         assert err_on < err_off, f"Expected parallax correction ({err_on:.4f}) to beat raw ({err_off:.4f})"
     finally:
@@ -784,17 +822,25 @@ def test_v43_p0_1_leaning_shaft_and_thin_carton_no_overshoot() -> None:
     client_lean = SceneClient.in_process(SceneService())
     scene_lean = client_lean.open_scene("v43_p01_lean")
     try:
-        scene_lean.writer.ingest_frames([f_lean], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        states = scene_lean.queries.entity_states()["entity_states_3d"]
+        scene_lean.writer.ingest_frames(
+            [f_lean],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        states = scene_lean.queries.entities().entity_states_3d
         eid = next(iter(states.keys()))
         st = states[eid]
         assert st["parallax_corrected"] is True
         assert math.hypot(st["base_contact_xy_m"][0] - base_xy[0], st["base_contact_xy_m"][1] - base_xy[1]) <= 0.015
         assert st["standing_axis_xyz"][0] >= 0.20, f"Expected +x lean axis, got {st['standing_axis_xyz']}"
 
-        aff = scene_lean.queries.entity_affordances(eid, min_grasp_depth_m=0.055, parallax_correction=True)
-        assert aff["decision"] == "ready"
-        bp = aff["best_proposal"]
+        aff = scene_lean.queries.propose_contacts(
+            eid,
+            gripper_override=GripperSpec(min_grasp_depth_m=0.055),
+        )
+        assert aff.status == "ready"
+        bp = aff.best_candidate
+        assert bp is not None
         assert bp["parallax_corrected"] is True
         pinch_z = float(bp["pinch_z_m"])
         expected_x_at_pinch = base_xy[0] + pinch_z * slope_x
@@ -821,16 +867,21 @@ def test_v43_p0_1_leaning_shaft_and_thin_carton_no_overshoot() -> None:
     client_carton = SceneClient.in_process(SceneService())
     scene_carton = client_carton.open_scene("v43_p01_carton")
     try:
-        scene_carton.writer.ingest_frames([f_carton], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        states_c = scene_carton.queries.entity_states()["entity_states_3d"]
+        scene_carton.writer.ingest_frames(
+            [f_carton],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        states_c = scene_carton.queries.entities().entity_states_3d
         cid = next(iter(states_c.keys()))
         st_c = states_c[cid]
         assert abs(st_c["base_contact_xy_m"][1] - carton_xy[1]) <= 0.009, (
             f"Thin carton base_contact_xy_m overshot: {st_c['base_contact_xy_m']}"
         )
-        aff_c = scene_carton.queries.entity_affordances(cid, parallax_correction=True)
-        assert aff_c["decision"] == "ready"
-        bp_c = aff_c["best_proposal"]
+        aff_c = scene_carton.queries.propose_contacts(cid)
+        assert aff_c.status == "ready"
+        bp_c = aff_c.best_candidate
+        assert bp_c is not None
         assert abs(bp_c["grasp_xyz_m"][1] - carton_xy[1]) <= 0.009, (
             f"Thin carton grasp overshot Y: {bp_c['grasp_xyz_m']}"
         )
@@ -1005,20 +1056,26 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
     try:
         # (a) Proximal zero-tilt level grasp inside r_vertical_max_m
         sc_a = client.open_scene("v44_2j2_prox")
-        sc_a.writer.ingest_frames([f_a], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_a = sc_a.queries.entity_affordances(
+        sc_a.writer.ingest_frames(
+            [f_a],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_a = sc_a.queries.propose_contacts(
             "fork_prox",
             seed_world_xyz_m=(0.46, 0.0, 0.006),
+            gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.060, wrist_to_tcp_m=0.125),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.42,
+                max_approach_tilt_rad=0.55,
+                open_jaw_span_m=0.060,
+                wrist_to_tcp_m=0.125,
+            ),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.080,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.42,
-            max_approach_tilt_rad=0.55,
-            open_jaw_span_m=0.060,
-            wrist_to_tcp_m=0.125,
         )
-        assert aff_a["decision"] == "ready", aff_a
-        p_a = aff_a["proposals"][0]
+        assert aff_a.status == "ready", aff_a
+        p_a = aff_a.candidates[0]
         assert p_a["reach_mode"] == "vertical_proximal", p_a
         assert math.hypot(p_a["grasp_xyz_m"][0], p_a["grasp_xyz_m"][1]) <= 0.42 + 1e-4
         assert abs(p_a["approach_axis_xyz"][2] + 1.0) <= 1e-3
@@ -1028,20 +1085,26 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
 
         # (b) Tilted 6-DoF approach on 1.1 cm utensil beyond r_vertical_max_m: jaw orthogonal to radial tilt!
         sc_b = client.open_scene("v44_2j2_thin_tilt")
-        sc_b.writer.ingest_frames([f_b], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_b = sc_b.queries.entity_affordances(
+        sc_b.writer.ingest_frames(
+            [f_b],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_b = sc_b.queries.propose_contacts(
             "fork_tilt",
             seed_world_xyz_m=(0.49, 0.0, 0.006),
+            gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.060, wrist_to_tcp_m=0.125),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.42,
+                max_approach_tilt_rad=0.60,
+                open_jaw_span_m=0.060,
+                wrist_to_tcp_m=0.125,
+            ),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.080,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.42,
-            max_approach_tilt_rad=0.60,
-            open_jaw_span_m=0.060,
-            wrist_to_tcp_m=0.125,
         )
-        assert aff_b["decision"] == "ready", aff_b
-        p_b = aff_b["proposals"][0]
+        assert aff_b.status == "ready", aff_b
+        p_b = aff_b.candidates[0]
         assert p_b["reach_mode"] == "tilted_approach", p_b
         T_b = np.asarray(p_b["grasp_pose_4x4"], dtype=np.float64)
         assert abs(float(np.linalg.det(T_b[:3, :3])) - 1.0) <= 1e-3
@@ -1056,20 +1119,26 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
 
         # (c) Compact 6 cm cube at r=0.47 m: tilted 6-DoF pulls wrist inward >= 4 cm into r <= 0.42 m
         sc_c = client.open_scene("v44_2j2_cube_tilt")
-        sc_c.writer.ingest_frames([f_c], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_c = sc_c.queries.entity_affordances(
+        sc_c.writer.ingest_frames(
+            [f_c],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_c = sc_c.queries.propose_contacts(
             "cube_far",
             seed_world_xyz_m=(0.47, 0.0, 0.030),
+            gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.42,
+                max_approach_tilt_rad=0.55,
+                open_jaw_span_m=0.075,
+                wrist_to_tcp_m=0.125,
+            ),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.085,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.42,
-            max_approach_tilt_rad=0.55,
-            open_jaw_span_m=0.075,
-            wrist_to_tcp_m=0.125,
         )
-        assert aff_c["decision"] == "ready", aff_c
-        p_c = aff_c["proposals"][0]
+        assert aff_c.status == "ready", aff_c
+        p_c = aff_c.candidates[0]
         assert p_c["reach_mode"] == "tilted_approach", p_c
         T_c = np.asarray(p_c["grasp_pose_4x4"], dtype=np.float64)
         assert abs(float(np.linalg.det(T_c[:3, :3])) - 1.0) <= 1e-3
@@ -1082,50 +1151,54 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
         assert r_w_c <= 0.42 + 1e-3
         assert p_c["support_clearance_m"] is not None and p_c["support_clearance_m"] >= 0.015
 
-        # (d) Far target at r=0.65 m -> fail-closed unreachable in BOTH entity_affordances & grasp_geometry
+        # (d) Far target at r=0.65 m -> fail-closed unreachable in BOTH candidates & grasp_geometry
         sc_d = client.open_scene("v44_2j2_unreach")
-        sc_d.writer.ingest_frames([f_d], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_d = sc_d.queries.entity_affordances(
+        sc_d.writer.ingest_frames(
+            [f_d],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_d = sc_d.queries.propose_contacts(
             "cube_unreach",
             seed_world_xyz_m=(0.65, 0.0, 0.030),
+            gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.125),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.42,
+                max_approach_tilt_rad=0.55,
+                wrist_to_tcp_m=0.125,
+            ),
+            include_grasp_geometry=True,
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.085,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.42,
-            max_approach_tilt_rad=0.55,
-            wrist_to_tcp_m=0.125,
         )
-        assert aff_d["decision"] == "unreachable", aff_d
-        assert aff_d["proposals"] == []
-
-        gg_d = sc_d.queries.grasp_geometry(
-            "cube_unreach",
-            seed_world_xyz_m=(0.65, 0.0, 0.030),
-            support_plane_z_m=0.0,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.42,
-            max_approach_tilt_rad=0.55,
-            wrist_to_tcp_m=0.125,
-        )
-        assert gg_d["decision"] == "unreachable", gg_d
+        assert aff_d.status == "unreachable", aff_d
+        assert aff_d.candidates == ()
+        gg_d = aff_d.grasp_geometry
+        assert gg_d is not None and gg_d["status"] == "unreachable", gg_d
         assert gg_d["reach_mode"] == "unreachable"
 
         # (e) Tangentially oriented 1.1 cm utensil at r=0.47 m: tilting along narrow axis WOULD smash table -> fail closed!
         sc_e = client.open_scene("v44_2j2_tang_unreach")
-        sc_e.writer.ingest_frames([f_e], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_e = sc_e.queries.entity_affordances(
+        sc_e.writer.ingest_frames(
+            [f_e],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_e = sc_e.queries.propose_contacts(
             "fork_tang",
             seed_world_xyz_m=(0.47, 0.0, 0.006),
+            gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.42,
+                max_approach_tilt_rad=0.55,
+                open_jaw_span_m=0.075,
+                wrist_to_tcp_m=0.125,
+            ),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.080,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.42,
-            max_approach_tilt_rad=0.55,
-            open_jaw_span_m=0.075,
-            wrist_to_tcp_m=0.125,
         )
-        assert aff_e["decision"] == "unreachable", aff_e
-        assert aff_e["proposals"] == []
+        assert aff_e.status == "unreachable", aff_e
+        assert aff_e.candidates == ()
     finally:
         client.close()
 
@@ -1144,53 +1217,72 @@ def test_v441_ephemeral_cursor_affordance_skew_and_unreachable_precedence() -> N
     client = SceneClient.in_process(SceneService())
     try:
         scene = client.open_scene("v441_ephem_skew")
-        r1 = scene.writer.ingest_frames([f1], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True, enable_tracking=True)
-        full_cur = r1["cursor"]
-        eids = list(scene.queries.entity_states()["entity_states_3d"].keys())
+        r1 = scene.writer.ingest_frames(
+            [f1],
+            config=IngestConfig(enable_entity_graph=True, enable_tracking=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        full_cur = r1.cursor
+        eids = list(scene.queries.entities().entity_states_3d.keys())
         assert len(eids) >= 1
         eid = eids[0]
 
-        tf = scene.writer.track_step_fast([f2], observation_ns=2_000_000, retain_frames=False)
-        assert tf["cursor_kind"] == "ephemeral_substep" and tf["pinnable"] is False
+        tf = scene.writer.track_step(
+            [f2],
+            config=TrackConfig(fast=True, observation_ns=2_000_000, retain_frames=False),
+        )
+        assert tf.cursor_kind == "ephemeral_substep" and tf.pinnable is False
 
         # 1. at_cursor=None (latest head is ephemeral!) -> steps back consistently to full_cur (NO OBB-vs-depth skew!)
-        aff_default = scene.queries.entity_affordances(eid, max_jaw_width_m=0.08)
-        assert aff_default["decision"] == "ready", aff_default
-        assert aff_default["scene_cursor"]["revision"] == full_cur["revision"]
-        assert aff_default["metrics"].get("resolved_from_ephemeral_cursor") is True
+        aff_default = scene.queries.propose_contacts(
+            eid,
+            gripper_override=GripperSpec(max_jaw_width_m=0.08),
+            include_grasp_geometry=True,
+        )
+        assert aff_default.status == "ready", aff_default
+        assert aff_default.cursor.revision == full_cur.revision
+        assert aff_default.metrics.get("resolved_from_ephemeral_cursor") is True
 
         # 2. Same call with unreachable vertical envelope (r_vertical_max_m=0.12, max_approach_tilt_rad=0.0) -> unreachable (NEVER insufficient_grasp_geometry!)
-        aff_unr = scene.queries.entity_affordances(
+        aff_unr = scene.queries.propose_contacts(
             eid,
-            max_jaw_width_m=0.08,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.12,
-            max_approach_tilt_rad=0.0,
+            gripper_override=GripperSpec(max_jaw_width_m=0.08),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.12,
+                max_approach_tilt_rad=0.0,
+            ),
         )
-        assert aff_unr["decision"] == "unreachable", aff_unr
-        assert aff_unr["proposals"] == []
-        assert aff_unr["metrics"].get("resolved_from_ephemeral_cursor") is True
+        assert aff_unr.status == "unreachable", aff_unr
+        assert aff_unr.candidates == ()
+        assert aff_unr.metrics.get("resolved_from_ephemeral_cursor") is True
 
-        # 3. grasp_geometry with at_cursor=None also steps back consistently to full_cur
-        gg_default = scene.queries.grasp_geometry(eid)
-        assert gg_default["decision"] == "ready", gg_default
-        assert gg_default["scene_cursor"]["revision"] == full_cur["revision"]
+        # 3. Embedded grasp_geometry with at_cursor=None also steps back consistently to full_cur
+        gg_default = aff_default.grasp_geometry
+        assert gg_default is not None and gg_default["status"] == "ready", gg_default
+        assert gg_default["cursor"]["revision"] == full_cur.revision
         assert gg_default["metrics"].get("resolved_from_ephemeral_cursor") is True
 
         # 4. True oversized 12 cm box with max_jaw_width_m=0.08 STILL honestly reports insufficient_grasp_geometry!
         sc_w = client.open_scene("v441_oversized")
-        sc_w.writer.ingest_frames([f_wide], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_w = sc_w.queries.entity_affordances(
+        sc_w.writer.ingest_frames(
+            [f_wide],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_w = sc_w.queries.propose_contacts(
             "wide_box",
             seed_world_xyz_m=(0.26, 0.0, 0.03),
+            gripper_override=GripperSpec(max_jaw_width_m=0.08),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.12,
+                max_approach_tilt_rad=0.0,
+            ),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.08,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.12,
-            max_approach_tilt_rad=0.0,
         )
-        assert aff_w["decision"] == "insufficient_grasp_geometry", aff_w
-        assert aff_w["ungraspable_exceeds_jaw_width"] is True
+        assert aff_w.status == "insufficient_grasp_geometry", aff_w
+        assert aff_w.ungraspable_exceeds_jaw_width is True
     finally:
         client.close()
 
@@ -1340,22 +1432,23 @@ def test_v45_es_s9w_wide_hollow_vessel_rim_pinch_vs_solid_wide_block() -> None:
 
     client = SceneClient.in_process(SceneService())
     try:
-        # 1. Wide 25 cm hollow bowl with prior="bowl" + base_xy_m=(0, 0) + open_jaw_span_m=0.095 -> ready + rim_pinch!
+        # 1. Wide 25 cm hollow bowl with base_xy_m=(0, 0) + open_jaw_span_m=0.095 -> ready + rim_pinch!
         sc_b = client.open_scene("es_s9w_wide_bowl")
-        sc_b.writer.ingest_frames([f_b1, f_b2], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True, enable_clearance_field=True)
-        aff = sc_b.queries.entity_affordances(
-            "wide_bowl",
-            prior_label_or_spec_id="bowl",
-            seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075),
-            support_plane_z_m=0.0,
-            max_jaw_width_m=0.095,
-            open_jaw_span_m=0.095,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.45,
+        sc_b.writer.ingest_frames(
+            [f_b1, f_b2],
+            config=IngestConfig(stride=1, enable_entity_graph=True, enable_clearance_field=True),
+            plane_hint=PlaneHint.horizontal(0.0),
         )
-        assert aff["decision"] == "ready", aff
-        assert aff["ungraspable_exceeds_jaw_width"] is False
-        best = aff["proposals"][0]
+        aff = sc_b.queries.propose_contacts(
+            "wide_bowl",
+            seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075),
+            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
+            reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.45, open_jaw_span_m=0.095),
+            support_plane_z_m=0.0,
+        )
+        assert aff.status == "ready", aff
+        assert aff.ungraspable_exceeds_jaw_width is False
+        best = aff.candidates[0]
         assert best["grasp_mode"] == "rim_pinch", best
         assert best["wall_thickness_m"] is not None and 0.004 <= best["wall_thickness_m"] <= 0.025
         assert best["support_clearance_m"] is not None and best["support_clearance_m"] > 0.05
@@ -1373,27 +1466,30 @@ def test_v45_es_s9w_wide_hollow_vessel_rim_pinch_vs_solid_wide_block() -> None:
         assert math.hypot(best["grasp_xyz_m"][0], best["grasp_xyz_m"][1]) <= 0.45 + 1e-3
 
         # 2. Same wide bowl passing ONLY open_jaw_span_m=0.095 (no max_jaw_width_m) -> still ready + rim_pinch!
-        aff_oj = sc_b.queries.entity_affordances(
+        aff_oj = sc_b.queries.propose_contacts(
             "wide_bowl",
             seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075),
+            gripper_override=GripperSpec(open_jaw_span_m=0.095),
             support_plane_z_m=0.0,
-            open_jaw_span_m=0.095,
         )
-        assert aff_oj["decision"] == "ready" and aff_oj["proposals"][0]["grasp_mode"] == "rim_pinch"
+        assert aff_oj.status == "ready" and aff_oj.candidates[0]["grasp_mode"] == "rim_pinch"
 
         # 3. Solid wide block (25 cm x 20 cm x 14.5 cm, NO concave rim) -> MUST fail closed!
         sc_s = client.open_scene("es_s9w_solid_block")
-        sc_s.writer.ingest_frames([f_s1, f_s2], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
-        aff_s = sc_s.queries.entity_affordances(
+        sc_s.writer.ingest_frames(
+            [f_s1, f_s2],
+            config=IngestConfig(stride=1, enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_s = sc_s.queries.propose_contacts(
             "solid_block",
             seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075),
+            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.095,
-            open_jaw_span_m=0.095,
         )
-        assert aff_s["decision"] == "insufficient_grasp_geometry", aff_s
-        assert aff_s["ungraspable_exceeds_jaw_width"] is True
-        assert aff_s["proposals"] == []
+        assert aff_s.status == "insufficient_grasp_geometry", aff_s
+        assert aff_s.ungraspable_exceeds_jaw_width is True
+        assert aff_s.candidates == ()
     finally:
         client.close()
 
@@ -1572,31 +1668,40 @@ def test_v451_es_2j2_thin_utensil_proximal_and_oblique_tilted_refinement() -> No
         observation_ns=3_000_000,
     )
 
-    reach_kwargs = dict(
-        support_plane_z_m=0.0,
+    gripper_spec = GripperSpec(
         max_jaw_width_m=0.074,
         open_jaw_span_m=0.074,
         finger_thickness_m=0.014,
         finger_pad_length_m=0.035,
         wrist_to_tcp_m=0.125,
+    )
+    reach_spec = ReachCapabilitySpec(
         base_xy_m=(0.0, 0.0),
         r_vertical_max_m=0.450,
         max_approach_tilt_rad=0.45,
-        check_neighbor_clearance=True,
+        open_jaw_span_m=0.074,
+        finger_pad_length_m=0.035,
+        wrist_to_tcp_m=0.125,
     )
 
     client = SceneClient.in_process(SceneService())
     try:
         # Stage A: vertical_proximal succeeds inside r_vertical_max_m=0.450 m
         sc_a = client.open_scene("v451_utensil_stage_a")
-        sc_a.writer.ingest_frames([f_stage_a], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_a = sc_a.queries.entity_affordances(
+        sc_a.writer.ingest_frames(
+            [f_stage_a],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_a = sc_a.queries.propose_contacts(
             "utensil_a",
             seed_world_xyz_m=(0.455, 0.0, 0.006),
-            **reach_kwargs,
+            gripper_override=gripper_spec,
+            reach_override=reach_spec,
+            support_plane_z_m=0.0,
         )
-        assert aff_a["decision"] == "ready", aff_a
-        top_a = aff_a["proposals"][0]
+        assert aff_a.status == "ready", aff_a
+        top_a = aff_a.candidates[0]
         assert top_a["reach_mode"] == "vertical_proximal", top_a
         gx_a, gy_a, gz_a = top_a["grasp_xyz_m"]
         assert math.hypot(gx_a, gy_a) <= 0.450 + 1e-4, f"Proximal grasp must lie within r_vmax: {top_a['grasp_xyz_m']}"
@@ -1605,14 +1710,20 @@ def test_v451_es_2j2_thin_utensil_proximal_and_oblique_tilted_refinement() -> No
 
         # Stage B: tilted_approach succeeds on thin 1.13 cm tangential utensil at r=0.469 m via oblique/fitted jaw
         sc_b = client.open_scene("v451_utensil_stage_b")
-        sc_b.writer.ingest_frames([f_stage_b], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_b = sc_b.queries.entity_affordances(
+        sc_b.writer.ingest_frames(
+            [f_stage_b],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_b = sc_b.queries.propose_contacts(
             "utensil_b",
             seed_world_xyz_m=(0.469, 0.0, 0.006),
-            **reach_kwargs,
+            gripper_override=gripper_spec,
+            reach_override=reach_spec,
+            support_plane_z_m=0.0,
         )
-        assert aff_b["decision"] == "ready", aff_b
-        top_b = aff_b["proposals"][0]
+        assert aff_b.status == "ready", aff_b
+        top_b = aff_b.candidates[0]
         assert top_b["reach_mode"] == "tilted_approach", top_b
         assert float(top_b["support_clearance_m"]) >= 0.0015, top_b
         assert float(top_b["required_jaw_width_m"]) <= 0.074 + 1e-6
@@ -1625,14 +1736,20 @@ def test_v451_es_2j2_thin_utensil_proximal_and_oblique_tilted_refinement() -> No
 
         # Stage C: physically impossible overshoot stays honest unreachable
         sc_far = client.open_scene("v451_utensil_far")
-        sc_far.writer.ingest_frames([f_far], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        aff_far = sc_far.queries.entity_affordances(
+        sc_far.writer.ingest_frames(
+            [f_far],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_far = sc_far.queries.propose_contacts(
             "utensil_far",
             seed_world_xyz_m=(0.500, 0.0, 0.006),
-            **reach_kwargs,
+            gripper_override=gripper_spec,
+            reach_override=reach_spec,
+            support_plane_z_m=0.0,
         )
-        assert aff_far["decision"] == "unreachable", aff_far
-        assert aff_far["proposals"] == []
+        assert aff_far.status == "unreachable", aff_far
+        assert aff_far.candidates == ()
     finally:
         client.close()
 
@@ -1802,52 +1919,43 @@ def _v48_intent_canonicalizer_render_scene(
     return frame, masks
 
 
-def test_v48_es_e1p_intent_canonicalizer_aliases_and_all_synthesizers() -> None:
-    """es-e1p (P1): canonicalize alias & natural-language intents while preserving exact canonical behavior."""
-    # 1. Pure canonicalizer mapping table
-    expected_map = {
-        # Canonical tokens preserved verbatim
-        "grasp": "grasp",
-        "grasp_rim": "grasp_rim",
-        "grasp_handle": "grasp_handle",
-        "pour": "pour",
-        "transport": "transport",
-        "transport_liquid": "transport_liquid",
-        "use": "use",
-        "rotate_control": "rotate_control",
-        "press_control": "press_control",
-        # Control aliases & phrases
-        "turn": "rotate_control",
-        "rotate": "rotate_control",
-        "rotate the stove dial": "rotate_control",
-        "press": "press_control",
-        "push": "press_control",
-        "press the red power button": "press_control",
-        # Forensic RoboColiseum phrases & common aliases
-        "pick": "grasp",
-        "rim_pinch": "grasp_rim",
-        "grasp the green bowl by its rim for nesting": "grasp_rim",
-        "grasp the bowl by its rim": "grasp_rim",
-        "pinch the exposed pink cup handle": "grasp_handle",
-        "pinch handle": "grasp_handle",
-        "grasp exposed handle": "grasp_handle",
-        "pinch the upper handle bridge": "grasp_handle",
-        "pinch the flat coin across its exposed edges": "grasp",
-        "pinch flat edge": "grasp",
-        "lift the fruit": "grasp",
-        "pour water from pitcher": "pour",
-        "transport liquid carefully": "transport_liquid",
-        "grasp mug by rim or handle": "grasp",
-        "": "grasp",
-    }
-    for raw_i, exp_c in expected_map.items():
-        assert canonicalize_affordance_intent(raw_i) == exp_c, f"{raw_i!r} -> {canonicalize_affordance_intent(raw_i)!r} != {exp_c!r}"
+def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -> None:
+    """v0.13.0 geometric contact_mode validation, max_tilt_rad/keep_upright constraints, and all contact synthesizers."""
+    # 1. Pure geometric CONTACT_MODES + validate_contact_mode (zero NLP/task verb aliases)
+    assert CONTACT_MODES == frozenset(
+        {"auto", "antipodal", "rim_pinch", "handle_wrap", "normal_press", "planar_push"}
+    )
+    for mode in sorted(CONTACT_MODES):
+        assert validate_contact_mode(mode) == mode
+        assert validate_contact_mode(f"  {mode.upper()}  ") == mode
+    assert validate_contact_mode(None) == "auto"
+    assert validate_contact_mode("") == "auto"
 
-    # 2. End-to-end 3D synthesis across rim_pinch, handle_radial, thin_edge_pinch, spherical_deep_wrap, and controls
+    for bad_mode in (
+        "pour",
+        "mug_handle",
+        "pull_drawer",
+        "push_button",
+        "pick",
+        "grasp",
+        "grasp_rim",
+        "grasp_handle",
+        "transport_liquid",
+        "turn",
+        "press",
+        "push",
+        "pull",
+        "slide",
+        "grasp the green bowl by its rim for nesting",
+    ):
+        with pytest.raises(ValueError, match="Unsupported contact_mode"):
+            validate_contact_mode(bad_mode)
+
+    # 2. End-to-end 3D synthesis across rim_pinch, handle_wrap, antipodal, normal_press, and physical constraints
     svc = SceneService()
     client = SceneClient.in_process(svc)
     try:
-        # (a) Hollow bowl -> rim_pinch across aliases & free-text phrases
+        # (a) Hollow bowl -> rim_pinch across "auto" & explicit "rim_pinch"
         sc_bowl = client.open_scene("v48_e1p_bowl")
         f_bowl, m_bowl = _v48_intent_canonicalizer_render_scene(
             "head",
@@ -1856,30 +1964,29 @@ def test_v48_es_e1p_intent_canonicalizer_aliases_and_all_synthesizers() -> None:
             cylinders=[((0.0, 0.0), 0.056, 0.068, 0.0, 0.062, (60, 180, 90), "bowl")],
             observation_ns=1_000_000,
         )
-        sc_bowl.writer.ingest_frames([f_bowl], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=False)
+        sc_bowl.writer.ingest_frames(
+            [f_bowl],
+            config=IngestConfig(stride=1, enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
         ys_b, xs_b = np.nonzero(m_bowl["bowl"])
         sc_bowl.writer.bind_entity("green_bowl", camera_id="head", pixel_uv=(int(np.median(xs_b)), int(np.median(ys_b))))
 
-        for raw_intent, exp_canon in (
-            ("grasp", "grasp"),
-            ("grasp_rim", "grasp_rim"),
-            ("rim_pinch", "grasp_rim"),
-            ("pick", "grasp"),
-            ("grasp the green bowl by its rim for nesting", "grasp_rim"),
-        ):
-            ver = sc_bowl.queries.entity_affordances(
-                "green_bowl",
-                intent=raw_intent,
-                prior_label_or_spec_id="bowl",
-                max_jaw_width_m=0.080,
-            )
-            assert ver["decision"] == "ready", f"intent={raw_intent!r} failed: {ver}"
-            assert ver["intent"] == raw_intent
-            assert ver["metrics"]["intent"] == raw_intent
-            assert ver["metrics"]["canonical_intent"] == exp_canon
-            assert any(p["grasp_mode"] == "rim_pinch" for p in ver["proposals"]), ver["proposals"]
+        with pytest.raises(InvalidRequestError, match="Unsupported contact_mode"):
+            sc_bowl.queries.propose_contacts("green_bowl", contact_mode="pour")
 
-        # (b) Mug with protruding +X handle -> handle_radial across handle phrases
+        for mode in ("auto", "rim_pinch"):
+            ver = sc_bowl.queries.propose_contacts(
+                "green_bowl",
+                contact_mode=mode,
+                gripper_override=GripperSpec(max_jaw_width_m=0.080),
+            )
+            assert ver.status == "ready", f"contact_mode={mode!r} failed: {ver}"
+            assert ver.contact_mode == mode
+            assert ver.metrics["contact_mode"] == mode
+            assert any(p["grasp_mode"] == "rim_pinch" for p in ver.candidates), ver.candidates
+
+        # (b) Mug with protruding +X handle -> handle_wrap AND keep_upright=True physical constraint
         sc_mug = client.open_scene("v48_e1p_mug")
         handle_box = ((0.038, 0.072, -0.010, 0.010, 0.025, 0.078), (225, 110, 165), "handle")
         f_mug, m_mug = _v48_intent_canonicalizer_render_scene(
@@ -1890,25 +1997,35 @@ def test_v48_es_e1p_intent_canonicalizer_aliases_and_all_synthesizers() -> None:
             cylinders=[((0.0, 0.0), 0.030, 0.040, 0.0, 0.088, (225, 110, 165), "mug")],
             observation_ns=2_000_000,
         )
-        sc_mug.writer.ingest_frames([f_mug], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=False)
+        sc_mug.writer.ingest_frames(
+            [f_mug],
+            config=IngestConfig(stride=1, enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
         ys_m, xs_m = np.nonzero(m_mug["mug"])
         sc_mug.writer.bind_entity("pink_cup", camera_id="head", pixel_uv=(int(np.median(xs_m)), int(np.median(ys_m))))
 
-        for raw_intent in (
-            "grasp_handle",
-            "pinch handle",
-            "pinch the exposed pink cup handle",
-            "grasp exposed handle",
-            "pinch the upper handle bridge",
-        ):
-            ver = sc_mug.queries.entity_affordances("pink_cup", intent=raw_intent)
-            assert ver["decision"] == "ready", f"intent={raw_intent!r} failed: {ver}"
-            assert ver["metrics"]["intent"] == raw_intent
-            assert ver["metrics"]["canonical_intent"] == "grasp_handle"
-            assert ver["best_proposal"]["affordance_type"] == "grasp_handle", ver["best_proposal"]
-            assert ver["best_proposal"]["grasp_mode"] == "handle_radial"
+        ver_h = sc_mug.queries.propose_contacts("pink_cup", contact_mode="handle_wrap")
+        assert ver_h.status == "ready", ver_h
+        assert ver_h.contact_mode == "handle_wrap"
+        assert ver_h.metrics["contact_mode"] == "handle_wrap"
+        assert ver_h.best_candidate is not None
+        assert ver_h.best_candidate["affordance_type"] == "grasp_handle", ver_h.best_candidate
+        assert ver_h.best_candidate["grasp_mode"] == "handle_radial"
 
-        # (c) Thin flat coin / disk -> thin_edge_pinch across edge-pinch phrases
+        ver_up = sc_mug.queries.propose_contacts(
+            "pink_cup",
+            contact_mode="auto",
+            keep_upright=True,
+            max_tilt_rad=0.15,
+        )
+        assert ver_up.status == "ready", ver_up
+        assert ver_up.metrics["keep_upright"] is True
+        assert ver_up.metrics["max_tilt_rad"] == pytest.approx(0.15)
+        assert ver_up.best_candidate is not None
+        assert ver_up.best_candidate["grasp_mode"] == "handle_radial", ver_up.best_candidate
+
+        # (c) Thin flat coin / disk -> thin_edge_pinch across "auto" & "antipodal"
         sc_coin = client.open_scene("v48_e1p_coin")
         coin_box = ((-0.016, 0.016, -0.016, 0.016, 0.0, 0.012), (225, 195, 70), "coin")
         f_coin, m_coin = _v48_intent_canonicalizer_render_scene(
@@ -1918,18 +2035,22 @@ def test_v48_es_e1p_intent_canonicalizer_aliases_and_all_synthesizers() -> None:
             boxes=[coin_box],
             observation_ns=3_000_000,
         )
-        sc_coin.writer.ingest_frames([f_coin], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=False)
+        sc_coin.writer.ingest_frames(
+            [f_coin],
+            config=IngestConfig(stride=1, enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
         ys_c, xs_c = np.nonzero(m_coin["coin"])
         sc_coin.writer.bind_entity("gold_coin", camera_id="head", pixel_uv=(int(np.median(xs_c)), int(np.median(ys_c))))
 
-        for raw_intent in ("pinch the flat coin across its exposed edges", "pinch flat edge", "pick"):
-            ver = sc_coin.queries.entity_affordances("gold_coin", intent=raw_intent)
-            assert ver["decision"] == "ready", f"intent={raw_intent!r} failed: {ver}"
-            assert ver["metrics"]["intent"] == raw_intent
-            assert ver["metrics"]["canonical_intent"] == "grasp"
-            assert any(p["grasp_mode"] == "thin_edge_pinch" for p in ver["proposals"]), ver["proposals"]
+        for mode in ("auto", "antipodal"):
+            ver = sc_coin.queries.propose_contacts("gold_coin", contact_mode=mode)
+            assert ver.status == "ready", f"contact_mode={mode!r} failed: {ver}"
+            assert ver.contact_mode == mode
+            assert ver.metrics["contact_mode"] == mode
+            assert any(p["grasp_mode"] == "thin_edge_pinch" for p in ver.candidates), ver.candidates
 
-        # (d) Domed spherical fruit -> spherical_deep_wrap with `pick` / `lift the apple`
+        # (d) Domed spherical fruit -> spherical_deep_wrap across "auto" & "antipodal"
         sc_fruit = client.open_scene("v48_e1p_fruit")
         f_fruit, m_fruit = _v48_intent_canonicalizer_render_scene(
             "head",
@@ -1938,29 +2059,83 @@ def test_v48_es_e1p_intent_canonicalizer_aliases_and_all_synthesizers() -> None:
             spheres=[((0.0, 0.0, 0.032), 0.032, (210, 50, 45), "apple")],
             observation_ns=4_000_000,
         )
-        sc_fruit.writer.ingest_frames([f_fruit], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=False)
+        sc_fruit.writer.ingest_frames(
+            [f_fruit],
+            config=IngestConfig(stride=1, enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
         ys_f, xs_f = np.nonzero(m_fruit["apple"])
         sc_fruit.writer.bind_entity("red_apple", camera_id="head", pixel_uv=(int(np.median(xs_f)), int(np.median(ys_f))))
 
-        for raw_intent in ("pick", "lift the apple"):
-            ver = sc_fruit.queries.entity_affordances("red_apple", intent=raw_intent)
-            assert ver["decision"] == "ready", f"intent={raw_intent!r} failed: {ver}"
-            assert ver["metrics"]["canonical_intent"] == "grasp"
-            assert any(p["grasp_mode"] == "spherical_deep_wrap" for p in ver["proposals"]), ver["proposals"]
+        for mode in ("auto", "antipodal"):
+            ver = sc_fruit.queries.propose_contacts("red_apple", contact_mode=mode)
+            assert ver.status == "ready", f"contact_mode={mode!r} failed: {ver}"
+            assert ver.contact_mode == mode
+            assert any(p["grasp_mode"] == "spherical_deep_wrap" for p in ver.candidates), ver.candidates
 
-        # (e) Existing functional controls (`turn`, `press`) keep exact behavior & record canonical_intent
+        # (e) Functional controls via Route-B part_regions_3d using pure geometric contact_modes
         ev_c = svc._scenes["v48_e1p_coin"].evaluator
         an_c = AffordanceAnalyzer(ev_c)
         ctrl_pts = np.array([[0.0, 0.0, 0.012], [0.005, 0.0, 0.012], [-0.005, 0.0, 0.012], [0.0, 0.005, 0.012]], dtype=np.float64)
-        v_turn = an_c.query_entity_affordances("gold_coin", intent="turn", part_regions_3d={"knob": ctrl_pts})
+        v_turn = an_c.query_entity_affordances("gold_coin", contact_mode="antipodal", part_regions_3d={"knob": ctrl_pts})
         assert v_turn.decision == "ready" and v_turn.best_proposal is not None
+        assert v_turn.contact_mode == "antipodal"
         assert v_turn.best_proposal.affordance_type == "rotate_control"
-        assert v_turn.metrics["intent"] == "turn" and v_turn.metrics["canonical_intent"] == "rotate_control"
+        assert v_turn.metrics["contact_mode"] == "antipodal"
 
-        v_press = an_c.query_entity_affordances("gold_coin", intent="press", part_regions_3d={"button": ctrl_pts})
+        v_press = an_c.query_entity_affordances("gold_coin", contact_mode="normal_press", part_regions_3d={"button": ctrl_pts})
         assert v_press.decision == "ready" and v_press.best_proposal is not None
+        assert v_press.contact_mode == "normal_press"
         assert v_press.best_proposal.affordance_type == "press_control"
-        assert v_press.metrics["intent"] == "press" and v_press.metrics["canonical_intent"] == "press_control"
+        assert v_press.best_proposal.reason == "external_part_region_normal_press_certified"
+        assert v_press.metrics["contact_mode"] == "normal_press"
+
+        # (f) max_tilt_rad physical constraint gates tilted-approach proposals when upright tilt limit is tight
+        sc_tilt = client.open_scene("v48_e1p_max_tilt")
+        far_cube = ((0.440, 0.500, -0.030, 0.030, 0.0, 0.060), (215, 70, 55), "cube_far")
+        f_far, _ = _v44_slot_tier_render_scene(
+            "cam_far",
+            cam_pos=(0.46, -0.26, 0.66),
+            target=(0.47, 0.0, 0.030),
+            boxes=[far_cube],
+            width=260,
+            height=200,
+            fx=320.0,
+            fy=320.0,
+            observation_ns=5_000_000,
+        )
+        sc_tilt.writer.ingest_frames(
+            [f_far],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        reach_far = ReachCapabilitySpec(
+            base_xy_m=(0.0, 0.0),
+            r_vertical_max_m=0.42,
+            max_approach_tilt_rad=0.55,
+            open_jaw_span_m=0.075,
+            wrist_to_tcp_m=0.125,
+        )
+        res_tilt_ok = sc_tilt.queries.propose_contacts(
+            "cube_far",
+            seed_world_xyz_m=(0.47, 0.0, 0.030),
+            max_tilt_rad=0.55,
+            gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125),
+            reach_override=reach_far,
+            support_plane_z_m=0.0,
+        )
+        assert res_tilt_ok.status == "ready" and res_tilt_ok.best_candidate is not None
+        assert res_tilt_ok.best_candidate["reach_mode"] == "tilted_approach"
+
+        res_tilt_strict = sc_tilt.queries.propose_contacts(
+            "cube_far",
+            seed_world_xyz_m=(0.47, 0.0, 0.030),
+            max_tilt_rad=0.05,
+            gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125),
+            reach_override=reach_far,
+            support_plane_z_m=0.0,
+        )
+        assert res_tilt_strict.status == "unreachable" and res_tilt_strict.candidates == ()
     finally:
         client.close()
 
@@ -2139,48 +2314,41 @@ def test_v410_es_q56_standing_parallax_cone_guard_and_reobservation_hint() -> No
         sc_air = client.open_scene("v410_q56_air_miss")
         sc_air.writer.ingest_frames(
             [f_sparse_air, f_wrist_far],
+            config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=False),
             plane_hint=PlaneHint.horizontal(z_sup),
-            stride=1,
-            enable_entity_graph=False,
         )
-        ver_air = sc_air.queries.entity_affordances(
+        ver_air = sc_air.queries.propose_contacts(
             "res_0007",
-            intent="grasp",
+            contact_mode="auto",
             seed_world_xyz_m=(-0.22, 0.065, z_sup + 0.025),
             entity_mask_by_camera={"head": m_bottle},
             support_plane_z_m=z_sup,
-            parallax_correction=True,
-            check_neighbor_clearance=False,
         )
-        assert ver_air["decision"] == "unknown", f"Air-miss falsely certified ready: {ver_air}"
-        assert ver_air["reason"] == "standing_object_parallax_mask_base_mismatch", ver_air
-        assert ver_air["metrics"]["parallax_mask_cone_consistent"] is False
-        assert ver_air["metrics"]["mask_base_to_cluster_gap_m"] >= 0.08
-        assert ver_air["reobservation_hint"] is not None
-        assert ver_air["reobservation_hint"]["recommended_camera_id"] == "wrist"
+        assert ver_air.status == "unknown", f"Air-miss falsely certified ready: {ver_air}"
+        assert ver_air.reason == "standing_object_parallax_mask_base_mismatch", ver_air
+        assert ver_air.metrics["parallax_mask_cone_consistent"] is False
+        assert ver_air.metrics["mask_base_to_cluster_gap_m"] >= 0.08
+        assert ver_air.reobservation_hint is not None
+        assert ver_air.reobservation_hint["recommended_camera_id"] == "wrist"
         # Hint must steer back toward the true bottle base (~y=-0.08), NOT the displaced +0.065 ghost!
-        assert ver_air["reobservation_hint"]["recommended_viewpoint_xyz_m"][1] < -0.02
+        assert ver_air.reobservation_hint["recommended_viewpoint_xyz_m"][1] < -0.02
 
-        # (b) Same standing bottle WITH valid body depth certifies cleanly (`decision == "ready"`)
+        # (b) Same standing bottle WITH valid body depth certifies cleanly (`status == "ready"`)
         sc_ok = client.open_scene("v410_q56_valid_standing")
         sc_ok.writer.ingest_frames(
             [f_true, f_wrist_far],
+            config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=False),
             plane_hint=PlaneHint.horizontal(z_sup),
-            stride=1,
-            enable_entity_graph=False,
         )
-        ver_ok = sc_ok.queries.entity_affordances(
-            "pink_bottle",
-            intent="grasp",
+        ver_ok = sc_ok.queries.propose_contacts(
+            "standing_target",
+            contact_mode="auto",
             seed_world_xyz_m=(-0.22, -0.08, z_sup + 0.10),
             entity_mask_by_camera={"head": m_bottle},
             support_plane_z_m=z_sup,
-            parallax_correction=True,
-            check_neighbor_clearance=False,
-            enforce_prior_consistency=False,
         )
-        assert ver_ok["decision"] == "ready", ver_ok
-        assert ver_ok["metrics"]["parallax_mask_cone_consistent"] is True
+        assert ver_ok.status == "ready", ver_ok
+        assert ver_ok.metrics["parallax_mask_cone_consistent"] is True
 
         # (c) Lying-down 18 cm bottle along +Y (reconstructed points touch base contact!) also certifies cleanly
         lying_bottle = ((-0.25, -0.19, -0.08, 0.10, z_sup, z_sup + 0.055), (225, 90, 145), "lying")
@@ -2194,18 +2362,20 @@ def test_v410_es_q56_standing_parallax_cone_guard_and_reobservation_hint() -> No
             observation_ns=2_000_000,
         )
         sc_lie = client.open_scene("v410_q56_lying_bottle")
-        sc_lie.writer.ingest_frames([f_lie], plane_hint=PlaneHint.horizontal(z_sup), stride=1, enable_entity_graph=False)
-        ver_lie = sc_lie.queries.entity_affordances(
+        sc_lie.writer.ingest_frames(
+            [f_lie],
+            config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=False),
+            plane_hint=PlaneHint.horizontal(z_sup),
+        )
+        ver_lie = sc_lie.queries.propose_contacts(
             "fallen_bottle",
-            intent="grasp",
+            contact_mode="auto",
             seed_world_xyz_m=(-0.22, 0.01, z_sup + 0.03),
             entity_mask_by_camera={"head": m_lie["lying"]},
             support_plane_z_m=z_sup,
-            parallax_correction=True,
-            check_neighbor_clearance=False,
         )
-        assert ver_lie["decision"] == "ready", ver_lie
-        assert ver_lie["metrics"]["parallax_mask_cone_consistent"] is True
+        assert ver_lie.status == "ready", ver_lie
+        assert ver_lie.metrics["parallax_mask_cone_consistent"] is True
 
         # (d) Zero depth inside target mask (`geom is None`) ALWAYS populates actionable `reobservation_hint`!
         zero_depth = f_true.depth_m.copy()
@@ -2222,20 +2392,23 @@ def test_v410_es_q56_standing_parallax_cone_guard_and_reobservation_hint() -> No
             observation_ns=1_000_000,
         )
         sc_z = client.open_scene("v410_q56_geom_none")
-        sc_z.writer.ingest_frames([f_zero, f_wrist_far], plane_hint=PlaneHint.horizontal(z_sup), stride=1, enable_entity_graph=False)
-        ver_none = sc_z.queries.entity_affordances(
+        sc_z.writer.ingest_frames(
+            [f_zero, f_wrist_far],
+            config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=False),
+            plane_hint=PlaneHint.horizontal(z_sup),
+        )
+        ver_none = sc_z.queries.propose_contacts(
             "missing_bottle",
-            intent="grasp",
+            contact_mode="auto",
             seed_world_xyz_m=(-0.22, -0.08, z_sup + 0.06),
             entity_mask_by_camera={"head": m_bottle},
             support_plane_z_m=z_sup,
-            check_neighbor_clearance=False,
         )
-        assert ver_none["decision"] == "unknown", ver_none
-        assert ver_none["reason"] == "entity_3d_geometry_not_reconstructible", ver_none
-        assert ver_none["reobservation_hint"] is not None, ver_none
-        assert ver_none["reobservation_hint"]["recommended_camera_id"] == "wrist"
-        assert len(ver_none["reobservation_hint"]["recommended_viewpoint_xyz_m"]) == 3
+        assert ver_none.status == "unknown", ver_none
+        assert ver_none.reason == "entity_3d_geometry_not_reconstructible", ver_none
+        assert ver_none.reobservation_hint is not None, ver_none
+        assert ver_none.reobservation_hint["recommended_camera_id"] == "wrist"
+        assert len(ver_none.reobservation_hint["recommended_viewpoint_xyz_m"]) == 3
     finally:
         client.close()
 
@@ -2430,34 +2603,42 @@ def test_es_niz_isolated_cylinder_mask_offset_and_multicam_certified_centered() 
             near_leaked = 0
         assert near_leaked == 0, f"{tag}: leaked {near_leaked} self-rim cells into non_entity_obs"
 
-        # 2. Full SceneService entity_affordances with reach envelope (r=43.2cm << r_vertical_max_m=58cm)
+        # 2. Full SceneService propose_contacts with reach envelope (r=43.2cm << r_vertical_max_m=58cm)
         client = SceneClient.in_process(SceneService())
         try:
             sc = client.open_scene(f"es_niz_{tag}")
-            sc.writer.ingest_frames([f_high, f_left, f_right], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-            aff = sc.queries.entity_affordances(
+            sc.writer.ingest_frames(
+                [f_high, f_left, f_right],
+                config=IngestConfig(enable_entity_graph=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            aff = sc.queries.propose_contacts(
                 "target_cyl",
                 seed_world_xyz_m=(cyl_xy[0], cyl_xy[1], 0.12),
-                support_plane_z_m=0.0,
                 entity_mask_by_camera={"cam_high": offset_mask},
-                max_jaw_width_m=0.080,
-                open_jaw_span_m=0.080,
-                finger_thickness_m=0.015,
-                base_xy_m=(0.0, 0.0),
-                r_vertical_max_m=0.58,
-                max_approach_tilt_rad=0.45,
-                wrist_to_tcp_m=0.125,
-                parallax_correction=True,
-                check_neighbor_clearance=True,
+                gripper_override=GripperSpec(
+                    max_jaw_width_m=0.080,
+                    open_jaw_span_m=0.080,
+                    finger_thickness_m=0.015,
+                    wrist_to_tcp_m=0.125,
+                ),
+                reach_override=ReachCapabilitySpec(
+                    base_xy_m=(0.0, 0.0),
+                    r_vertical_max_m=0.58,
+                    max_approach_tilt_rad=0.45,
+                    open_jaw_span_m=0.080,
+                    wrist_to_tcp_m=0.125,
+                ),
+                support_plane_z_m=0.0,
             )
-            assert aff["decision"] == "ready", (tag, aff)
-            top = aff["proposals"][0]
+            assert aff.status == "ready", (tag, aff)
+            top = aff.candidates[0]
             assert top["reason"] == "3d_grasp_geometry_and_approach_corridor_certified", (tag, top)
             assert top["parallax_corrected"] is True, (tag, top)
             assert top["reach_mode"] == "vertical_center", (tag, top)
             err_xy = math.hypot(float(top["grasp_xyz_m"][0]) - cyl_xy[0], float(top["grasp_xyz_m"][1]) - cyl_xy[1])
             assert err_xy <= 0.006, f"{tag}: grasp drifted off-center by {err_xy * 1000:.1f} mm ({top['grasp_xyz_m']})"
-            assert int(aff["metrics"].get("rejected_jaw_width", 0)) == 0, (tag, aff["metrics"])
+            assert int(aff.metrics.get("rejected_jaw_width", 0)) == 0, (tag, aff.metrics)
         finally:
             client.close()
 
@@ -2498,27 +2679,35 @@ def test_es_niz_genuine_close_neighbors_blocked_not_jaw_width_and_no_stage_a_hij
     client = SceneClient.in_process(SceneService())
     try:
         sc = client.open_scene("es_niz_close_neighbors")
-        sc.writer.ingest_frames([f_high, f_left], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        aff = sc.queries.entity_affordances(
+        sc.writer.ingest_frames(
+            [f_high, f_left],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff = sc.queries.propose_contacts(
             "target_cyl",
             seed_world_xyz_m=(cx, cy, 0.14),
-            support_plane_z_m=0.0,
             entity_mask_by_camera={"cam_high": m_high["target_cyl"]},
-            max_jaw_width_m=0.080,
-            open_jaw_span_m=0.080,
-            finger_thickness_m=0.015,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.58,
-            max_approach_tilt_rad=0.45,
-            wrist_to_tcp_m=0.125,
-            parallax_correction=True,
-            check_neighbor_clearance=True,
+            gripper_override=GripperSpec(
+                max_jaw_width_m=0.080,
+                open_jaw_span_m=0.080,
+                finger_thickness_m=0.015,
+                wrist_to_tcp_m=0.125,
+            ),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.58,
+                max_approach_tilt_rad=0.45,
+                open_jaw_span_m=0.080,
+                wrist_to_tcp_m=0.125,
+            ),
+            support_plane_z_m=0.0,
         )
-        assert aff["decision"] == "blocked", aff
-        assert aff["reason"] == "lateral_jaw_clearance_blocked_by_neighboring_obstacle", aff
-        assert aff["proposals"] == [], aff
-        assert aff["ungraspable_exceeds_jaw_width"] is False, aff
-        assert int(aff["metrics"].get("rejected_jaw_width", 0)) == 0, aff["metrics"]
+        assert aff.status == "blocked", aff
+        assert aff.reason == "lateral_jaw_clearance_blocked_by_neighboring_obstacle", aff
+        assert aff.candidates == (), aff
+        assert aff.ungraspable_exceeds_jaw_width is False, aff
+        assert int(aff.metrics.get("rejected_jaw_width", 0)) == 0, aff.metrics
 
         # Positive control: truly oversized block (> max_jaw_width_m) still sets rejected_jaw_width >= 1
         wide_box = ((0.37, 0.49, -0.06, 0.06, 0.0, 0.07), (80, 175, 95), "wide_block")
@@ -2530,23 +2719,31 @@ def test_es_niz_genuine_close_neighbors_blocked_not_jaw_width_and_no_stage_a_hij
             mount="head",
         )
         sc_w = client.open_scene("es_niz_true_jaw_overflow")
-        sc_w.writer.ingest_frames([f_wide], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        aff_w = sc_w.queries.entity_affordances(
+        sc_w.writer.ingest_frames(
+            [f_wide],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        aff_w = sc_w.queries.propose_contacts(
             "wide_block",
             seed_world_xyz_m=(0.43, 0.0, 0.04),
-            support_plane_z_m=0.0,
             entity_mask_by_camera={"cam_high": m_wide["wide_block"]},
-            max_jaw_width_m=0.080,
-            open_jaw_span_m=0.080,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.58,
-            max_approach_tilt_rad=0.45,
-            check_neighbor_clearance=True,
+            gripper_override=GripperSpec(
+                max_jaw_width_m=0.080,
+                open_jaw_span_m=0.080,
+            ),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.58,
+                max_approach_tilt_rad=0.45,
+                open_jaw_span_m=0.080,
+            ),
+            support_plane_z_m=0.0,
         )
-        assert aff_w["decision"] == "insufficient_grasp_geometry", aff_w
-        assert aff_w["reason"] == "ungraspable_exceeds_jaw_width", aff_w
-        assert aff_w["ungraspable_exceeds_jaw_width"] is True, aff_w
-        assert int(aff_w["metrics"].get("rejected_jaw_width", 0)) >= 1, aff_w["metrics"]
+        assert aff_w.status == "insufficient_grasp_geometry", aff_w
+        assert aff_w.reason == "ungraspable_exceeds_jaw_width", aff_w
+        assert aff_w.ungraspable_exceeds_jaw_width is True, aff_w
+        assert int(aff_w.metrics.get("rejected_jaw_width", 0)) >= 1, aff_w.metrics
     finally:
         client.close()
 
@@ -2788,41 +2985,43 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
     client = SceneClient.in_process(SceneService())
     try:
         sc = client.open_scene("es_isv_close_bowl")
-        sc.writer.ingest_frames([f1, f2], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
+        sc.writer.ingest_frames(
+            [f1, f2],
+            config=IngestConfig(stride=1, enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
 
         # 1. Without preferred_reach_range_m: zero hardcoded 0.22 m cutoff so compact desktop arms
         #    (e.g. SO-101) can legitimately pick near-side arcs inside 0.14-0.22 m!
-        aff_none = sc.queries.entity_affordances(
+        aff_none = sc.queries.propose_contacts(
             "pot",
-            prior_label_or_spec_id="bowl",
             seed_world_xyz_m=(0.28, 0.0, 0.06),
+            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
+            reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.50, open_jaw_span_m=0.095),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.095,
-            open_jaw_span_m=0.095,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.50,
         )
-        assert aff_none["decision"] == "ready", aff_none
-        best_none = aff_none["proposals"][0]
+        assert aff_none.status == "ready", aff_none
+        best_none = aff_none.candidates[0]
         assert best_none["grasp_mode"] == "rim_pinch", best_none
         r_none = math.hypot(best_none["grasp_xyz_m"][0], best_none["grasp_xyz_m"][1])
         assert r_none <= 0.23, f"Without preferred_reach_range_m, near-side rim should remain selectable, got r={r_none:.4f} m"
 
         # 2. Explicit Franka/UR-style preferred_reach_range_m=(0.26, 0.42) steers rim_pinch cleanly out of <0.22 m!
-        aff_pref = sc.queries.entity_affordances(
+        aff_pref = sc.queries.propose_contacts(
             "pot",
-            prior_label_or_spec_id="bowl",
             seed_world_xyz_m=(0.28, 0.0, 0.06),
+            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.50,
+                preferred_reach_range_m=(0.26, 0.42),
+                open_jaw_span_m=0.095,
+            ),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.095,
-            open_jaw_span_m=0.095,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.50,
-            preferred_reach_range_m=(0.26, 0.42),
         )
-        assert aff_pref["decision"] == "ready", aff_pref
-        assert aff_pref["metrics"]["preferred_reach_range_m"] == [0.26, 0.42]
-        best_pref = aff_pref["proposals"][0]
+        assert aff_pref.status == "ready", aff_pref
+        assert aff_pref.metrics["preferred_reach_range_m"] == [0.26, 0.42]
+        best_pref = aff_pref.candidates[0]
         assert best_pref["grasp_mode"] == "rim_pinch"
         r_pref = math.hypot(best_pref["grasp_xyz_m"][0], best_pref["grasp_xyz_m"][1])
         assert 0.25 <= r_pref <= 0.42, f"Expected rim_pinch inside [0.26, 0.42] m, got r={r_pref:.4f} m"
@@ -2831,49 +3030,56 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
         #    robot declaring preferred_reach_range_m=(0.24, 0.40) escapes to outer arc >= 0.24 m,
         #    while a desktop arm declaring preferred_reach_range_m=(0.14, 0.22) selects the compact near-mid arc!
         sc_vc = client.open_scene("es_isv_very_close_bowl")
-        sc_vc.writer.ingest_frames([fv1, fv2], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
-        aff_large = sc_vc.queries.entity_affordances(
-            "vclose_pot",
-            prior_label_or_spec_id="bowl",
-            seed_world_xyz_m=(0.20, 0.0, 0.06),
-            support_plane_z_m=0.0,
-            max_jaw_width_m=0.095,
-            open_jaw_span_m=0.095,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.50,
-            preferred_reach_range_m=(0.24, 0.40),
+        sc_vc.writer.ingest_frames(
+            [fv1, fv2],
+            config=IngestConfig(stride=1, enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
         )
-        assert aff_large["decision"] == "ready", aff_large
-        r_large = math.hypot(aff_large["proposals"][0]["grasp_xyz_m"][0], aff_large["proposals"][0]["grasp_xyz_m"][1])
+        aff_large = sc_vc.queries.propose_contacts(
+            "vclose_pot",
+            seed_world_xyz_m=(0.20, 0.0, 0.06),
+            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.50,
+                preferred_reach_range_m=(0.24, 0.40),
+                open_jaw_span_m=0.095,
+            ),
+            support_plane_z_m=0.0,
+        )
+        assert aff_large.status == "ready", aff_large
+        r_large = math.hypot(aff_large.candidates[0]["grasp_xyz_m"][0], aff_large.candidates[0]["grasp_xyz_m"][1])
         assert r_large >= 0.24, f"Expected preferred_reach_range_m=(0.24,0.40) to pick outer arc >=0.24 m, got r={r_large:.4f} m"
 
-        aff_desktop = sc_vc.queries.entity_affordances(
+        aff_desktop = sc_vc.queries.propose_contacts(
             "vclose_pot",
-            prior_label_or_spec_id="bowl",
             seed_world_xyz_m=(0.20, 0.0, 0.06),
+            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
+            reach_override=ReachCapabilitySpec(
+                base_xy_m=(0.0, 0.0),
+                r_vertical_max_m=0.32,
+                preferred_reach_range_m=(0.14, 0.22),
+                open_jaw_span_m=0.095,
+            ),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.095,
-            open_jaw_span_m=0.095,
-            base_xy_m=(0.0, 0.0),
-            r_vertical_max_m=0.32,
-            preferred_reach_range_m=(0.14, 0.22),
         )
-        assert aff_desktop["decision"] == "ready", aff_desktop
-        r_desk = math.hypot(aff_desktop["proposals"][0]["grasp_xyz_m"][0], aff_desktop["proposals"][0]["grasp_xyz_m"][1])
+        assert aff_desktop.status == "ready", aff_desktop
+        r_desk = math.hypot(aff_desktop.candidates[0]["grasp_xyz_m"][0], aff_desktop.candidates[0]["grasp_xyz_m"][1])
         assert 0.13 <= r_desk <= 0.23, f"Expected desktop arm preferred range [0.14,0.22] m, got r={r_desk:.4f} m"
     finally:
         client.close()
 
 
-def test_jaw_axis_xyz_pull_alias_planar_push_and_bimanual_pair_proposals() -> None:
-    """AffordanceProposal exposes unit jaw_axis_xyz; 'pull'->'grasp_handle'; planar_push & bimanual pair synthesis work."""
+def test_jaw_axis_xyz_contact_modes_planar_push_and_bimanual_pair_proposals() -> None:
+    """AffordanceProposal exposes unit jaw_axis_xyz; geometric contact_modes reject NLP verbs; planar_push & bimanual pair synthesis work."""
     from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 
-    assert canonicalize_affordance_intent("pull") == "grasp_handle"
-    assert canonicalize_affordance_intent("pull_open") == "grasp_handle"
-    assert canonicalize_affordance_intent("planar_push") == "planar_push"
-    assert canonicalize_affordance_intent("slide") == "planar_push"
-    assert canonicalize_affordance_intent("push") == "press_control"
+    assert validate_contact_mode("handle_wrap") == "handle_wrap"
+    assert validate_contact_mode("planar_push") == "planar_push"
+    assert validate_contact_mode("normal_press") == "normal_press"
+    for verb in ("pull", "pull_open", "slide", "push"):
+        with pytest.raises(ValueError, match="Unsupported contact_mode"):
+            validate_contact_mode(verb)
 
     svc, _, scene = open_in_process_scene("cap_p0_p2_aff")
     try:
@@ -2905,6 +3111,7 @@ def test_jaw_axis_xyz_pull_alias_planar_push_and_bimanual_pair_proposals() -> No
         )
         scene.writer.ingest_frames(
             [f_a, f_b],
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_a", mask_bool_hw=m_a["small_bar"], entity_id_hint="small_bar"),
@@ -2912,15 +3119,12 @@ def test_jaw_axis_xyz_pull_alias_planar_push_and_bimanual_pair_proposals() -> No
                 EntityMaskHint2D(camera_id="cam_a", mask_bool_hw=m_a["wide_block"], entity_id_hint="wide_block"),
                 EntityMaskHint2D(camera_id="cam_b", mask_bool_hw=m_b["wide_block"], entity_id_hint="wide_block"),
             ],
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            stride=1,
         )
 
         # 1. jaw_axis_xyz present, unit length, orthogonal to approach_axis_xyz, matches T[:3, 0]
-        aff = scene.queries.entity_affordances("small_bar", max_jaw_width_m=0.085)
-        assert aff["decision"] == "ready" and aff["best_proposal"] is not None
-        p = aff["best_proposal"]
+        aff = scene.queries.propose_contacts("small_bar", gripper_override=GripperSpec(max_jaw_width_m=0.085))
+        assert aff.status == "ready" and aff.best_candidate is not None
+        p = aff.best_candidate
         assert "jaw_axis_xyz" in p and p["jaw_axis_xyz"] is not None
         j_ax = np.asarray(p["jaw_axis_xyz"], dtype=np.float64)
         a_ax = np.asarray(p["approach_axis_xyz"], dtype=np.float64)
@@ -2930,24 +3134,24 @@ def test_jaw_axis_xyz_pull_alias_planar_push_and_bimanual_pair_proposals() -> No
         assert np.allclose(j_ax, T[:3, 0], atol=1e-4)
 
         # 2. Pure-3D planar push contact opposite push_target_xy_m
-        aff_push = scene.queries.entity_affordances(
+        aff_push = scene.queries.propose_contacts(
             "small_bar",
-            intent="planar_push",
+            contact_mode="planar_push",
             push_target_xy_m=(0.05, 0.0),
         )
-        assert aff_push["decision"] == "ready" and aff_push["best_proposal"] is not None, aff_push
-        pp = aff_push["best_proposal"]
+        assert aff_push.status == "ready" and aff_push.best_candidate is not None, aff_push
+        pp = aff_push.best_candidate
         assert pp["affordance_type"] == "planar_push" and pp["grasp_mode"] == "planar_push"
         assert pp["approach_axis_xyz"][0] > 0.95
         assert pp["grasp_xyz_m"][0] < -0.14  # Back face opposite +X push target
         assert pp["pregrasp_xyz_m"][0] < pp["grasp_xyz_m"][0]
 
         # 3. Opposing bimanual pair proposals when ungraspable_exceeds_jaw_width=True
-        aff_wide = scene.queries.entity_affordances("wide_block", max_jaw_width_m=0.060)
-        assert aff_wide["decision"] == "insufficient_grasp_geometry", aff_wide
-        assert aff_wide["ungraspable_exceeds_jaw_width"] is True
-        bi_pairs = aff_wide["metrics"].get("bimanual_pair_proposals")
-        assert isinstance(bi_pairs, list) and len(bi_pairs) >= 1, aff_wide["metrics"]
+        aff_wide = scene.queries.propose_contacts("wide_block", gripper_override=GripperSpec(max_jaw_width_m=0.060))
+        assert aff_wide.status == "insufficient_grasp_geometry", aff_wide
+        assert aff_wide.ungraspable_exceeds_jaw_width is True
+        bi_pairs = aff_wide.metrics.get("bimanual_pair_proposals")
+        assert isinstance(bi_pairs, list) and len(bi_pairs) >= 1, aff_wide.metrics
         bp0 = bi_pairs[0]
         assert bp0["separation_m"] >= 0.12
         assert np.dot(bp0["left_approach_axis_xyz"], bp0["right_approach_axis_xyz"]) == pytest.approx(-1.0, abs=1e-3)
@@ -2982,15 +3186,25 @@ def test_flat_beveled_object_lower_skirt_never_false_blocks_lateral_jaw_clearanc
     try:
         scene.writer.ingest_frames(
             [f0],
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m0["flat_core"] | m0["flat_skirt"], entity_id_hint="flat_utensil"),
             ],
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            stride=1,
         )
-        gg = scene.queries.grasp_geometry(
+        res = scene.queries.propose_contacts(
+            "flat_utensil",
+            seed_world_xyz_m=(0.0, 0.0, 0.012),
+            entity_mask_by_camera={"cam_top": m0["flat_core"] | m0["flat_skirt"]},
+            gripper_override=GripperSpec(max_jaw_width_m=0.080, finger_thickness_m=0.012),
+            include_grasp_geometry=True,
+        )
+        assert res.status == "ready", res
+        assert res.grasp_geometry is not None and res.grasp_geometry["status"] == "ready", res.grasp_geometry
+
+        # Stress low-clearance skirt threshold directly on SpatialRelationEvaluator.assess_grasp_geometry
+        ev = svc._scenes[scene.scene_id].evaluator
+        gg = ev.assess_grasp_geometry(
             "flat_utensil",
             seed_world_xyz_m=(0.0, 0.0, 0.012),
             entity_mask_by_camera={"cam_top": m0["flat_core"] | m0["flat_skirt"]},
@@ -2999,8 +3213,8 @@ def test_flat_beveled_object_lower_skirt_never_false_blocks_lateral_jaw_clearanc
             grasp_depth_below_top_m=0.015,
             min_support_clearance_m=0.008,
         )
-        assert gg["decision"] == "ready", gg
-        assert gg["jaw_clearance_m"] is not None and gg["jaw_clearance_m"] >= 0.004
+        assert gg.decision == "ready", gg
+        assert gg.jaw_clearance_m is not None and gg.jaw_clearance_m >= 0.004
 
         # Control: compact 24x24 mm flat object surrounded on all sides at 18 mm by 35 mm walls -> MUST block!
         walled_boxes = [
@@ -3023,15 +3237,23 @@ def test_flat_beveled_object_lower_skirt_never_false_blocks_lateral_jaw_clearanc
         )
         scene.writer.ingest_frames(
             [f1],
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m1["flat_sq"], entity_id_hint="flat_sq"),
             ],
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            stride=1,
         )
-        gg_blk = scene.queries.grasp_geometry(
+        res_blk = scene.queries.propose_contacts(
+            "flat_sq",
+            seed_world_xyz_m=(0.0, 0.0, 0.012),
+            entity_mask_by_camera={"cam_top": m1["flat_sq"]},
+            gripper_override=GripperSpec(max_jaw_width_m=0.080, finger_thickness_m=0.012),
+            include_grasp_geometry=True,
+        )
+        assert res_blk.grasp_geometry is not None and res_blk.grasp_geometry["status"] == "blocked", res_blk.grasp_geometry
+        assert res_blk.grasp_geometry["reason"] == "lateral_jaw_clearance_blocked_by_neighboring_obstacle"
+
+        gg_blk = ev.assess_grasp_geometry(
             "flat_sq",
             seed_world_xyz_m=(0.0, 0.0, 0.012),
             entity_mask_by_camera={"cam_top": m1["flat_sq"]},
@@ -3040,8 +3262,8 @@ def test_flat_beveled_object_lower_skirt_never_false_blocks_lateral_jaw_clearanc
             grasp_depth_below_top_m=0.015,
             min_support_clearance_m=0.008,
         )
-        assert gg_blk["decision"] == "blocked", gg_blk
-        assert gg_blk["reason"] == "lateral_jaw_clearance_blocked_by_neighboring_obstacle"
+        assert gg_blk.decision == "blocked", gg_blk
+        assert gg_blk.reason == "lateral_jaw_clearance_blocked_by_neighboring_obstacle"
     finally:
         svc.shutdown()
 

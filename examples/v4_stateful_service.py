@@ -13,8 +13,14 @@ import threading
 
 import numpy as np
 
-from evidencescene import CalibratedRGBDFrame, SceneClient, SceneHTTPServer, SceneService
-from evidencescene.protocol import RevisionConflict
+from evidencescene import (
+    CalibratedRGBDFrame,
+    IngestConfig,
+    RevisionConflict,
+    SceneClient,
+    SceneHTTPServer,
+    SceneService,
+)
 
 
 def _tabletop_frame(left_px: int | None, observation_ns: int) -> CalibratedRGBDFrame:
@@ -65,26 +71,26 @@ def main() -> None:
         watcher_ready.wait(timeout=2.0)
 
         # Camera ingests pre-action and post-action calibrated RGB-D frames over POSIX SHM
-        before = cam_scene.writer.ingest_frames([_tabletop_frame(40, observation_ns=0)], stride=1)
-        after = cam_scene.writer.ingest_frames([_tabletop_frame(48, observation_ns=100_000_000)], stride=1)
+        before = cam_scene.writer.ingest_frames([_tabletop_frame(40, observation_ns=0)], config=IngestConfig(stride=1))
+        after = cam_scene.writer.ingest_frames([_tabletop_frame(48, observation_ns=100_000_000)], config=IngestConfig(stride=1))
 
         # 3. Human viewer reads cursor-pinned surfels and paired entities
         with SceneClient.connect(server.url) as viewer_client:
             v_scene = viewer_client.get_scene("demo_cell")
             cloud = v_scene.viewer.surfels()
-            paired = v_scene.queries.entity_states(expected_cursor=cloud["cursor"])
-            print(f"Viewer paired cursor rev={cloud['cursor']['revision']} with {len(paired['entity_states_3d'])} entity")
+            paired = v_scene.queries.entities(expected_cursor=cloud.cursor)
+            print(f"Viewer paired cursor rev={cloud.cursor.revision} with {len(paired.entity_states_3d)} entity")
 
         # 4. Planning agent queries action-endpoint delta & checks optimistic concurrency
         with SceneClient.connect(server.url) as agent_client:
             a_scene = agent_client.get_scene("demo_cell")
-            delta = a_scene.queries.scene_delta(before["cursor"], after["cursor"])
-            for eid, change in delta["entity_deltas"].items():
+            delta = a_scene.queries.changes(before.cursor, after.cursor)
+            for eid, change in delta.entity_deltas.items():
                 dx, dy, dz = (1000.0 * v for v in change["translation_xyz_m"])
                 print(f"Agent delta: {eid} {change['delta_class']} (X {dx:+.1f}, Y {dy:+.1f}, Z {dz:+.1f} mm)")
 
             try:
-                a_scene.queries.entity_states(expected_cursor=before["cursor"])
+                a_scene.queries.entities(expected_cursor=before.cursor)
             except RevisionConflict as exc:
                 print(f"Optimistic concurrency verified: stale cursor rejected (head rev={exc.cursor.revision})")
 

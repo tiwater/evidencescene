@@ -16,6 +16,7 @@ from evidencescene.observability.factor_graph_observability import (
 from evidencescene.spatial_runtime.ingest_pipeline import IngestPipelineMixin
 from evidencescene.spatial_runtime.region_ops import RegionOpsMixin
 from evidencescene.spatial_runtime.rgbd_pool import RgbdPoolMixin
+from evidencescene.spatial_runtime.robot_ops import RobotOpsMixin
 from evidencescene.spatial_runtime.serialization import SerializationObservabilityMixin
 from evidencescene.spatial_runtime.tracking_ops import TrackingVoMixin
 from evidencescene.spatial_runtime.types import _normalize_se3
@@ -37,6 +38,7 @@ from evidencescene.volumetric import (
 
 class EvidenceSceneRuntime(
     RgbdPoolMixin,
+    RobotOpsMixin,
     IngestPipelineMixin,
     SerializationObservabilityMixin,
     VerificationLifecycleMixin,

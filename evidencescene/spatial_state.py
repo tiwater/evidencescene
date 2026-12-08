@@ -897,6 +897,8 @@ class SpatialSnapshot:
     station_xyyaw: tuple[float, float, float] | None = None
     cursor_kind: str = "full_observation"  # "full_observation" | "ephemeral_substep"
     last_full_observation_cursor: SceneCursor | None = None
+    robot_specs: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    robot_states: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     schema_version: int = field(default=2, init=False)
 
     def is_active(self, entity_id: str) -> bool:
@@ -2054,6 +2056,9 @@ class SceneStore:
         clear_affordance_anchors: bool = False,
         vo_alignments: Mapping[str, Any] | None = None,
         station_xyyaw: tuple[float, float, float] | None | object = _UNSET,
+        robot_specs: Mapping[str, Any] | None = None,
+        robot_states: Mapping[str, Any] | None = None,
+        replace_robot_states: bool = False,
         cursor_kind: str = "full_observation",
         last_full_observation_cursor: SceneCursor | None | object = _UNSET,
         cause: str = "observation",
@@ -2431,6 +2436,25 @@ class SceneStore:
             if not changes and new_station != head.station_xyyaw:
                 changes.append(SceneChange(cursor, "station_pose", "base", cause))
 
+        new_robot_specs: Mapping[str, Any] | None = None
+        if robot_specs is not None:
+            rspec_map = dict(head.robot_specs)
+            for rid, rspec_obj in robot_specs.items():
+                rspec_map[str(rid)] = rspec_obj
+                changes.append(SceneChange(cursor, "robot_spec", str(rid), cause))
+            new_robot_specs = MappingProxyType(rspec_map)
+
+        new_robot_states: Mapping[str, Any] | None = None
+        if robot_states is not None or replace_robot_states:
+            rstate_map = {} if replace_robot_states else dict(head.robot_states)
+            if robot_states is not None:
+                for rid, rstate_obj in robot_states.items():
+                    rstate_map[str(rid)] = rstate_obj
+                    changes.append(SceneChange(cursor, "robot_state", str(rid), cause))
+            if replace_robot_states and not robot_states and head.robot_states:
+                changes.append(SceneChange(cursor, "robot_state", "*", cause))
+            new_robot_states = MappingProxyType(rstate_map)
+
         if not changes:
             raise ValueError("commit_bundle requires at least one state mutation")
 
@@ -2453,6 +2477,8 @@ class SceneStore:
             affordance_anchors=MappingProxyType(new_anchors) if new_anchors is not None else None,
             vo_alignments=new_vo,
             station_xyyaw=new_station,
+            robot_specs=new_robot_specs,
+            robot_states=new_robot_states,
             cursor_kind=cursor_kind,
             last_full_observation_cursor=last_full_observation_cursor,
         )
@@ -2478,6 +2504,8 @@ class SceneStore:
             affordance_anchors=MappingProxyType({}),
             vo_alignments=MappingProxyType({}),
             station_xyyaw=None,
+            robot_specs=head.robot_specs,
+            robot_states=MappingProxyType({}),
             change=None,
         )
 
@@ -2497,6 +2525,8 @@ class SceneStore:
         affordance_anchors: Mapping[str, MeasuredAffordanceAnchor] | None = None,
         vo_alignments: Mapping[str, Any] | None = None,
         station_xyyaw: tuple[float, float, float] | None | object = _UNSET,
+        robot_specs: Mapping[str, Any] | None = None,
+        robot_states: Mapping[str, Any] | None = None,
         cursor_kind: str = "full_observation",
         last_full_observation_cursor: SceneCursor | None | object = _UNSET,
     ) -> SpatialSnapshot:
@@ -2579,6 +2609,8 @@ class SceneStore:
                 head.station_xyyaw if station_xyyaw is _UNSET else station_xyyaw,
                 eff_cursor_kind,
                 eff_last_full,
+                head.robot_specs if robot_specs is None else robot_specs,
+                head.robot_states if robot_states is None else robot_states,
             )
             if change_batch is None:  # The new epoch starts at revision zero.
                 self._history.clear()

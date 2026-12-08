@@ -384,7 +384,7 @@ def _synthesize_reach_aware_6dof_proposals(
     parallax_correction: bool,
     is_thin_or_flat: bool,
     blocked_parts: set[str],
-    intent_norm: str,
+    contact_mode: str,
     ext_scores: Mapping[str, float],
     near_forbidden: Callable[[tuple[float, float, float]], bool],
     decision_ns: int | None,
@@ -450,7 +450,7 @@ def _synthesize_reach_aware_6dof_proposals(
         is_reach_limited
         and (not proposals or ent_r_ctr > r_vmax)
         and "body" not in blocked_parts
-        and intent_norm in ("grasp", "transport", "use")
+        and contact_mode in ("auto", "antipodal")
     ):
         e_ix, e_iy = np.where(entity_mask)
         if len(e_ix) > 0:
@@ -1162,7 +1162,7 @@ def _resolve_empty_grasp_verdict(
     evaluator: Any,
     rec: Any,
     entity_id: str,
-    intent: str,
+    contact_mode: str,
     geom: EntityGeometry3D,
     hollow: HollowRimGeometry3D | None,
     handle: ProtrudingHandleGeometry3D | None,
@@ -1186,7 +1186,7 @@ def _resolve_empty_grasp_verdict(
     r_vmax: float,
     clearance_checked: bool,
     rejections: GraspRejectionTracker,
-    intent_metrics: Mapping[str, Any] | None = None,
+    mode_metrics: Mapping[str, Any] | None = None,
     entity_mask: np.ndarray | None = None,
     gx0: float = 0.0,
     gy0: float = 0.0,
@@ -1197,7 +1197,7 @@ def _resolve_empty_grasp_verdict(
 ) -> AffordanceQueryVerdict:
     """Deterministic rejection-lattice resolver when zero grasp proposals survive all physical gates."""
     rej_m = rejections.to_metrics()
-    int_m = dict(intent_metrics) if intent_metrics else {}
+    int_m = dict(mode_metrics) if mode_metrics else {}
 
     # 1. Reach-envelope unreachability takes precedence over incidental jaw-width flags when target fits jaw
     if (
@@ -1211,7 +1211,7 @@ def _resolve_empty_grasp_verdict(
         return AffordanceQueryVerdict(
             decision="unreachable",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=contact_mode,
             entity_geometry=geom,
             hollow_rim=hollow,
             prior_consistency=prior_verdict,
@@ -1261,7 +1261,7 @@ def _resolve_empty_grasp_verdict(
         return AffordanceQueryVerdict(
             decision="insufficient_grasp_geometry",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=contact_mode,
             entity_geometry=geom,
             hollow_rim=hollow,
             prior_consistency=prior_verdict,
@@ -1297,7 +1297,7 @@ def _resolve_empty_grasp_verdict(
         return AffordanceQueryVerdict(
             decision="blocked",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=contact_mode,
             entity_geometry=geom,
             hollow_rim=hollow,
             prior_consistency=prior_verdict,
@@ -1334,7 +1334,7 @@ def _resolve_empty_grasp_verdict(
         return AffordanceQueryVerdict(
             decision="unreachable",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=contact_mode,
             entity_geometry=geom,
             hollow_rim=hollow,
             prior_consistency=prior_verdict,
@@ -1369,7 +1369,7 @@ def _resolve_empty_grasp_verdict(
         return AffordanceQueryVerdict(
             decision="unknown",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=contact_mode,
             entity_geometry=geom,
             hollow_rim=hollow,
             prior_consistency=prior_verdict,
@@ -1404,7 +1404,7 @@ def _resolve_empty_grasp_verdict(
     return AffordanceQueryVerdict(
         decision=g_verdict.decision if g_verdict is not None else "blocked",
         entity_id=entity_id,
-        intent=intent,
+        contact_mode=contact_mode,
         entity_geometry=geom,
         hollow_rim=hollow,
         prior_consistency=prior_verdict,

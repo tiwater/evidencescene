@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 import hashlib
 import json
+import math
 import threading
 import time
 from typing import Any
@@ -30,12 +32,53 @@ from evidencescene.protocol.errors import (
     SceneStateError,
 )
 from evidencescene.protocol.frame_wire import WireFrame, WireMaskHint
+from evidencescene.protocol.queries import (
+    ContactCheck,
+    ContainmentCheck,
+    CorridorQuery,
+    ForegroundQuery,
+    GraspRetentionCheck,
+    LiftEvacuationCheck,
+    MatingAlignmentQuery,
+    PrecisionFeatureQuery,
+    RelocationCheck,
+    SeparationCheck,
+    StabilityCheck,
+    SurfaceContinuityCheck,
+    SweptPathQuery,
+    ToolTipQuery,
+    WholeArmTrajectoryQuery,
+    parse_clearance_query,
+    parse_precision_query,
+    parse_verification_check,
+)
 from evidencescene.protocol.requests import (
+    CONTACT_MODES,
     DropSlotQueryParams,
-    ReachCapabilitySpec,
-    ReanchorRevoluteParams,
-    ReceptacleStabilityParams,
+    HoldEntity,
+    IngestConfig,
+    LifecycleUpdate,
+    PrismaticFixtureSpec,
+    ReanchorFixtureSpec,
+    ReceptacleSpec,
+    RegionClearParams,
     RegionMergeParams,
+    ReleaseEntity,
+    RelocateEntity,
+    RevoluteFixtureSpec,
+    RoiChangeQuery,
+    TrackConfig,
+    parse_entity_update,
+    parse_fixture_spec,
+    parse_region_memory,
+)
+from evidencescene.protocol.robot import (
+    EffectorSpec,
+    EffectorState,
+    GripperSpec,
+    ReachCapabilitySpec,
+    RobotSpec,
+    RobotState,
 )
 from evidencescene.protocol.types import (
     PROTOCOL_VERSION,
@@ -45,15 +88,29 @@ from evidencescene.protocol.types import (
     SceneInfo,
     json_sanitize,
 )
-from evidencescene.spatial_relations import (
-    SpatialRelationEvaluator,
-    SupportingObservation,
-    WorkspaceRegion3D,
-)
+from evidencescene.spatial_relations import SpatialRelationEvaluator
 from evidencescene.spatial_runtime import EntityObservationHint, EvidenceSceneRuntime, PlaneHint
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D, OrientedBox3D, PrecisionFeature3D
 
 _MAX_IDEMPOTENCY_ENTRIES = 512
+
+
+@dataclass(frozen=True)
+class _ResolvedRobotContext:
+    """Cursor-pinned MVCC robot morphology + kinematics resolved at a specific snapshot."""
+
+    robot_id: str
+    effector_id: str
+    robot_spec: RobotSpec | None
+    robot_state: RobotState | None
+    effector_spec: EffectorSpec | None
+    effector_state: EffectorState | None
+    link_capsules_world: tuple[Capsule3D, ...] | None
+    base_pose_xyyaw: tuple[float, float, float] | None
+    base_xy_m: tuple[float, float] | None
+    held_entity_id: str | None
+    reachable_circles_xy_m: list[dict[str, Any]] | None
+    reachable_xy_bounds_m: tuple[float, float, float, float] | None
 
 
 def _coerce_frame(raw: Any) -> CalibratedRGBDFrame:
@@ -188,6 +245,16 @@ def _coerce_plane_hint(raw: Any) -> PlaneHint | None:
     raise InvalidRequestError(f"Unsupported plane_hint type: {type(raw).__name__}")
 
 
+def _coerce_roi_bounds(raw: Any) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None:
+    if raw is None:
+        return None
+    return (
+        (float(raw[0][0]), float(raw[0][1])),
+        (float(raw[1][0]), float(raw[1][1])),
+        (float(raw[2][0]), float(raw[2][1])),
+    )
+
+
 def _coerce_entity_hint(raw: Any) -> EntityObservationHint:
     if isinstance(raw, EntityObservationHint):
         return raw
@@ -214,7 +281,7 @@ def _coerce_capsule(raw: Any) -> Capsule3D:
             p1_local_m=(float(p1[0]), float(p1[1]), float(p1[2])),
             radius_m=float(raw["radius_m"]),
         )
-    raise InvalidRequestError(f"Unsupported tool_capsule type: {type(raw).__name__}")
+    raise InvalidRequestError(f"Unsupported capsule type: {type(raw).__name__}")
 
 
 def _coerce_world_capsules(raw: Any) -> tuple[Capsule3D, ...] | None:
@@ -224,7 +291,7 @@ def _coerce_world_capsules(raw: Any) -> tuple[Capsule3D, ...] | None:
         return (_coerce_capsule(raw),)
     if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
         return tuple(_coerce_capsule(item) for item in raw)
-    raise InvalidRequestError(f"Unsupported robot_link_capsules_world type: {type(raw).__name__}")
+    raise InvalidRequestError(f"Unsupported world capsules type: {type(raw).__name__}")
 
 
 def _coerce_obb(raw: Any) -> OrientedBox3D | None:
@@ -273,66 +340,6 @@ def _coerce_precision_feature(raw: Any) -> PrecisionFeature3D | Mapping[str, Any
     raise InvalidRequestError(f"Unsupported precision feature payload: {type(raw).__name__}")
 
 
-def _coerce_workspace_region(raw: Any, fallback_cursor: SceneCursor) -> WorkspaceRegion3D:
-    if isinstance(raw, WorkspaceRegion3D):
-        return raw
-    if isinstance(raw, Mapping):
-        obs_raw = raw.get("source_observation")
-        if isinstance(obs_raw, SupportingObservation):
-            src_obs = obs_raw
-        elif isinstance(obs_raw, Mapping):
-            src_obs = SupportingObservation(
-                camera_id=str(obs_raw.get("camera_id", "service")),
-                observation_id=str(obs_raw.get("observation_id", "registered")),
-                sensor_clock_id=str(obs_raw.get("sensor_clock_id", "service")),
-                observation_ns=int(obs_raw["observation_ns"]) if obs_raw.get("observation_ns") is not None else None,
-                publication_ns=int(obs_raw["publication_ns"]) if obs_raw.get("publication_ns") is not None else None,
-                revision=int(obs_raw.get("revision", fallback_cursor.revision)),
-                epoch=int(obs_raw.get("epoch", fallback_cursor.epoch)),
-            )
-        else:
-            src_obs = SupportingObservation(
-                camera_id="service",
-                observation_id="registered",
-                sensor_clock_id="service",
-                observation_ns=None,
-                publication_ns=None,
-                revision=fallback_cursor.revision,
-                epoch=fallback_cursor.epoch,
-            )
-        if "outer_bounds_xy_m" in raw:
-            outer = raw["outer_bounds_xy_m"]
-        elif "bounds_xy_m" in raw:
-            outer = raw["bounds_xy_m"]
-        elif "center_world_xyz_m" in raw and "half_extents_xy_m" in raw:
-            c_w = raw["center_world_xyz_m"]
-            h_xy = raw["half_extents_xy_m"]
-            outer = (
-                float(c_w[0]) - abs(float(h_xy[0])),
-                float(c_w[0]) + abs(float(h_xy[0])),
-                float(c_w[1]) - abs(float(h_xy[1])),
-                float(c_w[1]) + abs(float(h_xy[1])),
-            )
-        else:
-            raise InvalidRequestError("Workspace region requires outer_bounds_xy_m, bounds_xy_m, or (center_world_xyz_m + half_extents_xy_m)")
-        inner = raw.get("interior_bounds_xy_m", outer)
-        center = raw.get("center_xy_m", (0.5 * (float(outer[0]) + float(outer[1])), 0.5 * (float(outer[2]) + float(outer[3]))))
-        c_z_fallback = float(raw["center_world_xyz_m"][2]) if "center_world_xyz_m" in raw else 0.0
-        floor_z = float(raw.get("floor_z_m", c_z_fallback))
-        return WorkspaceRegion3D(
-            region_id=str(raw.get("region_id", raw.get("receptacle_id", "region"))),
-            mode=str(raw.get("mode", "flat_surface")),
-            support_plane_z_m=float(raw.get("support_plane_z_m", floor_z)),
-            floor_z_m=floor_z,
-            rim_z_m=float(raw.get("rim_z_m", floor_z)),
-            outer_bounds_xy_m=(float(outer[0]), float(outer[1]), float(outer[2]), float(outer[3])),
-            interior_bounds_xy_m=(float(inner[0]), float(inner[1]), float(inner[2]), float(inner[3])),
-            center_xy_m=(float(center[0]), float(center[1])),
-            source_observation=src_obs,
-        )
-    raise InvalidRequestError(f"Unsupported workspace region payload: {type(raw).__name__}")
-
-
 def _coerce_contact(raw: Any) -> ContactObservationInput | Mapping[str, Any]:
     if isinstance(raw, (ContactObservationInput, Mapping)):
         return raw
@@ -341,9 +348,11 @@ def _coerce_contact(raw: Any) -> ContactObservationInput | Mapping[str, Any]:
 
 def _serialize_bound_entity(bound: Any, cursor: SceneCursor) -> dict[str, Any]:
     if bound is None:
-        return {"cursor": cursor.to_dict(), "bound": None}
+        return {"cursor": cursor.to_dict(), "status": "not_bound", "bound": None}
     return {
         "cursor": cursor.to_dict(),
+        "status": "ok",
+        "entity_id": str(bound.entity_id),
         "bound": {
             "entity_id": str(bound.entity_id),
             "camera_id": str(bound.camera_id),
@@ -355,6 +364,24 @@ def _serialize_bound_entity(bound: Any, cursor: SceneCursor) -> dict[str, Any]:
             "source_observation": json_sanitize(bound.source_observation),
         },
     }
+
+
+def _transform_local_xy_bounds(
+    bounds_local: tuple[float, float, float, float],
+    base_xyyaw: tuple[float, float, float] | None,
+) -> tuple[float, float, float, float]:
+    lx0, lx1, ly0, ly1 = (float(v) for v in bounds_local)
+    if base_xyyaw is None:
+        return (lx0, lx1, ly0, ly1)
+    bx, by, yaw = (float(v) for v in base_xyyaw)
+    c, s = math.cos(yaw), math.sin(yaw)
+    xs: list[float] = []
+    ys: list[float] = []
+    for x_l in (lx0, lx1):
+        for y_l in (ly0, ly1):
+            xs.append(bx + c * x_l - s * y_l)
+            ys.append(by + s * x_l + c * y_l)
+    return (min(xs), max(xs), min(ys), max(ys))
 
 
 class ManagedScene:
@@ -409,6 +436,7 @@ class ManagedScene:
                 "lifecycle_count": len(snap.entity_lifecycles),
                 "track_count_4d": len(snap.entity_tracks_4d),
                 "surface_count": len(snap.surfaces),
+                "robot_count": len(snap.robot_specs),
             },
         )
 
@@ -463,7 +491,10 @@ class SceneService:
                         f"Scene {scene_id!r} already exists",
                         cursor=existing.runtime.snapshot().cursor,
                     )
-                return self._scenes[scene_id].info().to_dict()
+                managed_existing = self._scenes[scene_id]
+                if opts.get("robot") is not None:
+                    managed_existing.runtime.upsert_robot(opts["robot"])
+                return managed_existing.info().to_dict()
             if len(self._scenes) >= self._max_scenes:
                 raise SceneCapacityError(f"Active scene limit ({self._max_scenes}) reached")
 
@@ -481,6 +512,8 @@ class SceneService:
                 if opts.get(key) is not None:
                     rt_kwargs[key] = caster(opts[key])
             runtime = EvidenceSceneRuntime(frame_id=frame_id, scene_id=scene_id, **rt_kwargs)
+            if opts.get("robot") is not None:
+                runtime.upsert_robot(opts["robot"])
             managed = ManagedScene(runtime)
             self._scenes[managed.scene_id] = managed
             return managed.info().to_dict()
@@ -517,7 +550,7 @@ class SceneService:
         with scene._tx_lock:
             scene._tx_epoch = scene.runtime.snapshot().cursor.epoch
             scene._tx_receipts.clear()
-        return json_sanitize(receipt)
+        return self._normalize_envelope(receipt, scene.runtime.snapshot().cursor, default_status="reset")
 
     def close_scene(self, scene_id: str) -> dict[str, Any]:
         with self._lock:
@@ -526,7 +559,7 @@ class SceneService:
             raise SceneNotFoundError(f"Scene {scene_id!r} not found")
         cur = scene.runtime.snapshot().cursor
         scene.mark_closed()
-        return {"status": "closed", "scene_id": cur.scene_id, "cursor": cur.to_dict()}
+        return {"status": "closed", "scene_id": cur.scene_id, "cursor": cur.to_dict(), "protocol_version": PROTOCOL_VERSION}
 
     def shutdown(self) -> None:
         """Gracefully close all scenes and wake all blocked watch subscribers."""
@@ -544,7 +577,7 @@ class SceneService:
         return SceneClient.in_process(self)
 
     # ------------------------------------------------------------------
-    # Consistency & Idempotency Helpers
+    # Consistency, Robot Context, Envelope & Idempotency Helpers
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -578,9 +611,150 @@ class SceneService:
                 cursor=head,
             )
         if at_cur is not None:
-            # Verify retained snapshot availability immediately so every query fails closed consistently.
             scene.runtime.snapshot_at(at_cur)
         return at_cur, exp_cur
+
+    @staticmethod
+    def _resolve_robot_context(
+        scene: ManagedScene,
+        at_cur: SceneCursor | None,
+        *,
+        robot_id: str = "default",
+        effector_id: str = "default",
+    ) -> _ResolvedRobotContext:
+        """Resolve cursor-pinned MVCC ``RobotSpec`` & ``RobotState`` at ``at_cur`` (zero mutable shadow state)."""
+        rt = scene.runtime
+        snap = rt.snapshot_at(at_cur) if at_cur is not None else rt.snapshot()
+        rid = str(robot_id or "default")
+        eid = str(effector_id or "default")
+
+        raw_spec = snap.robot_specs.get(rid)
+        if raw_spec is None and len(snap.robot_specs) == 1:
+            raw_spec = next(iter(snap.robot_specs.values()))
+        rspec = (
+            raw_spec
+            if isinstance(raw_spec, RobotSpec)
+            else (RobotSpec.from_payload(raw_spec) if isinstance(raw_spec, Mapping) else None)
+        )
+
+        raw_state = snap.robot_states.get(rid)
+        if raw_state is None and len(snap.robot_states) == 1:
+            raw_state = next(iter(snap.robot_states.values()))
+        rstate = (
+            raw_state
+            if isinstance(raw_state, RobotState)
+            else (RobotState.from_payload(raw_state) if isinstance(raw_state, Mapping) else None)
+        )
+
+        eff_spec = rspec.effector(eid) if rspec is not None else None
+        eff_state = rstate.effector(eid) if rstate is not None else None
+
+        caps: tuple[Capsule3D, ...] | None = None
+        if snap.robot_states:
+            if rstate is not None and rstate.link_capsules_world:
+                caps = _coerce_world_capsules(rstate.link_capsules_world)
+            else:
+                all_caps: list[Capsule3D] = []
+                for st_v in snap.robot_states.values():
+                    if isinstance(st_v, Mapping) and st_v.get("link_capsules_world"):
+                        coerced = _coerce_world_capsules(st_v["link_capsules_world"])
+                        if coerced:
+                            all_caps.extend(coerced)
+                caps = tuple(all_caps)
+        elif snap.cursor == rt.snapshot().cursor and rt._last_robot_link_capsules_world:
+            caps = tuple(rt._last_robot_link_capsules_world)
+
+        base_xyyaw = (
+            rstate.base_pose_xyyaw
+            if (rstate is not None and rstate.base_pose_xyyaw is not None)
+            else snap.station_xyyaw
+        )
+        base_xy = (float(base_xyyaw[0]), float(base_xyyaw[1])) if base_xyyaw is not None else None
+
+        held_id: str | None = eff_state.held_entity_id if eff_state is not None else None
+        if held_id is None:
+            for lc_eid, lc in snap.entity_lifecycles.items():
+                if lc.state == "held_by_effector" and (lc.effector_id in (None, eid) or len(snap.entity_lifecycles) == 1):
+                    held_id = str(lc_eid)
+                    break
+            if held_id is None:
+                held_all = [str(k) for k, v in snap.entity_lifecycles.items() if v.state == "held_by_effector"]
+                if len(held_all) == 1:
+                    held_id = held_all[0]
+
+        reach_circles: list[dict[str, Any]] | None = None
+        reach_bounds: tuple[float, float, float, float] | None = None
+        if eff_spec is not None:
+            if eff_spec.reachable_radius_m is not None and base_xy is not None:
+                c_dict: dict[str, Any] = {
+                    "center_xy_m": [base_xy[0], base_xy[1]],
+                    "max_radius_m": float(eff_spec.reachable_radius_m),
+                }
+                if eff_spec.min_reach_radius_m is not None:
+                    c_dict["min_radius_m"] = float(eff_spec.min_reach_radius_m)
+                reach_circles = [c_dict]
+            if eff_spec.reachable_xy_bounds_local_m is not None:
+                reach_bounds = _transform_local_xy_bounds(eff_spec.reachable_xy_bounds_local_m, base_xyyaw)
+
+        return _ResolvedRobotContext(
+            robot_id=rid,
+            effector_id=eid,
+            robot_spec=rspec,
+            robot_state=rstate,
+            effector_spec=eff_spec,
+            effector_state=eff_state,
+            link_capsules_world=caps,
+            base_pose_xyyaw=base_xyyaw,
+            base_xy_m=base_xy,
+            held_entity_id=held_id,
+            reachable_circles_xy_m=reach_circles,
+            reachable_xy_bounds_m=reach_bounds,
+        )
+
+    @staticmethod
+    def _normalize_envelope(
+        result: Any,
+        fallback_cursor: SceneCursor,
+        *,
+        default_status: str = "ok",
+    ) -> Any:
+        """Emit ONE canonical ``cursor`` (no ``scene_cursor``) and ONE canonical ``status`` (no ``decision``)."""
+        clean = json_sanitize(result)
+        if not isinstance(clean, dict):
+            return clean
+        out = dict(clean)
+        if out.get("cursor") is None:
+            for alt_key in ("scene_cursor", "after_cursor"):
+                cand = out.get(alt_key)
+                if isinstance(cand, Mapping) and all(k in cand for k in ("scene_id", "epoch", "revision")):
+                    out["cursor"] = dict(cand)
+                    break
+            else:
+                out["cursor"] = fallback_cursor.to_dict()
+        out.pop("scene_cursor", None)
+
+        raw_dec = out.pop("decision", None)
+        cur_st = out.get("status")
+        if raw_dec is not None and (cur_st is None or (str(cur_st) == "ok" and str(raw_dec) != "ok")):
+            out["status"] = raw_dec
+        elif cur_st is None:
+            if out.get("verdict") is not None:
+                out["status"] = out["verdict"]
+            elif out.get("state") is not None:
+                out["status"] = out["state"]
+            elif "observability_status" in out and "method" in out:
+                out["status"] = "abstained" if out["method"] == "abstained" else "aligned"
+            elif out.get("observability") is not None:
+                out["status"] = out["observability"]
+            elif bool(out.get("stale_dropped", False)):
+                out["status"] = "stale_dropped"
+            else:
+                out["status"] = default_status
+
+        if "reason" not in out:
+            out["reason"] = str(out.get("detail") or "ok")
+        out["protocol_version"] = PROTOCOL_VERSION
+        return out
 
     @staticmethod
     def _request_digest(action: str, payload: Mapping[str, Any], frames: Sequence[Any] | None = None) -> str:
@@ -638,7 +812,7 @@ class SceneService:
         return receipt
 
     # ------------------------------------------------------------------
-    # Plane 1: Write / Command Dispatch
+    # Plane 1: Write / Command Dispatch (Closed Orthogonal Set)
     # ------------------------------------------------------------------
 
     def dispatch_write(
@@ -653,120 +827,299 @@ class SceneService:
         scene = self._get_scene(scene_id)
         p = dict(payload or {})
 
+        def _wrap_write(res: Any) -> Any:
+            return self._normalize_envelope(res, scene.runtime.snapshot().cursor)
+
         def _exec() -> Any:
             rt = scene.runtime
             ev = scene.evaluator
             aff = scene.affordance
 
+            if action == "upsert_robot":
+                raw_spec = p.get("robot_spec", p)
+                res = rt.upsert_robot(
+                    raw_spec,
+                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
+                )
+                return _wrap_write(res)
+
+            if action == "update_robot":
+                raw_state = p.get("robot_state", p)
+                res = rt.update_robot(
+                    raw_state,
+                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
+                    cursor=self._parse_optional_cursor(p.get("at_cursor", p.get("cursor"))),
+                )
+                return _wrap_write(res)
+
             if action == "ingest_frames":
+                cfg = IngestConfig.from_payload(p)
                 raw_frames = frames if frames is not None else p.get("frames", ())
                 coerced_frames = [_coerce_frame(f) for f in raw_frames]
                 raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
                 coerced_masks = [_coerce_mask_hint(m) for m in raw_masks]
                 coerced_entity_hints = [_coerce_entity_hint(h) for h in p.get("entity_hints", ())]
-                eff_poses = None
-                if p.get("effector_poses_world") is not None:
-                    eff_poses = {
-                        str(k): np.asarray(v, dtype=np.float64)
-                        for k, v in p["effector_poses_world"].items()
-                    }
-                roi = p.get("roi_bounds_m")
-                roi_t = (
-                    (
-                        (float(roi[0][0]), float(roi[0][1])),
-                        (float(roi[1][0]), float(roi[1][1])),
-                        (float(roi[2][0]), float(roi[2][1])),
-                    )
-                    if roi is not None
-                    else None
-                )
-                st_raw = p.get("station_xyyaw")
-                station_t = (float(st_raw[0]), float(st_raw[1]), float(st_raw[2])) if st_raw is not None else None
                 res = rt.ingest_frames(
                     coerced_frames,
-                    clock_id=p.get("clock_id"),
-                    observation_ns=int(p["observation_ns"]) if p.get("observation_ns") is not None else None,
-                    evidence_source=str(p.get("evidence_source", "sensor")),
-                    stride=int(p.get("stride", 3)),
-                    roi_bounds_m=roi_t,
+                    clock_id=cfg.clock_id,
+                    observation_ns=cfg.observation_ns,
+                    evidence_source=cfg.evidence_source,
+                    stride=cfg.stride,
+                    roi_bounds_m=_coerce_roi_bounds(p.get("roi_bounds_m")),
                     plane_hint=_coerce_plane_hint(p.get("plane_hint")),
                     entity_hints=coerced_entity_hints,
                     mask_hints=coerced_masks,
-                    enable_entity_graph=bool(p.get("enable_entity_graph", True)),
-                    enable_clearance_field=bool(p.get("enable_clearance_field", True)),
-                    enable_tracking=bool(p.get("enable_tracking", False)),
-                    effector_poses_world=eff_poses,
-                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
-                    detect_intruders=bool(p.get("detect_intruders", True)),
-                    tracking_entity_ids=p.get("tracking_entity_ids"),
-                    entity_graph_voxel_size_m=float(p.get("entity_graph_voxel_size_m", 0.008)),
-                    entity_graph_min_points=int(p.get("entity_graph_min_points", 16)),
-                    entity_graph_max_entities=int(p.get("entity_graph_max_entities", 32)),
-                    entity_graph_mode=str(p.get("entity_graph_mode", "auto")),
-                    observation_tag=p.get("observation_tag"),
-                    station_xyyaw=station_t,
+                    enable_entity_graph=cfg.enable_entity_graph,
+                    enable_clearance_field=cfg.enable_clearance_field,
+                    enable_tracking=cfg.enable_tracking,
+                    robot_state=p.get("robot_state"),
+                    detect_intruders=cfg.detect_intruders,
+                    tracking_entity_ids=cfg.tracking_entity_ids,
+                    entity_graph_mode=cfg.entity_graph_mode,
+                    observation_tag=cfg.observation_tag,
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                    drop_stale_observation=bool(p.get("drop_stale_observation", False)),
-                    camera_fusion_policy=str(p.get("camera_fusion_policy", "auto")),
-                    unmerge_crowded_clusters=p.get("unmerge_crowded_clusters", "auto"),
-                    far_plane_is_free_space=(
-                        bool(p["far_plane_is_free_space"]) if p.get("far_plane_is_free_space") is not None else None
-                    ),
-                    receptacle_residual_min_height_m=(
-                        float(p["receptacle_residual_min_height_m"])
-                        if p.get("receptacle_residual_min_height_m") is not None
-                        else None
-                    ),
-                    anti_split_3d=p.get("anti_split_3d", "annotate"),
+                    drop_stale_observation=cfg.drop_stale_observation,
+                    far_plane_is_free_space=cfg.far_plane_is_free_space,
                 )
-                return json_sanitize(res)
+                return _wrap_write(res)
 
             if action == "track_step":
+                cfg = TrackConfig.from_payload(p)
                 raw_frames = frames if frames is not None else p.get("frames", ())
                 coerced_frames = [_coerce_frame(f) for f in raw_frames]
-                eff_poses = None
-                if p.get("effector_poses_world") is not None:
-                    eff_poses = {
-                        str(k): np.asarray(v, dtype=np.float64)
-                        for k, v in p["effector_poses_world"].items()
-                    }
-                res = rt.track_step(
-                    coerced_frames,
-                    clock_id=p.get("clock_id"),
-                    observation_ns=int(p["observation_ns"]) if p.get("observation_ns") is not None else None,
-                    entity_ids=p.get("entity_ids"),
-                    effector_poses_world=eff_poses,
-                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
-                    detect_intruders=bool(p.get("detect_intruders", True)),
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                    cursor=self._parse_optional_cursor(p.get("cursor")),
-                )
-                return json_sanitize(res)
+                at_cur = self._parse_optional_cursor(p.get("at_cursor", p.get("cursor")))
+                exp_cur = self._parse_optional_cursor(p.get("expected_cursor"))
+                if cfg.fast:
+                    res = rt.track_step_fast(
+                        coerced_frames,
+                        clock_id=cfg.clock_id,
+                        observation_ns=cfg.observation_ns,
+                        entity_ids=cfg.entity_ids,
+                        robot_state=p.get("robot_state"),
+                        roi_radius_m=cfg.roi_radius_m,
+                        stride=cfg.stride,
+                        retain_frames=cfg.retain_frames,
+                        detect_intruders=cfg.effective_detect_intruders,
+                        expected_cursor=exp_cur,
+                        cursor=at_cur,
+                    )
+                else:
+                    res = rt.track_step(
+                        coerced_frames,
+                        clock_id=cfg.clock_id,
+                        observation_ns=cfg.observation_ns,
+                        entity_ids=cfg.entity_ids,
+                        robot_state=p.get("robot_state"),
+                        detect_intruders=cfg.effective_detect_intruders,
+                        expected_cursor=exp_cur,
+                        cursor=at_cur,
+                    )
+                return _wrap_write(res)
 
-            if action == "track_step_fast":
+            if action == "update_region_memory":
+                spec = parse_region_memory(p)
+                exp_cur = self._parse_optional_cursor(p.get("expected_cursor"))
+                if isinstance(spec, RegionClearParams):
+                    res = rt.clear_region_observation(
+                        spec.region_id,
+                        evaluator=ev,
+                        expected_cursor=exp_cur,
+                    )
+                    return _wrap_write(res)
+                assert isinstance(spec, RegionMergeParams)
                 raw_frames = frames if frames is not None else p.get("frames", ())
                 coerced_frames = [_coerce_frame(f) for f in raw_frames]
-                eff_poses = None
-                if p.get("effector_poses_world") is not None:
-                    eff_poses = {
-                        str(k): np.asarray(v, dtype=np.float64)
-                        for k, v in p["effector_poses_world"].items()
-                    }
-                res = rt.track_step_fast(
+                raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
+                coerced_masks = [_coerce_mask_hint(m) for m in raw_masks]
+                rs_raw = p.get("robot_state")
+                if rs_raw is not None:
+                    rs_obj = rs_raw if isinstance(rs_raw, RobotState) else RobotState.from_payload(rs_raw)
+                    rcaps = _coerce_world_capsules(rs_obj.link_capsules_world) if rs_obj.link_capsules_world else None
+                else:
+                    rcaps = self._resolve_robot_context(scene, None).link_capsules_world
+                res = rt.merge_region_observation(
+                    spec.region_id,
                     coerced_frames,
-                    clock_id=p.get("clock_id"),
-                    observation_ns=int(p["observation_ns"]) if p.get("observation_ns") is not None else None,
-                    entity_ids=p.get("entity_ids"),
-                    effector_poses_world=eff_poses,
-                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
-                    roi_radius_m=float(p.get("roi_radius_m", 0.18)),
-                    stride=int(p.get("stride", 4)),
-                    retain_frames=bool(p.get("retain_frames", False)),
-                    detect_intruders=bool(p.get("detect_intruders", False)),
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                    cursor=self._parse_optional_cursor(p.get("cursor")),
+                    evaluator=ev,
+                    robot_link_capsules_world=rcaps,
+                    replace=spec.replace,
+                    max_age_revisions=spec.max_age_revisions,
+                    mask_hints=coerced_masks,
+                    update_entity_graph=spec.update_entity_graph,
+                    update_clearance_field=spec.update_clearance_field,
+                    plane_z_m=spec.plane_z_m,
+                    dedup_radius_m=spec.dedup_radius_m,
+                    clock_id=spec.clock_id,
+                    observation_ns=spec.observation_ns,
+                    expected_cursor=exp_cur,
                 )
-                return json_sanitize(res)
+                return _wrap_write(res)
+
+            if action == "bind_entity":
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                uv = p["pixel_uv"]
+                st_xyyaw = p.get("station_xyyaw")
+                bound = ev.bind_entity(
+                    str(p["entity_id"]),
+                    str(p["camera_id"]),
+                    (int(uv[0]), int(uv[1])),
+                    cursor=at_cur,
+                    station_xyyaw=tuple(float(v) for v in st_xyyaw) if st_xyyaw is not None else None,
+                )
+                return _wrap_write(_serialize_bound_entity(bound, rt.snapshot().cursor))
+
+            if action == "update_entity":
+                eid = str(p["entity_id"])
+                upd = parse_entity_update(p)
+                at_cur = self._parse_optional_cursor(p.get("at_cursor", p.get("cursor")), default_scene_id=scene.scene_id)
+                exp_cur = self._parse_optional_cursor(p.get("expected_cursor"), default_scene_id=scene.scene_id)
+
+                if isinstance(upd, HoldEntity):
+                    eff_pose = np.asarray(upd.effector_pose_se3, dtype=np.float64) if upd.effector_pose_se3 is not None else None
+                    rec = rt.mark_entity_held(
+                        eid,
+                        effector_id=upd.effector_id,
+                        robot_id=upd.robot_id,
+                        effector_pose_se3=eff_pose,
+                        expected_cursor=exp_cur,
+                        cursor=at_cur,
+                    )
+                    return _wrap_write({"cursor": rt.snapshot().cursor.to_dict(), "entity_id": eid, "lifecycle": json_sanitize(rec)})
+
+                if isinstance(upd, ReleaseEntity):
+                    rec = rt.mark_entity_released(
+                        eid,
+                        release_xyz_m=upd.release_xyz_m,
+                        settling=upd.settling,
+                        expected_cursor=exp_cur,
+                        cursor=at_cur,
+                    )
+                    return _wrap_write({"cursor": rt.snapshot().cursor.to_dict(), "entity_id": eid, "lifecycle": json_sanitize(rec)})
+
+                if isinstance(upd, RelocateEntity):
+                    r_at_cur, _ = self._resolve_read_cursors(scene, p)
+                    rctx = self._resolve_robot_context(scene, r_at_cur, robot_id=upd.robot_id, effector_id=upd.effector_id)
+                    rec = ev.mark_entity_relocated(
+                        eid,
+                        upd.world_xyz_m,
+                        camera_id=upd.camera_id,
+                        pixel_uv=upd.pixel_uv,
+                        cursor=r_at_cur,
+                        station_xyyaw=upd.station_xyyaw if upd.station_xyyaw is not None else rctx.base_pose_xyyaw,
+                        verify=upd.verify,
+                        surface_tol_m=upd.surface_tol_m,
+                        occlude_margin_m=upd.occlude_margin_m,
+                        min_appearance_similarity=upd.min_appearance_similarity,
+                        region_id=upd.region_id,
+                        before_cursor=self._parse_optional_cursor(p.get("before_cursor"), default_scene_id=scene.scene_id),
+                        whole_cavity_verify=upd.whole_cavity_verify,
+                        min_added_volume_cm3=upd.min_added_volume_cm3,
+                        robot_link_capsules_world=rctx.link_capsules_world,
+                    )
+                    return _wrap_write({"cursor": rt.snapshot().cursor.to_dict(), "entity_id": eid, "lifecycle": json_sanitize(rec)})
+
+                assert isinstance(upd, LifecycleUpdate)
+                res = rt.publish_entity_lifecycle(
+                    eid,
+                    upd.world_xyz_m,
+                    state=upd.state,
+                    station_xyyaw=upd.station_xyyaw,
+                    fov_status=upd.fov_status,
+                    observing_camera_id=upd.observing_camera_id,
+                    effector_id=upd.effector_id,
+                    reason=upd.reason,
+                    metrics=upd.metrics,
+                    cause=upd.cause,
+                    expected_cursor=exp_cur,
+                )
+                return _wrap_write(res)
+
+            if action == "upsert_receptacle":
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                spec = ReceptacleSpec.from_payload(p)
+                raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
+                receptacle = ev.register_receptacle(
+                    spec.receptacle_id,
+                    mode=spec.mode,
+                    bounds_xy_m=spec.bounds_xy_m,
+                    center_world_xyz_m=spec.center_world_xyz_m,
+                    half_extents_xy_m=spec.half_extents_xy_m,
+                    floor_z_m=spec.floor_z_m,
+                    rim_z_m=spec.rim_z_m,
+                    support_plane_z_m=spec.support_plane_z_m,
+                    entity_id=spec.entity_id,
+                    seed_world_xyz_m=spec.seed_world_xyz_m,
+                    wall_peel_m=spec.wall_peel_m,
+                    cursor=at_cur,
+                    mask_bool_hw=p.get("mask_bool_hw"),
+                    camera_id=spec.camera_id,
+                    mask_hints=raw_masks,
+                    polygon_xy_m=spec.polygon_xy_m,
+                    union_with_bounds=spec.union_with_bounds,
+                    expand_footprint=spec.expand_footprint,
+                )
+                return _wrap_write(
+                    {
+                        "cursor": rt.snapshot().cursor.to_dict(),
+                        "receptacle_id": receptacle.receptacle_id,
+                        "receptacle": json_sanitize(receptacle),
+                    }
+                )
+
+            if action == "upsert_fixture":
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                fspec = parse_fixture_spec(p)
+                if isinstance(fspec, PrismaticFixtureSpec):
+                    ok = aff.register_prismatic_fixture(
+                        fspec.fixture_id,
+                        camera_id=fspec.camera_id,
+                        front_face_pixel_uv=fspec.pixel_uv,
+                        pull_normal_xy=fspec.pull_normal_xy,
+                        baseline_state=fspec.baseline_state,
+                        cursor=at_cur,
+                    )
+                    return _wrap_write(
+                        {
+                            "cursor": rt.snapshot().cursor.to_dict(),
+                            "status": "registered" if ok else "failed",
+                            "fixture_id": fspec.fixture_id,
+                            "kind": "prismatic",
+                            "registered": bool(ok),
+                        }
+                    )
+                if isinstance(fspec, RevoluteFixtureSpec):
+                    ok = aff.register_revolute_fixture(
+                        fspec.fixture_id,
+                        camera_id=fspec.camera_id,
+                        panel_pixel_uv=fspec.pixel_uv,
+                        hinge_xyz_m=fspec.hinge_xyz_m,
+                        hinge_axis=fspec.hinge_axis,
+                        baseline_state=fspec.baseline_state,
+                        cursor=at_cur,
+                    )
+                    return _wrap_write(
+                        {
+                            "cursor": rt.snapshot().cursor.to_dict(),
+                            "status": "registered" if ok else "failed",
+                            "fixture_id": fspec.fixture_id,
+                            "kind": "revolute",
+                            "registered": bool(ok),
+                        }
+                    )
+                assert isinstance(fspec, ReanchorFixtureSpec)
+                res = aff.reanchor_revolute_fixture(
+                    fspec.fixture_id,
+                    hinge_xyz_m=fspec.hinge_xyz_m,
+                    camera_id=fspec.camera_id,
+                    panel_pixel_uv=fspec.panel_pixel_uv,
+                    panel_xyz_m=fspec.panel_xyz_m,
+                    closed_panel_normal_xyz=fspec.closed_panel_normal_xyz,
+                    hinge_axis=fspec.hinge_axis,
+                    baseline_state=fspec.baseline_state,
+                    preserve_baseline_state=fspec.preserve_baseline_state,
+                    cursor=at_cur,
+                )
+                return _wrap_write(res)
 
             if action == "select_surface_target":
                 res = rt.select_surface_target(
@@ -777,293 +1130,21 @@ class SceneService:
                     reason=str(p.get("reason", "operator_selection")),
                     expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
                 )
-                return json_sanitize(res)
-
-            if action == "bind_entity":
-                at_cur, _ = self._resolve_read_cursors(scene, p)
-                uv = p["pixel_uv"]
-                st_raw = p.get("station_xyyaw")
-                station_t = (float(st_raw[0]), float(st_raw[1]), float(st_raw[2])) if st_raw is not None else None
-                bound = ev.bind_entity(
-                    str(p["entity_id"]),
-                    str(p["camera_id"]),
-                    (int(uv[0]), int(uv[1])),
-                    cursor=at_cur,
-                    station_xyyaw=station_t,
-                )
-                return _serialize_bound_entity(bound, rt.snapshot().cursor)
-
-            if action == "register_region":
-                at_cur, _ = self._resolve_read_cursors(scene, p)
-                region = _coerce_workspace_region(p["region"], at_cur or rt.snapshot().cursor)
-                receptacle = ev.register_region(
-                    region,
-                    mode=p.get("mode"),
-                    wall_peel_m=float(p["wall_peel_m"]) if p.get("wall_peel_m") is not None else None,
-                    cursor=at_cur,
-                )
-                return {
-                    "cursor": rt.snapshot().cursor.to_dict(),
-                    "region_id": region.region_id,
-                    "receptacle_id": receptacle.receptacle_id,
-                    "receptacle": json_sanitize(receptacle),
-                }
-
-            if action == "register_receptacle":
-                at_cur, _ = self._resolve_read_cursors(scene, p)
-                raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
-                receptacle = ev.register_receptacle(
-                    str(p["receptacle_id"]),
-                    mode=str(p.get("mode", "container")),
-                    bounds_xy_m=p.get("bounds_xy_m"),
-                    center_world_xyz_m=p.get("center_world_xyz_m"),
-                    half_extents_xy_m=p.get("half_extents_xy_m"),
-                    floor_z_m=float(p["floor_z_m"]) if p.get("floor_z_m") is not None else None,
-                    rim_z_m=float(p["rim_z_m"]) if p.get("rim_z_m") is not None else None,
-                    support_plane_z_m=float(p["support_plane_z_m"]) if p.get("support_plane_z_m") is not None else None,
-                    entity_id=p.get("entity_id"),
-                    seed_world_xyz_m=p.get("seed_world_xyz_m"),
-                    wall_peel_m=float(p["wall_peel_m"]) if p.get("wall_peel_m") is not None else None,
-                    cursor=at_cur,
-                    mask_bool_hw=p.get("mask_bool_hw"),
-                    camera_id=p.get("camera_id"),
-                    mask_hints=raw_masks,
-                    polygon_xy_m=p.get("polygon_xy_m"),
-                    union_with_bounds=bool(p.get("union_with_bounds", False)),
-                    expand_footprint=bool(p.get("expand_footprint", False)),
-                )
-                return {
-                    "cursor": rt.snapshot().cursor.to_dict(),
-                    "receptacle_id": receptacle.receptacle_id,
-                    "region_id": receptacle.receptacle_id,
-                    "receptacle": json_sanitize(receptacle),
-                }
-
-            if action == "merge_region_observation":
-                raw_frames = frames if frames is not None else p.get("frames", ())
-                coerced_frames = [_coerce_frame(f) for f in raw_frames]
-                raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
-                coerced_masks = [_coerce_mask_hint(m) for m in raw_masks]
-                spec = RegionMergeParams.from_payload(p)
-                res = rt.merge_region_observation(
-                    spec.region_id,
-                    coerced_frames,
-                    evaluator=ev,
-                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
-                    replace=spec.replace,
-                    max_age_revisions=spec.max_age_revisions,
-                    mask_hints=coerced_masks,
-                    update_entity_graph=spec.update_entity_graph,
-                    update_clearance_field=spec.update_clearance_field,
-                    unmerge_crowded_clusters=spec.unmerge_crowded_clusters,
-                    plane_z_m=spec.plane_z_m,
-                    dedup_radius_m=spec.dedup_radius_m,
-                    clock_id=spec.clock_id,
-                    observation_ns=spec.observation_ns,
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                )
-                return json_sanitize(res)
-
-            if action == "clear_region_observation":
-                res = rt.clear_region_observation(
-                    str(p["region_id"]),
-                    evaluator=ev,
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                )
-                return json_sanitize(res)
-
-            if action == "publish_entity_lifecycle":
-                res = rt.publish_entity_lifecycle(
-                    str(p["entity_id"]),
-                    p.get("world_xyz_m"),
-                    state=str(p.get("state", "in_fov_verified")),
-                    station_xyyaw=p.get("station_xyyaw"),
-                    fov_status=str(p.get("fov_status", "in_fov")),
-                    observing_camera_id=p.get("observing_camera_id"),
-                    effector_id=p.get("effector_id"),
-                    reason=str(p.get("reason", "runtime_lifecycle_update")),
-                    metrics=p.get("metrics"),
-                    cause=str(p.get("cause", "observation")),
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                )
-                return json_sanitize(res)
-
-            if action == "mark_entity_held":
-                eff_pose_raw = p.get("effector_pose_se3")
-                eff_pose = np.asarray(eff_pose_raw, dtype=np.float64) if eff_pose_raw is not None else None
-                res = rt.mark_entity_held(
-                    str(p["entity_id"]),
-                    effector_id=str(p.get("effector_id", "default_effector")),
-                    effector_pose_se3=eff_pose,
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                    cursor=self._parse_optional_cursor(p.get("cursor")),
-                )
-                return {
-                    "cursor": rt.snapshot().cursor.to_dict(),
-                    "lifecycle": json_sanitize(res),
-                }
-
-            if action == "mark_entity_released":
-                res = rt.mark_entity_released(
-                    str(p["entity_id"]),
-                    release_xyz_m=p.get("release_xyz_m"),
-                    settling=bool(p.get("settling", True)),
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                    cursor=self._parse_optional_cursor(p.get("cursor")),
-                )
-                return {
-                    "cursor": rt.snapshot().cursor.to_dict(),
-                    "lifecycle": json_sanitize(res),
-                }
+                return _wrap_write(res)
 
             if action == "pin_cursor":
-                res = rt.pin_cursor(p["cursor"], label=p.get("label"))
-                return json_sanitize(res)
+                return _wrap_write(rt.pin_cursor(p["cursor"], label=p.get("label")))
 
             if action == "unpin_cursor":
-                res = rt.unpin_cursor(p["cursor"])
-                return json_sanitize(res)
-
-            if action == "mark_entity_relocated":
-                at_cur, _ = self._resolve_read_cursors(scene, p)
-                uv_raw = p.get("pixel_uv")
-                uv_t = (int(uv_raw[0]), int(uv_raw[1])) if uv_raw is not None else None
-                st_raw = p.get("station_xyyaw")
-                station_t = (float(st_raw[0]), float(st_raw[1]), float(st_raw[2])) if st_raw is not None else None
-                rec = ev.mark_entity_relocated(
-                    str(p["entity_id"]),
-                    p.get("world_xyz_m"),
-                    camera_id=p.get("camera_id"),
-                    pixel_uv=uv_t,
-                    cursor=at_cur,
-                    station_xyyaw=station_t,
-                    verify=bool(p.get("verify", True)),
-                    surface_tol_m=float(p.get("surface_tol_m", 0.025)),
-                    occlude_margin_m=float(p.get("occlude_margin_m", 0.015)),
-                    min_appearance_similarity=float(p.get("min_appearance_similarity", 0.35)),
-                    region_id=p.get("region_id"),
-                    before_cursor=self._parse_optional_cursor(p.get("before_cursor")),
-                    whole_cavity_verify=bool(p.get("whole_cavity_verify", False)),
-                    min_added_volume_cm3=float(p.get("min_added_volume_cm3", 3.0)),
-                    robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
-                )
-                return {
-                    "cursor": rt.snapshot().cursor.to_dict(),
-                    "lifecycle": json_sanitize(rec),
-                }
-
-            if action == "register_affordance_anchor":
-                res = rt.register_affordance_anchor(
-                    str(p["anchor_id"]),
-                    p["world_xyz_m"],
-                    entity_id=p.get("entity_id"),
-                    kind=str(p.get("kind", "affordance")),
-                    metadata=p.get("metadata"),
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                )
-                return json_sanitize(res)
-
-            if action == "clear_affordance_anchors":
-                res = rt.clear_affordance_anchors(
-                    entity_id=p.get("entity_id"),
-                    expected_cursor=self._parse_optional_cursor(p.get("expected_cursor")),
-                )
-                return json_sanitize(res)
-
-            if action == "register_affordance_prior":
-                spec_raw = p["spec"]
-                if isinstance(spec_raw, Mapping):
-                    spec = aff.register_prior_from_dict(spec_raw)
-                else:
-                    aff.register_prior(spec_raw)
-                    spec = spec_raw
-                return {"cursor": rt.snapshot().cursor.to_dict(), "spec_id": str(spec.spec_id)}
-
-            if action == "register_prismatic_fixture":
-                at_cur, _ = self._resolve_read_cursors(scene, p)
-                uv = p["front_face_pixel_uv"]
-                pn = p["pull_normal_xy"]
-                res = aff.register_prismatic_fixture(
-                    str(p["fixture_id"]),
-                    camera_id=str(p["camera_id"]),
-                    front_face_pixel_uv=(int(uv[0]), int(uv[1])),
-                    pull_normal_xy=(float(pn[0]), float(pn[1])),
-                    baseline_state=str(p.get("baseline_state", "closed")),
-                    cursor=at_cur,
-                )
-                return {"cursor": rt.snapshot().cursor.to_dict(), "registered": bool(res)}
-
-            if action == "register_revolute_fixture":
-                at_cur, _ = self._resolve_read_cursors(scene, p)
-                uv = p["panel_pixel_uv"]
-                hinge = p["hinge_xyz_m"]
-                res = aff.register_revolute_fixture(
-                    str(p["fixture_id"]),
-                    camera_id=str(p["camera_id"]),
-                    panel_pixel_uv=(int(uv[0]), int(uv[1])),
-                    hinge_xyz_m=(float(hinge[0]), float(hinge[1]), float(hinge[2])),
-                    hinge_axis=str(p.get("hinge_axis", "z")),
-                    baseline_state=str(p.get("baseline_state", "closed")),
-                    cursor=at_cur,
-                )
-                return {"cursor": rt.snapshot().cursor.to_dict(), "registered": bool(res)}
-
-            if action == "reanchor_revolute_fixture":
-                at_cur, _ = self._resolve_read_cursors(scene, p)
-                spec = ReanchorRevoluteParams.from_payload(p)
-                res = aff.reanchor_revolute_fixture(
-                    spec.fixture_id,
-                    hinge_xyz_m=spec.hinge_xyz_m,
-                    camera_id=spec.camera_id,
-                    panel_pixel_uv=spec.panel_pixel_uv,
-                    panel_xyz_m=spec.panel_xyz_m,
-                    closed_panel_normal_xyz=spec.closed_panel_normal_xyz,
-                    hinge_axis=spec.hinge_axis,
-                    baseline_state=spec.baseline_state,
-                    preserve_baseline_state=spec.preserve_baseline_state,
-                    cursor=at_cur,
-                )
-                return res
+                return _wrap_write(rt.unpin_cursor(p["cursor"]))
 
             raise InvalidRequestError(f"Unknown write action: {action!r}")
 
         return self._run_idempotent(scene, action, p, _exec, frames=frames)
 
     # ------------------------------------------------------------------
-    # Plane 2: Read-Only, Cursor-Pinned Query Dispatch
+    # Plane 2: Read-Only, Cursor-Pinned Query Dispatch (Closed 12 + pinned_cursors)
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def _normalize_query_envelope(result: Any, fallback_cursor: SceneCursor) -> Any:
-        """Ensure every query verdict dict carries canonical top-level cursor, decision, reason & contract_version."""
-        clean = json_sanitize(result)
-        if not isinstance(clean, dict):
-            return clean
-        out = dict(clean)
-        if out.get("cursor") is None:
-            for alt_key in ("scene_cursor", "after_cursor"):
-                cand = out.get(alt_key)
-                if isinstance(cand, Mapping) and all(k in cand for k in ("scene_id", "epoch", "revision")):
-                    out["cursor"] = dict(cand)
-                    break
-            else:
-                out["cursor"] = fallback_cursor.to_dict()
-        if "decision" not in out:
-            if "verdict" in out:
-                out["decision"] = out["verdict"]
-            elif "state" in out:
-                out["decision"] = out["state"]
-            elif "status" in out:
-                out["decision"] = out["status"]
-            elif "observability_status" in out and "method" in out:
-                out["decision"] = "abstained" if out["method"] == "abstained" else "aligned"
-            elif "observability" in out:
-                out["decision"] = out["observability"]
-        if "reason" not in out:
-            out["reason"] = str(out.get("detail") or "ok")
-        out.setdefault("contract_version", PROTOCOL_VERSION)
-        out["protocol_version"] = PROTOCOL_VERSION
-        return out
 
     def dispatch_query(
         self,
@@ -1081,44 +1162,109 @@ class SceneService:
         aff = scene.affordance
         default_cur = rt.snapshot().cursor
 
-        def _wrap(res: Any, cur_hint: SceneCursor | None = None) -> Any:
-            return self._normalize_query_envelope(res, cur_hint or default_cur)
+        def _wrap(res: Any, cur_hint: SceneCursor | None = None, *, default_status: str = "ok") -> Any:
+            return self._normalize_envelope(res, cur_hint or default_cur, default_status=default_status)
+
+        if query_name == "pinned_cursors":
+            return _wrap({"pinned_cursors": rt.pinned_cursors()}, default_cur)
 
         if query_name == "snapshot":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
             return _wrap(rt.snapshot_dict(cursor=at_cur, expected_cursor=exp_cur), at_cur)
 
-        if query_name == "pinned_cursors":
-            return _wrap({"pinned_cursors": rt.pinned_cursors()}, default_cur)
-
-        if query_name == "entity_states":
+        if query_name == "entities":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            return _wrap(
-                rt.get_entity_states(
-                    entity_id=p.get("entity_id"),
+            eid = p.get("entity_id")
+            states_filter = p.get("states")
+            include_lc = bool(p.get("include_lifecycles", True))
+            include_tr = bool(p.get("include_tracks", True))
+            st_raw = rt.get_entity_states(
+                entity_id=eid,
+                cursor=at_cur,
+                expected_cursor=exp_cur,
+                include_projected_bboxes=bool(p.get("include_projected_bboxes", True)),
+            )
+            eff_cur = SceneCursor.from_any(st_raw["cursor"], default_scene_id=scene.scene_id)
+            if eid is not None:
+                st_val = st_raw.get("entity_state")
+                states_map = {str(eid): st_val} if st_val is not None else {}
+            else:
+                states_map = dict(st_raw.get("entity_states_3d") or {})
+
+            lifecycles_map: dict[str, Any] = {}
+            if include_lc:
+                lc_raw = rt.get_entity_lifecycles(
+                    entity_id=eid,
+                    states=states_filter,
                     cursor=at_cur,
                     expected_cursor=exp_cur,
-                    include_projected_bboxes=bool(p.get("include_projected_bboxes", True)),
-                ),
-                at_cur,
-            )
+                )
+                if eid is not None:
+                    lc_val = lc_raw.get("lifecycle")
+                    if lc_val is not None and (states_filter is None or lc_val.get("state") in set(states_filter)):
+                        lifecycles_map = {str(eid): lc_val}
+                else:
+                    lifecycles_map = dict(lc_raw.get("lifecycles") or {})
 
-        if query_name == "entity_lifecycles":
-            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            tracks_map: dict[str, Any] = {}
+            if include_tr:
+                snap = rt.snapshot_at(at_cur) if at_cur is not None else rt.snapshot()
+                if eid is not None:
+                    tr_obj = snap.entity_tracks_4d.get(str(eid))
+                    if tr_obj is not None:
+                        tracks_map[str(eid)] = json_sanitize(tr_obj)
+                else:
+                    for k_tr, tr_obj in snap.entity_tracks_4d.items():
+                        tracks_map[str(k_tr)] = json_sanitize(tr_obj)
+
+            if states_filter is not None:
+                allowed_ids = set(lifecycles_map.keys())
+                states_map = {k: v for k, v in states_map.items() if k in allowed_ids}
+                tracks_map = {k: v for k, v in tracks_map.items() if k in allowed_ids}
+                all_ids = sorted(allowed_ids)
+            else:
+                all_ids = sorted(set(states_map.keys()) | set(lifecycles_map.keys()) | set(tracks_map.keys()))
+
+            merged = {
+                k: {
+                    "state": states_map.get(k),
+                    "lifecycle": lifecycles_map.get(k),
+                    "track": tracks_map.get(k),
+                }
+                for k in all_ids
+            }
             return _wrap(
-                rt.get_entity_lifecycles(
-                    entity_id=p.get("entity_id"),
-                    states=p.get("states"),
-                    cursor=at_cur,
-                    expected_cursor=exp_cur,
-                ),
-                at_cur,
+                {
+                    "cursor": eff_cur.to_dict(),
+                    "status": "ok",
+                    "entities": merged,
+                    "entity_states_3d": states_map,
+                    "entity_lifecycles": lifecycles_map,
+                    "entity_tracks": tracks_map,
+                    "support_plane_z_m": st_raw.get("support_plane_z_m"),
+                    "camera_ids": list(st_raw.get("camera_ids") or ()),
+                    "ambiguous_entity_ids": list(st_raw.get("ambiguous_entity_ids") or ()),
+                    "relation_edges": list(st_raw.get("relation_edges") or ()),
+                },
+                eff_cur,
             )
 
-        if query_name == "entity_track":
+        if query_name == "query_pixels":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            res = rt.get_entity_track(str(p["entity_id"]), expected_cursor=exp_cur, cursor=at_cur)
-            return _wrap({"cursor": (at_cur or rt.snapshot().cursor).to_dict(), "track": res}, at_cur)
+            res = rt.query_pixels(p.get("queries") or (), at_cursor=at_cur, expected_cursor=exp_cur)
+            return _wrap(res, at_cur)
+
+        if query_name == "observe_roi":
+            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+            res = rt.observe_roi(
+                str(p["camera_id"]),
+                bbox_px=p.get("bbox_px"),
+                zoom=float(p.get("zoom", 1.0)),
+                include_rgb_crop=bool(p.get("include_rgb_crop", False)),
+                at_cursor=at_cur,
+                expected_cursor=exp_cur,
+            )
+            return _wrap(res, at_cur)
 
         if query_name == "align_vo_frame":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
@@ -1137,413 +1283,311 @@ class SceneService:
             )
             return _wrap(res, at_cur or rt.snapshot().cursor)
 
-        if query_name == "scene_delta":
-            res = rt.compute_scene_delta(
-                p["before_cursor"],
-                p.get("after_cursor"),
-                entity_ids=p.get("entity_ids"),
-                translation_threshold_m=float(p.get("translation_threshold_m", 0.012)),
-                rotation_threshold_deg=float(p.get("rotation_threshold_deg", 8.0)),
-                lift_threshold_m=float(p.get("lift_threshold_m", 0.015)),
-            )
-            return _wrap(res)
+        if query_name == "changes":
+            bef = p.get("before_cursor")
+            aft = p.get("after_cursor")
+            roi_raw = p.get("roi")
+            roi_spec = RoiChangeQuery.from_payload(roi_raw) if isinstance(roi_raw, Mapping) else None
+            if bef is None and roi_spec is None:
+                raise InvalidRequestError("changes requires before_cursor and/or roi=RoiChangeQuery(...)")
 
-        if query_name == "local_roi_change":
-            res = rt.assess_local_roi_change(
-                p["roi_center_xyz_m"],
-                float(p["radius_m"]),
-                before_cursor=p.get("before_cursor"),
-                after_cursor=p.get("after_cursor"),
-                camera_ids=p.get("camera_ids"),
-                depth_change_threshold_m=float(p.get("depth_change_threshold_m", 0.008)),
-                appearance_change_threshold=float(p.get("appearance_change_threshold", 8.0)),
-                normal_change_threshold_deg=float(p.get("normal_change_threshold_deg", 18.0)),
-                min_visible_pixels=int(p.get("min_visible_pixels", 12)),
-                occluder_margin_m=float(p.get("occluder_margin_m", 0.015)),
-            )
-            return _wrap(res)
+            out: dict[str, Any] = {
+                "status": "ok",
+                "before_cursor": bef,
+                "after_cursor": aft,
+                "entity_deltas": {},
+                "changed_entity_ids": [],
+                "unobserved_entity_ids": [],
+                "moved_entity_ids": [],
+                "appeared_entity_ids": [],
+                "disappeared_entity_ids": [],
+                "relation_edges_added": [],
+                "relation_edges_removed": [],
+                "warnings": [],
+                "ephemeral_cursor_used": False,
+                "reason": "ok",
+                "roi_change": None,
+                "metrics": {},
+            }
+            cur_hint: SceneCursor | None = None
 
-        if query_name == "swept_clearance":
+            if bef is not None:
+                diff = json_sanitize(
+                    rt.compute_scene_delta(
+                        bef,
+                        aft,
+                        entity_ids=p.get("entity_ids"),
+                        translation_threshold_m=float(p.get("translation_threshold_m", 0.012)),
+                        rotation_threshold_deg=float(p.get("rotation_threshold_deg", 8.0)),
+                        lift_threshold_m=float(p.get("lift_threshold_m", 0.015)),
+                    )
+                )
+                deltas = dict(diff.get("entity_deltas") or {})
+                moved: list[str] = []
+                appeared: list[str] = []
+                disappeared: list[str] = []
+                for d_eid, d_val in deltas.items():
+                    dc = str((d_val or {}).get("delta_class", ""))
+                    if dc in (
+                        "translated",
+                        "rotated",
+                        "translated_and_rotated",
+                        "lifted",
+                        "placed_in",
+                        "placed_on",
+                        "removed_from",
+                        "moved",
+                        "shifted",
+                    ):
+                        moved.append(str(d_eid))
+                    elif dc == "appeared":
+                        appeared.append(str(d_eid))
+                    elif dc in ("disappeared", "disappeared_observed_free"):
+                        disappeared.append(str(d_eid))
+                out.update(
+                    {
+                        "cursor": diff.get("after_cursor"),
+                        "before_cursor": diff.get("before_cursor"),
+                        "after_cursor": diff.get("after_cursor"),
+                        "entity_deltas": deltas,
+                        "changed_entity_ids": list(diff.get("changed_entity_ids") or ()),
+                        "unobserved_entity_ids": list(diff.get("unobserved_entity_ids") or ()),
+                        "moved_entity_ids": sorted(moved),
+                        "appeared_entity_ids": sorted(appeared),
+                        "disappeared_entity_ids": sorted(disappeared),
+                        "relation_edges_added": list(diff.get("support_edges_added") or ())
+                        + list(diff.get("containment_edges_added") or ()),
+                        "relation_edges_removed": list(diff.get("support_edges_removed") or ())
+                        + list(diff.get("containment_edges_removed") or ()),
+                        "warnings": list(diff.get("warnings") or ()),
+                        "ephemeral_cursor_used": bool(diff.get("ephemeral_cursor_used", False)),
+                        "reason": str(diff.get("reason", "ok")),
+                        "metrics": {"latency_ms": diff.get("latency_ms", 0.0)},
+                    }
+                )
+                if isinstance(diff.get("after_cursor"), Mapping):
+                    cur_hint = SceneCursor.from_any(diff["after_cursor"], default_scene_id=scene.scene_id)
+
+            if roi_spec is not None:
+                roi_res = self._normalize_envelope(
+                    rt.assess_local_roi_change(
+                        roi_spec.center_xyz_m,
+                        roi_spec.radius_m,
+                        before_cursor=bef,
+                        after_cursor=aft,
+                        camera_ids=roi_spec.camera_ids,
+                        depth_change_threshold_m=roi_spec.depth_change_threshold_m,
+                        appearance_change_threshold=roi_spec.appearance_change_threshold,
+                        normal_change_threshold_deg=roi_spec.normal_change_threshold_deg,
+                        min_visible_pixels=roi_spec.min_visible_pixels,
+                        occluder_margin_m=roi_spec.occluder_margin_m,
+                    ),
+                    cur_hint or default_cur,
+                )
+                out["roi_change"] = roi_res
+                if bef is None:
+                    out["status"] = roi_res.get("status", "unknown")
+                    out["cursor"] = roi_res.get("cursor")
+                    out["before_cursor"] = roi_res.get("before_cursor")
+                    out["after_cursor"] = roi_res.get("after_cursor")
+                    out["reason"] = roi_res.get("reason", "ok")
+                    if isinstance(roi_res.get("cursor"), Mapping):
+                        cur_hint = SceneCursor.from_any(roi_res["cursor"], default_scene_id=scene.scene_id)
+                elif not out["entity_deltas"] and roi_res.get("status") in ("changed", "unchanged", "unknown", "unavailable"):
+                    out["status"] = roi_res["status"]
+
+            return _wrap(out, cur_hint)
+
+        if query_name == "check_clearance":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            raw_cap = p["tool_capsule"]
-            if isinstance(raw_cap, (list, tuple)) and raw_cap and isinstance(raw_cap[0], (Mapping, Capsule3D)):
-                cap: Any = [_coerce_capsule(c) for c in raw_cap]
+            rctx = self._resolve_robot_context(
+                scene,
+                at_cur,
+                robot_id=str(p.get("robot_id", "default")),
+                effector_id=str(p.get("effector_id", "default")),
+            )
+            q_obj = parse_clearance_query(p) if "query_kind" in p else SweptPathQuery.from_payload(p)
+
+            if isinstance(q_obj, SweptPathQuery):
+                if q_obj.tool_capsule is not None:
+                    raw_cap = q_obj.tool_capsule
+                    if isinstance(raw_cap, (list, tuple)) and raw_cap and isinstance(raw_cap[0], (Mapping, Capsule3D)):
+                        cap: Any = [_coerce_capsule(c) for c in raw_cap]
+                    else:
+                        cap = _coerce_capsule(raw_cap)
+                elif rctx.effector_spec is not None:
+                    if rctx.effector_spec.tool_capsules_local:
+                        cap = [_coerce_capsule(c) for c in rctx.effector_spec.tool_capsules_local]
+                    else:
+                        span = rctx.effector_spec.open_jaw_span_m or rctx.effector_spec.max_jaw_width_m or 0.06
+                        cap = Capsule3D(
+                            p0_local_m=(0.0, 0.0, 0.0),
+                            p1_local_m=(0.0, 0.0, -float(rctx.effector_spec.wrist_to_tcp_m)),
+                            radius_m=max(0.020, 0.5 * float(span)),
+                        )
+                else:
+                    raise InvalidRequestError(
+                        "SweptPathQuery requires tool_capsule or a registered RobotSpec "
+                        "(via open_scene(robot=...) or writer.upsert_robot(...))"
+                    )
+                coerced_held: Any = q_obj.held_obb if isinstance(q_obj.held_obb, str) else _coerce_obb(q_obj.held_obb)
+                eff_held_ids = tuple(
+                    dict.fromkeys([*q_obj.held_entity_ids, *([rctx.held_entity_id] if rctx.held_entity_id else [])])
+                )
+                res = rt.check_swept_clearance(
+                    q_obj.waypoints,
+                    cap,
+                    held_obb=coerced_held,
+                    expected_cursor=exp_cur,
+                    cursor=at_cur,
+                    step_m=q_obj.step_m,
+                    safety_margin_m=q_obj.safety_margin_m,
+                    exclude_entity_ids=q_obj.exclude_entity_ids,
+                    held_entity_ids=eff_held_ids,
+                    held_exclusion_radius_m=q_obj.held_exclusion_radius_m,
+                    exclude_initial_held_volume=q_obj.exclude_initial_held_volume,
+                    exclude_initial_tool_volume=q_obj.exclude_initial_tool_volume,
+                    held_obb_frame=q_obj.held_obb_frame,
+                    auto_exclude_held_lifecycle=True,
+                    unknown_policy=q_obj.unknown_policy,
+                    min_observed_free_ratio=q_obj.min_observed_free_ratio,
+                    ray_free_margin_m=q_obj.ray_free_margin_m,
+                    exclude_support_plane_m=q_obj.exclude_support_plane_m,
+                    support_plane_z_m=q_obj.support_plane_z_m,
+                    robot_link_capsules_world=rctx.link_capsules_world,
+                    exclude_goal_radius_m=q_obj.exclude_goal_radius_m,
+                    exclude_target_xyz_m=q_obj.exclude_target_xyz_m,
+                )
+                return _wrap(res, at_cur)
+
+            if isinstance(q_obj, CorridorQuery):
+                eff_held_ids = tuple(
+                    dict.fromkeys([*q_obj.held_entity_ids, *([rctx.held_entity_id] if rctx.held_entity_id else [])])
+                )
+                res = ev.assess_approach_clearance(
+                    q_obj.start_xyz_m,
+                    q_obj.target_xyz_m,
+                    cursor=at_cur,
+                    decision_ns=q_obj.decision_ns,
+                    decision_clock_id=q_obj.decision_clock_id,
+                    maximum_age_ns=q_obj.maximum_age_ns,
+                    corridor_radius_m=q_obj.corridor_radius_m,
+                    step_m=q_obj.step_m,
+                    safety_margin_m=q_obj.safety_margin_m,
+                    held_entity_ids=eff_held_ids,
+                    exclude_entity_ids=q_obj.exclude_entity_ids,
+                    held_obb=_coerce_obb(q_obj.held_obb),
+                    held_exclusion_radius_m=q_obj.held_exclusion_radius_m,
+                    auto_exclude_held_lifecycle=q_obj.auto_exclude_held_lifecycle,
+                    robot_link_capsules_world=rctx.link_capsules_world,
+                )
+                return _wrap(res, at_cur)
+
+            if isinstance(q_obj, ToolTipQuery):
+                tool_ctr = q_obj.tool_center_xyz_m
+                if tool_ctr is None and rctx.effector_state is not None:
+                    tool_ctr = rctx.effector_state.position_xyz_m
+                if tool_ctr is None:
+                    raise InvalidRequestError(
+                        "ToolTipQuery requires tool_center_xyz_m or a registered RobotState effector pose"
+                    )
+                jaw_span = q_obj.jaw_span_m
+                if jaw_span is None and rctx.effector_state is not None and rctx.effector_state.jaw_width_m is not None:
+                    jaw_span = rctx.effector_state.jaw_width_m
+                if jaw_span is None and rctx.effector_spec is not None:
+                    jaw_span = rctx.effector_spec.open_jaw_span_m or rctx.effector_spec.max_jaw_width_m
+                jaw_axis = q_obj.jaw_axis_world
+                if jaw_axis is None and rctx.effector_state is not None:
+                    jaw_axis = rctx.effector_state.jaw_axis_world
+                res = rt.verify_tool_tip_clearance(
+                    tool_ctr,
+                    cursor=at_cur,
+                    expected_cursor=exp_cur,
+                    camera_ids=q_obj.camera_ids,
+                    patch_radius_px=q_obj.patch_radius_px,
+                    surface_tol_m=q_obj.surface_tol_m,
+                    free_gap_threshold_m=q_obj.free_gap_threshold_m,
+                    occluder_tol_m=q_obj.occluder_tol_m,
+                    min_valid_fraction=q_obj.min_valid_fraction,
+                    prefer_camera_roles=q_obj.prefer_camera_roles,
+                    foreground_occupancy_mode=q_obj.foreground_occupancy_mode,
+                    jaw_span_m=jaw_span,
+                    jaw_axis_world=jaw_axis,
+                    min_foreground_pixels=q_obj.min_foreground_pixels,
+                )
+                return _wrap(res, at_cur)
+
+            assert isinstance(q_obj, WholeArmTrajectoryQuery)
+            res = rt.check_whole_arm_clearance(
+                q_obj.link_capsule_frames,
+                expected_cursor=exp_cur,
+                cursor=at_cur,
+                step_m=q_obj.step_m,
+                safety_margin_m=q_obj.safety_margin_m,
+                exclude_entity_ids=q_obj.exclude_entity_ids,
+                unknown_policy=q_obj.unknown_policy,
+                min_observed_free_ratio=q_obj.min_observed_free_ratio,
+                ray_free_margin_m=q_obj.ray_free_margin_m,
+                exclude_support_plane_m=q_obj.exclude_support_plane_m,
+                support_plane_z_m=q_obj.support_plane_z_m,
+                robot_link_capsules_world=rctx.link_capsules_world,
+                exclude_goal_radius_m=q_obj.exclude_goal_radius_m,
+                exclude_target_xyz_m=q_obj.exclude_target_xyz_m,
+            )
+            return _wrap(res, at_cur)
+
+        if query_name == "propose_contacts":
+            at_cur, _ = self._resolve_read_cursors(scene, p)
+            cmode = str(p.get("contact_mode", "auto") or "auto").strip().lower()
+            if cmode not in CONTACT_MODES:
+                raise InvalidRequestError(
+                    f"Unsupported contact_mode {cmode!r}; expected one of {sorted(CONTACT_MODES)}"
+                )
+            rctx = self._resolve_robot_context(
+                scene,
+                at_cur,
+                robot_id=str(p.get("robot_id", "default")),
+                effector_id=str(p.get("effector_id", "default")),
+            )
+            base_g = rctx.effector_spec.to_gripper_spec() if rctx.effector_spec is not None else GripperSpec()
+            raw_go = p.get("gripper_override")
+            gripper = GripperSpec.from_payload(raw_go) if isinstance(raw_go, Mapping) else base_g
+
+            base_r = (
+                rctx.effector_spec.to_reach_spec(base_xy_m=rctx.base_xy_m)
+                if rctx.effector_spec is not None
+                else ReachCapabilitySpec(base_xy_m=rctx.base_xy_m)
+            )
+            raw_ro = p.get("reach_override")
+            if isinstance(raw_ro, Mapping):
+                ro_obj = ReachCapabilitySpec.from_payload(raw_ro)
+                reach = ReachCapabilitySpec(
+                    base_xy_m=ro_obj.base_xy_m if ro_obj.base_xy_m is not None else base_r.base_xy_m,
+                    r_vertical_max_m=ro_obj.r_vertical_max_m if ro_obj.r_vertical_max_m is not None else base_r.r_vertical_max_m,
+                    preferred_reach_range_m=(
+                        ro_obj.preferred_reach_range_m
+                        if ro_obj.preferred_reach_range_m is not None
+                        else base_r.preferred_reach_range_m
+                    ),
+                    max_approach_tilt_rad=ro_obj.max_approach_tilt_rad,
+                    open_jaw_span_m=ro_obj.open_jaw_span_m if ro_obj.open_jaw_span_m is not None else base_r.open_jaw_span_m,
+                    finger_pad_length_m=ro_obj.finger_pad_length_m,
+                    wrist_to_tcp_m=ro_obj.wrist_to_tcp_m,
+                )
             else:
-                cap = _coerce_capsule(raw_cap)
-            raw_held = p.get("held_obb")
-            coerced_held: Any = raw_held if isinstance(raw_held, str) else _coerce_obb(raw_held)
-            ex_sup = p.get("exclude_support_plane_m")
-            sup_z = p.get("support_plane_z_m")
-            res = rt.check_swept_clearance(
-                p["waypoints"],
-                cap,
-                held_obb=coerced_held,
-                expected_cursor=exp_cur,
-                cursor=at_cur,
-                step_m=float(p.get("step_m", 0.010)),
-                safety_margin_m=float(p.get("safety_margin_m", 0.008)),
-                exclude_entity_ids=tuple(p.get("exclude_entity_ids", ())),
-                held_entity_ids=tuple(p.get("held_entity_ids", ())),
-                held_exclusion_radius_m=(
-                    float(p["held_exclusion_radius_m"]) if p.get("held_exclusion_radius_m") is not None else None
-                ),
-                exclude_initial_held_volume=bool(p.get("exclude_initial_held_volume", True)),
-                exclude_initial_tool_volume=bool(p.get("exclude_initial_tool_volume", False)),
-                held_obb_frame=str(p.get("held_obb_frame", "tool")),
-                auto_exclude_held_lifecycle=bool(p.get("auto_exclude_held_lifecycle", True)),
-                unknown_policy=str(p.get("unknown_policy", "conservative")),
-                min_observed_free_ratio=float(p.get("min_observed_free_ratio", 0.85)),
-                ray_free_margin_m=float(p.get("ray_free_margin_m", 0.012)),
-                exclude_support_plane_m=float(ex_sup) if ex_sup is not None else None,
-                support_plane_z_m=float(sup_z) if sup_z is not None else None,
-                robot_link_capsules_world=_coerce_world_capsules(p.get("robot_link_capsules_world")),
-                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
-                exclude_goal_radius_m=float(p.get("exclude_goal_radius_m", 0.0)),
-                exclude_target_xyz_m=p.get("exclude_target_xyz_m"),
-            )
-            return _wrap(res, at_cur)
+                reach = base_r
 
-        if query_name == "tool_tip_clearance":
-            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            raw_span = p.get("jaw_span_m")
-            res = rt.verify_tool_tip_clearance(
-                p["tool_center_xyz_m"],
-                cursor=at_cur,
-                expected_cursor=exp_cur,
-                camera_ids=p.get("camera_ids"),
-                patch_radius_px=int(p.get("patch_radius_px", 2)),
-                surface_tol_m=float(p.get("surface_tol_m", 0.015)),
-                free_gap_threshold_m=float(p.get("free_gap_threshold_m", 0.015)),
-                occluder_tol_m=float(p.get("occluder_tol_m", 0.015)),
-                min_valid_fraction=float(p.get("min_valid_fraction", 0.35)),
-                prefer_camera_roles=tuple(p.get("prefer_camera_roles", ("wrist", "eye_in_hand"))),
-                foreground_occupancy_mode=str(p.get("foreground_occupancy_mode", "center_median")),
-                jaw_span_m=float(raw_span) if raw_span is not None else None,
-                jaw_axis_world=p.get("jaw_axis_world"),
-                min_foreground_pixels=int(p.get("min_foreground_pixels", 3)),
-            )
-            return _wrap(res, at_cur)
+            open_jaw_span = gripper.open_jaw_span_m if gripper.open_jaw_span_m is not None else reach.open_jaw_span_m
+            finger_pad_len = gripper.finger_pad_length_m if isinstance(raw_go, Mapping) else reach.finger_pad_length_m
+            wrist_to_tcp = gripper.wrist_to_tcp_m if isinstance(raw_go, Mapping) else reach.wrist_to_tcp_m
 
-        if query_name == "lift_evacuation":
-            res = rt.verify_lift_evacuation(
-                p["reference_point_xyz_m"],
-                before_cursor=p.get("before_cursor"),
-                after_cursor=p.get("after_cursor"),
-                camera_ids=p.get("camera_ids"),
-                fixed_camera_roles=tuple(p.get("fixed_camera_roles", ("head", "overhead", "fixed_world", "side", "third_person"))),
-                wrist_camera_id=p.get("wrist_camera_id"),
-                tool_center_after_xyz_m=p.get("tool_center_after_xyz_m"),
-                patch_radius_px=int(p.get("patch_radius_px", 2)),
-                evacuation_threshold_m=float(p.get("evacuation_threshold_m", 0.018)),
-                stay_tolerance_m=float(p.get("stay_tolerance_m", 0.012)),
-                occlusion_threshold_m=float(p.get("occlusion_threshold_m", 0.015)),
-                min_valid_fraction=float(p.get("min_valid_fraction", 0.35)),
-            )
-            return _wrap(res)
+            keep_upright = bool(p.get("keep_upright", False))
+            max_tilt_rad = float(p["max_tilt_rad"]) if p.get("max_tilt_rad") is not None else None
+            max_candidates = max(1, int(p.get("max_candidates", 8)))
 
-        if query_name == "bimodal_foreground":
-            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            res = rt.extract_bimodal_foreground(
-                p["roi_center_xyz_m"],
-                float(p["radius_m"]),
-                expected_cursor=exp_cur,
-                cursor=at_cur,
-                camera_ids=p.get("camera_ids"),
-                min_separation_m=float(p.get("min_separation_m", 0.004)),
-                min_foreground_pixels=int(p.get("min_foreground_pixels", 12)),
-                occluder_margin_m=float(p.get("occluder_margin_m", 0.015)),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "precision_feature":
-            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            res = rt.measure_precision_feature(
-                p["roi_center_xyz_m"],
-                float(p["radius_m"]),
-                expected_kind=p.get("expected_kind"),
-                expected_cursor=exp_cur,
-                cursor=at_cur,
-                camera_ids=p.get("camera_ids"),
-                min_separation_m=float(p.get("min_separation_m", 0.004)),
-            )
-            return _wrap(res, at_cur) if res is not None else None
-
-        if query_name == "mating_alignment":
-            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            male = _coerce_precision_feature(p["male_pose_or_feature"])
-            female_raw = p["female_feature_or_roi"]
-            if isinstance(female_raw, (list, tuple)) and len(female_raw) == 2:
-                female: Any = (female_raw[0], float(female_raw[1]))
-            elif (
-                isinstance(female_raw, Mapping)
-                and "kind" not in female_raw
-                and "radius_m" in female_raw
-                and ("roi_center_xyz_m" in female_raw or "center_xyz_m" in female_raw)
-            ):
-                ctr_raw = female_raw.get("roi_center_xyz_m", female_raw.get("center_xyz_m"))
-                female = (ctr_raw, float(female_raw["radius_m"]))
-            else:
-                female = _coerce_precision_feature(female_raw)
-            contact = _coerce_contact(p["contact_receipt"]) if p.get("contact_receipt") is not None else None
-            res = rt.assess_mating_alignment(
-                male,
-                female,
-                expected_cursor=exp_cur,
-                cursor=at_cur,
-                max_radial_error_m=float(p.get("max_radial_error_m", 0.003)),
-                max_tilt_deg=float(p.get("max_tilt_deg", 4.0)),
-                target_insertion_depth_m=(
-                    float(p["target_insertion_depth_m"]) if p.get("target_insertion_depth_m") is not None else None
-                ),
-                depth_tolerance_m=float(p.get("depth_tolerance_m", 0.0025)),
-                contact_receipt=contact,
-                female_expected_kind=p.get("female_expected_kind") or "bore_hole",
-                occluder_margin_m=float(p.get("occluder_margin_m", 0.015)),
-                stationary_anchor_shift_tol_m=float(p.get("stationary_anchor_shift_tol_m", 0.008)),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "verify_contact":
-            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            res = rt.verify_contact(
-                _coerce_contact(p["contact"]),
-                surface_tol_m=float(p.get("surface_tol_m", 0.022)),
-                free_margin_m=float(p.get("free_margin_m", 0.028)),
-                expected_cursor=exp_cur,
-                cursor=at_cur,
-            )
-            return _wrap(res, at_cur)
-
-        # Evaluator & Affordance queries backed by the SAME SceneStore
-        if query_name == "surface_continuity":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = ev.assess_surface_continuity(
-                str(p["entity_id"]),
-                cursor=at_cur,
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "entity_separation":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = ev.assess_entity_separation(
-                str(p["entity_id"]),
-                reference_id=str(p.get("reference_id", "gripper")),
-                reference_pose_xyz_m=p.get("reference_pose_xyz_m"),
-                region_id=p.get("region_id"),
-                cursor=at_cur,
-                compare_against_cursor=self._parse_optional_cursor(p.get("compare_against_cursor")),
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                supersedes_revision=p.get("supersedes_revision"),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "grasp_retention":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = ev.assess_grasp_retention(
-                str(p["entity_id"]),
-                reference_id=str(p.get("reference_id", "gripper")),
-                reference_pose_xyz_m=p.get("reference_pose_xyz_m"),
-                region_id=p.get("region_id"),
-                cursor=at_cur,
-                compare_against_cursor=self._parse_optional_cursor(p.get("compare_against_cursor")),
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "region_containment":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = ev.assess_region_containment(
-                str(p["entity_id"]),
-                region_id=str(p["region_id"]),
-                cursor=at_cur,
-                compare_against_cursor=self._parse_optional_cursor(p.get("compare_against_cursor")),
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                require_post_baseline=bool(p.get("require_post_baseline", False)),
-                supersedes_revision=p.get("supersedes_revision"),
-            )
-            return _wrap(res, at_cur)
-
-        def _eff_robot_capsules() -> Any:
-            raw_rc = p.get("robot_link_capsules_world")
-            if raw_rc is not None:
-                return _coerce_world_capsules(raw_rc)
-            return rt._last_robot_link_capsules_world or None
-
-        if query_name == "propose_drop_slots":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            cf, cf_ver = rt.resolve_clearance_field_for_cursor(at_cur)
-            spec = DropSlotQueryParams.from_payload(p)
-            res = ev.propose_drop_slots(
-                spec.region_id,
-                item_footprint_xy_m=spec.item_footprint_xy_m,
-                item_entity_id=spec.item_entity_id,
-                item_yaw_rad=spec.item_yaw_rad,
-                max_slots=spec.max_slots,
-                min_wall_margin_m=spec.min_wall_margin_m,
-                min_clearance_m=spec.min_clearance_m,
-                allow_stable_stacking=spec.allow_stable_stacking,
-                max_stack_height_m=spec.max_stack_height_m,
-                packing_mode=spec.packing_mode,
-                allow_tight_fallback=spec.allow_tight_fallback,
-                cursor=at_cur,
-                clearance_field=cf,
-                clearance_field_version=cf_ver,
-                robot_link_capsules_world=_eff_robot_capsules(),
-                use_merged_region_memory=spec.use_merged_region_memory,
-                reachable_xy_bounds_m=spec.reachable_xy_bounds_m,
-                reachable_circles_xy_m=spec.reachable_circles_xy_m,
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "verify_relocation":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = ev.verify_relocation(
-                str(p["entity_id"]),
-                region_id=p.get("region_id"),
-                target_xyz_m=p.get("target_xyz_m"),
-                before_cursor=self._parse_optional_cursor(p.get("before_cursor")),
-                cursor=at_cur,
-                min_added_volume_cm3=float(p.get("min_added_volume_cm3", 3.0)),
-                allow_cross_id_association=bool(p.get("allow_cross_id_association", True)),
-                robot_link_capsules_world=_eff_robot_capsules(),
-                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "refine_entity_xy_from_overhead_rgb":
-            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            raw_frames = frames if frames is not None else p.get("frames", ())
-            coerced_frames = [_coerce_frame(f) for f in raw_frames]
-            raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
-            res = rt.refine_entity_xy_from_overhead_rgb(
-                coerced_frames,
-                mask_hints=raw_masks,
-                plane_z_m=float(p["plane_z_m"]) if p.get("plane_z_m") is not None else None,
-                region_id=p.get("region_id"),
-                entity_id=p.get("entity_id"),
-                dedup_radius_m=float(p.get("dedup_radius_m", 0.045)),
-                evaluator=ev,
-                cursor=at_cur,
-                expected_cursor=exp_cur,
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "verify_receptacle_stability":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
-            spec = ReceptacleStabilityParams.from_payload(p)
-            res = ev.verify_receptacle_stability(
-                region_id=spec.region_id,
-                entity_id=spec.entity_id,
-                robot_link_capsules_world=_eff_robot_capsules(),
-                mask_bool_hw=p.get("mask_bool_hw"),
-                camera_id=spec.camera_id,
-                mask_hints=raw_masks,
-                displacement_threshold_m=spec.displacement_threshold_m,
-                min_visible_envelope_fraction=spec.min_visible_envelope_fraction,
-                min_extent_consistency_ratio=spec.min_extent_consistency_ratio,
-                cursor=at_cur,
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "free_space_in_region":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = ev.find_free_space_in_region(
-                str(p["region_id"]),
-                cursor=at_cur,
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                min_clearance_m=float(p.get("min_clearance_m", 0.04)),
-                require_post_baseline=bool(p.get("require_post_baseline", False)),
-                packing_slots=int(p.get("packing_slots", 1)),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "free_space_in_subregion":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = aff.find_free_space_in_subregion(
-                str(p["region_id"]),
-                str(p["direction"]),
-                observer_camera_id=p.get("observer_camera_id"),
-                cursor=at_cur,
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                min_clearance_m=float(p.get("min_clearance_m", 0.04)),
-                require_post_baseline=bool(p.get("require_post_baseline", False)),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "approach_clearance":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = ev.assess_approach_clearance(
-                p["start_xyz_m"],
-                p["target_xyz_m"],
-                cursor=at_cur,
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                corridor_radius_m=float(p.get("corridor_radius_m", 0.025)),
-                step_m=float(p.get("step_m", 0.015)),
-                safety_margin_m=float(p.get("safety_margin_m", 0.010)),
-                held_entity_ids=tuple(p.get("held_entity_ids", ())),
-                exclude_entity_ids=tuple(p.get("exclude_entity_ids", ())),
-                held_obb=_coerce_obb(p.get("held_obb")),
-                held_exclusion_radius_m=float(p.get("held_exclusion_radius_m", 0.02)),
-                auto_exclude_held_lifecycle=bool(p.get("auto_exclude_held_lifecycle", True)),
-                robot_link_capsules_world=_eff_robot_capsules(),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "grasp_geometry":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            reach = ReachCapabilitySpec.from_payload(p)
-            res = ev.assess_grasp_geometry(
-                str(p["entity_id"]),
-                cursor=at_cur,
-                seed_world_xyz_m=p.get("seed_world_xyz_m"),
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                max_jaw_width_m=float(p.get("max_jaw_width_m", 0.085)),
-                jaw_margin_m=float(p.get("jaw_margin_m", 0.010)),
-                finger_thickness_m=float(p.get("finger_thickness_m", 0.012)),
-                grasp_depth_below_top_m=float(p.get("grasp_depth_below_top_m", 0.015)),
-                min_support_clearance_m=float(p.get("min_support_clearance_m", 0.008)),
-                approach_height_m=float(p.get("approach_height_m", 0.10)),
-                corridor_radius_m=float(p.get("corridor_radius_m", 0.025)),
-                entity_obb=_coerce_obb(p.get("entity_obb")),
-                support_plane_z_m=p.get("support_plane_z_m"),
-                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
-                parallax_correction=bool(p.get("parallax_correction", True)),
-                base_xy_m=reach.base_xy_m,
-                r_vertical_max_m=reach.r_vertical_max_m,
-                preferred_reach_range_m=reach.preferred_reach_range_m,
-                max_approach_tilt_rad=reach.max_approach_tilt_rad,
-                open_jaw_span_m=reach.open_jaw_span_m,
-                finger_pad_length_m=reach.finger_pad_length_m,
-                wrist_to_tcp_m=reach.wrist_to_tcp_m,
-                robot_link_capsules_world=_eff_robot_capsules(),
-            )
-            return _wrap(res, at_cur)
-
-        if query_name == "entity_affordances":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            check_nc = bool(p.get("check_neighbor_clearance", True))
             cf_cur = rt.resolve_full_observation_cursor(at_cur) if rt.is_ephemeral_cursor(at_cur) else at_cur
-            cf, cf_ver = rt.resolve_clearance_field_for_cursor(cf_cur) if check_nc else (None, None)
-            max_jaw_raw = p.get("max_jaw_width_m")
-            reach = ReachCapabilitySpec.from_payload(p)
+            cf, cf_ver = rt.resolve_clearance_field_for_cursor(cf_cur)
+
             eff_entity_masks: dict[str, np.ndarray] = {}
             raw_emb = p.get("entity_mask_by_camera")
             if isinstance(raw_emb, Mapping):
@@ -1571,100 +1615,166 @@ class SceneService:
                         m_b = np.zeros((h_d, w_d), dtype=bool)
                         m_b[y0_b:y1_b, x0_b:x1_b] = True
                         eff_entity_masks[mh_cid] = m_b
+
+            entity_id = str(p["entity_id"])
+            entity_obb = _coerce_obb(p.get("entity_obb"))
             res = aff.query_entity_affordances(
-                str(p["entity_id"]),
-                intent=str(p.get("intent", "grasp")),
-                prior_label_or_spec_id=p.get("prior_label_or_spec_id"),
-                enforce_prior_consistency=bool(p.get("enforce_prior_consistency", True)),
+                entity_id,
+                contact_mode=cmode,
+                max_tilt_rad=max_tilt_rad,
+                keep_upright=keep_upright,
                 avoid_parts=tuple(p.get("avoid_parts", ())),
                 part_regions_3d=p.get("part_regions_3d"),
                 external_part_scores=p.get("external_part_scores"),
                 cursor=at_cur,
                 seed_world_xyz_m=p.get("seed_world_xyz_m"),
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                max_jaw_width_m=float(max_jaw_raw) if max_jaw_raw is not None else None,
-                finger_thickness_m=float(p.get("finger_thickness_m", 0.015)),
-                min_grasp_depth_m=float(p.get("min_grasp_depth_m", 0.012)),
-                min_support_clearance_m=float(p.get("min_support_clearance_m", 0.008)),
-                approach_height_m=float(p.get("approach_height_m", 0.10)),
-                check_neighbor_clearance=check_nc,
+                max_jaw_width_m=gripper.max_jaw_width_m,
+                finger_thickness_m=gripper.finger_thickness_m,
+                min_grasp_depth_m=gripper.min_grasp_depth_m,
+                min_support_clearance_m=0.008,
+                approach_height_m=0.10,
+                check_neighbor_clearance=True,
                 clearance_field=cf,
                 clearance_field_version=cf_ver,
-                robot_link_capsules_world=_eff_robot_capsules(),
+                robot_link_capsules_world=rctx.link_capsules_world,
                 entity_mask_by_camera=eff_entity_masks or None,
-                entity_obb=_coerce_obb(p.get("entity_obb")),
+                entity_obb=entity_obb,
                 support_plane_z_m=p.get("support_plane_z_m"),
-                publish_anchors=bool(p.get("publish_anchors", False)),
-                use_merged_region_memory=bool(p.get("use_merged_region_memory", True)),
-                parallax_correction=bool(p.get("parallax_correction", True)),
+                publish_anchors=False,
                 base_xy_m=reach.base_xy_m,
                 r_vertical_max_m=reach.r_vertical_max_m,
                 preferred_reach_range_m=reach.preferred_reach_range_m,
                 max_approach_tilt_rad=reach.max_approach_tilt_rad,
-                open_jaw_span_m=reach.open_jaw_span_m,
-                finger_pad_length_m=reach.finger_pad_length_m,
-                wrist_to_tcp_m=reach.wrist_to_tcp_m,
+                open_jaw_span_m=open_jaw_span,
+                finger_pad_length_m=finger_pad_len,
+                wrist_to_tcp_m=wrist_to_tcp,
                 push_target_xy_m=p.get("push_target_xy_m"),
             )
-            return _wrap(res, at_cur)
+            env = _wrap(res, at_cur)
+            if isinstance(env, dict):
+                if "proposals" in env:
+                    env["candidates"] = list(env.pop("proposals"))[:max_candidates]
+                elif isinstance(env.get("candidates"), list):
+                    env["candidates"] = env["candidates"][:max_candidates]
+                if "best_proposal" in env:
+                    env["best_candidate"] = env.pop("best_proposal")
+                if env.get("best_candidate") is None and env.get("candidates"):
+                    env["best_candidate"] = env["candidates"][0]
+                if bool(p.get("include_grasp_geometry", False)):
+                    gg_raw = ev.assess_grasp_geometry(
+                        entity_id,
+                        cursor=at_cur,
+                        seed_world_xyz_m=p.get("seed_world_xyz_m"),
+                        max_jaw_width_m=float(gripper.max_jaw_width_m if gripper.max_jaw_width_m is not None else 0.085),
+                        finger_thickness_m=float(gripper.finger_thickness_m),
+                        min_support_clearance_m=0.008,
+                        approach_height_m=0.10,
+                        entity_mask_by_camera=eff_entity_masks or None,
+                        entity_obb=entity_obb,
+                        support_plane_z_m=p.get("support_plane_z_m"),
+                        base_xy_m=reach.base_xy_m,
+                        r_vertical_max_m=reach.r_vertical_max_m,
+                        preferred_reach_range_m=reach.preferred_reach_range_m,
+                        max_approach_tilt_rad=reach.max_approach_tilt_rad,
+                        open_jaw_span_m=open_jaw_span,
+                        finger_pad_length_m=finger_pad_len,
+                        wrist_to_tcp_m=wrist_to_tcp,
+                        robot_link_capsules_world=rctx.link_capsules_world,
+                    )
+                    env["grasp_geometry"] = _wrap(gg_raw, at_cur)
+            return env
 
-        if query_name == "discover_prior_candidates":
+        if query_name == "propose_drop_slots":
             at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = aff.discover_prior_consistent_candidates(
-                p.get("prior_label_or_spec_id"),
-                exclude_xy_m=p.get("exclude_xy_m"),
-                exclude_radius_m=float(p.get("exclude_radius_m", 0.055)),
-                exclude_registered_regions=bool(p.get("exclude_registered_regions", True)),
-                cursor=at_cur,
-                pitch_m=float(p.get("pitch_m", 0.015)),
-                min_height_m=float(p.get("min_height_m", 0.015)),
-                max_candidates=int(p.get("max_candidates", 6)),
+            rctx = self._resolve_robot_context(
+                scene,
+                at_cur,
+                robot_id=str(p.get("robot_id", "default")),
+                effector_id=str(p.get("effector_id", "default")),
             )
-            return _wrap({"cursor": (at_cur or rt.snapshot().cursor).to_dict(), "candidates": res}, at_cur)
+            cf, cf_ver = rt.resolve_clearance_field_for_cursor(at_cur)
+            raw_spec = dict(p.get("spec") or {}) if isinstance(p.get("spec"), Mapping) else dict(p)
+            region_id = str(p.get("region_id") or raw_spec.get("region_id") or "").strip()
+            if not region_id:
+                raise InvalidRequestError("propose_drop_slots requires a non-empty region_id")
+            raw_spec["region_id"] = region_id
+            spec = DropSlotQueryParams.from_payload(raw_spec)
 
-        if query_name == "prismatic_articulation":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            res = aff.assess_prismatic_articulation(
-                str(p["fixture_id"]),
-                cursor=at_cur,
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                closed_threshold_m=float(p.get("closed_threshold_m", 0.025)),
-                open_threshold_m=float(p.get("open_threshold_m", 0.080)),
-                max_travel_m=float(p.get("max_travel_m", 0.45)),
-                camera_ids=p.get("camera_ids"),
-                publish_anchors=bool(p.get("publish_anchors", False)),
-            )
-            return _wrap(res, at_cur)
+            eff_item_eid = spec.item_entity_id
+            eff_item_fp = spec.item_footprint_xy_m
+            raw_item = p.get("item")
+            if isinstance(raw_item, str) and raw_item.strip():
+                eff_item_eid = raw_item.strip()
+            elif isinstance(raw_item, (list, tuple)) and len(raw_item) == 2:
+                eff_item_fp = (float(raw_item[0]), float(raw_item[1]))
+            if eff_item_eid is None and eff_item_fp is None and rctx.held_entity_id is not None:
+                eff_item_eid = rctx.held_entity_id
 
-        if query_name == "revolute_articulation":
-            at_cur, _ = self._resolve_read_cursors(scene, p)
-            ra_uv = p.get("reanchor_panel_pixel_uv")
-            res = aff.assess_revolute_articulation(
-                str(p["fixture_id"]),
-                cursor=at_cur,
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
-                closed_threshold_rad=float(p.get("closed_threshold_rad", 0.14)),
-                open_threshold_rad=float(p.get("open_threshold_rad", 0.45)),
-                max_opening_angle_rad=float(p.get("max_opening_angle_rad", 2.4)),
-                camera_ids=p.get("camera_ids"),
-                publish_anchors=bool(p.get("publish_anchors", False)),
-                reanchor_hinge_xyz_m=p.get("reanchor_hinge_xyz_m", p.get("hinge_xyz_m")),
-                reanchor_panel_xyz_m=p.get("reanchor_panel_xyz_m"),
-                reanchor_panel_pixel_uv=(int(ra_uv[0]), int(ra_uv[1])) if ra_uv is not None else None,
-                reanchor_camera_id=p.get("reanchor_camera_id"),
-                reanchor_closed_panel_normal_xyz=p.get("reanchor_closed_panel_normal_xyz"),
-                robot_link_capsules_world=_eff_robot_capsules(),
+            eff_reach_bounds = (
+                spec.reachable_xy_bounds_m if spec.reachable_xy_bounds_m is not None else rctx.reachable_xy_bounds_m
             )
-            return _wrap(res, at_cur)
+            eff_reach_circles = (
+                list(spec.reachable_circles_xy_m)
+                if spec.reachable_circles_xy_m is not None
+                else rctx.reachable_circles_xy_m
+            )
+
+            target_region_id = region_id
+            free_space_payload: dict[str, Any] | None = None
+            if spec.direction is not None:
+                fs_sub = aff.find_free_space_in_subregion(
+                    region_id,
+                    spec.direction,
+                    observer_camera_id=spec.observer_camera_id,
+                    cursor=at_cur,
+                    min_clearance_m=spec.min_clearance_m,
+                    require_post_baseline=spec.require_post_baseline,
+                )
+                free_space_payload = _wrap(fs_sub, at_cur)
+                sub_rid = f"{region_id}:{spec.direction}"
+                if ev.region(sub_rid) is not None:
+                    target_region_id = sub_rid
+            elif spec.include_free_space:
+                fs_reg = ev.find_free_space_in_region(
+                    region_id,
+                    cursor=at_cur,
+                    min_clearance_m=spec.min_clearance_m,
+                    require_post_baseline=spec.require_post_baseline,
+                    packing_slots=spec.max_slots,
+                )
+                free_space_payload = _wrap(fs_reg, at_cur)
+
+            res = ev.propose_drop_slots(
+                target_region_id,
+                item_footprint_xy_m=eff_item_fp,
+                item_entity_id=eff_item_eid,
+                item_yaw_rad=spec.item_yaw_rad,
+                max_slots=spec.max_slots,
+                min_wall_margin_m=spec.min_wall_margin_m,
+                min_clearance_m=spec.min_clearance_m,
+                allow_stable_stacking=spec.allow_stable_stacking,
+                max_stack_height_m=spec.max_stack_height_m,
+                packing_mode=spec.packing_mode,
+                allow_tight_fallback=spec.allow_tight_fallback,
+                cursor=at_cur,
+                clearance_field=cf,
+                clearance_field_version=cf_ver,
+                robot_link_capsules_world=rctx.link_capsules_world,
+                reachable_xy_bounds_m=eff_reach_bounds,
+                reachable_circles_xy_m=eff_reach_circles,
+            )
+            env = _wrap(res, at_cur)
+            if isinstance(env, dict) and free_space_payload is not None:
+                env["free_space"] = free_space_payload
+            return env
 
         if query_name == "query_articulation":
             at_cur, _ = self._resolve_read_cursors(scene, p)
+            rctx = self._resolve_robot_context(
+                scene,
+                at_cur,
+                robot_id=str(p.get("robot_id", "default")),
+            )
             bef_cur = self._parse_optional_cursor(p.get("before_cursor"), default_scene_id=scene.scene_id)
             res = aff.query_articulation(
                 str(p["fixture_id"]),
@@ -1673,71 +1783,297 @@ class SceneService:
                 axis_xyz=p.get("axis_xyz"),
                 before_cursor=bef_cur,
                 cursor=at_cur,
-                decision_ns=p.get("decision_ns"),
-                decision_clock_id=p.get("decision_clock_id"),
-                maximum_age_ns=p.get("maximum_age_ns"),
                 closed_threshold_rad=float(p.get("closed_threshold_rad", 0.14)),
                 open_threshold_rad=float(p.get("open_threshold_rad", 0.45)),
+                max_opening_angle_rad=float(p.get("max_opening_angle_rad", 2.4)),
                 closed_threshold_m=float(p.get("closed_threshold_m", 0.025)),
                 open_threshold_m=float(p.get("open_threshold_m", 0.080)),
-                robot_link_capsules_world=_eff_robot_capsules(),
+                max_travel_m=float(p.get("max_travel_m", 0.45)),
+                camera_ids=p.get("camera_ids"),
+                publish_anchors=False,
+                robot_link_capsules_world=rctx.link_capsules_world,
             )
             return _wrap(res, at_cur)
 
-        if query_name == "assess_spatial_requirements":
-            _, exp_cur = self._resolve_read_cursors(scene, p)
-            res = rt.assess_spatial_requirements(
-                entity_id=str(p.get("entity_id", "red_cylinder")),
-                task_mode=str(p.get("task_mode", "body_grasp")),
-                reference_clock_id=p.get("reference_clock_id"),
-                reference_ns=p.get("reference_ns"),
-                max_age_ms=float(p.get("max_age_ms", 250.0)),
-                max_stddev_m=float(p.get("max_stddev_m", 0.015)),
-                entity_point_m=p.get("entity_point_m"),
-                expected_cursor=exp_cur,
-            )
-            return _wrap(res)
+        if query_name == "verify":
+            chk = parse_verification_check(p)
+            kind = str(p.get("kind", "")).strip().lower()
+            at_cur: SceneCursor | None = None
+            raw_res: Any = None
+            robot_id = str(p.get("robot_id", "default"))
+            effector_id = str(p.get("effector_id", "default"))
 
-        if query_name == "revalidate_spatial_requirements":
-            res = rt.revalidate_spatial_requirements(
-                str(p["assessment_id"]),
-                reference_clock_id=p.get("reference_clock_id"),
-                reference_ns=p.get("reference_ns"),
-            )
-            return _wrap(res)
+            if isinstance(chk, ContactCheck):
+                at_cur, exp_cur = self._resolve_read_cursors(scene, p)
+                raw_res = rt.verify_contact(
+                    _coerce_contact(chk.contact),
+                    surface_tol_m=chk.surface_tol_m,
+                    free_margin_m=chk.free_margin_m,
+                    expected_cursor=exp_cur,
+                    cursor=at_cur,
+                )
+            elif isinstance(chk, RelocationCheck):
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                rctx = self._resolve_robot_context(scene, at_cur, robot_id=robot_id, effector_id=effector_id)
+                raw_res = ev.verify_relocation(
+                    chk.entity_id,
+                    region_id=chk.region_id,
+                    target_xyz_m=chk.target_xyz_m,
+                    before_cursor=self._parse_optional_cursor(chk.before_cursor, default_scene_id=scene.scene_id),
+                    cursor=at_cur,
+                    min_added_volume_cm3=chk.min_added_volume_cm3,
+                    allow_cross_id_association=chk.allow_cross_id_association,
+                    robot_link_capsules_world=rctx.link_capsules_world,
+                )
+            elif isinstance(chk, StabilityCheck):
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                rctx = self._resolve_robot_context(scene, at_cur, robot_id=robot_id, effector_id=effector_id)
+                raw_masks = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
+                raw_res = ev.verify_receptacle_stability(
+                    region_id=chk.region_id,
+                    entity_id=chk.entity_id,
+                    robot_link_capsules_world=rctx.link_capsules_world,
+                    mask_bool_hw=p.get("mask_bool_hw"),
+                    camera_id=chk.camera_id,
+                    mask_hints=raw_masks,
+                    displacement_threshold_m=chk.displacement_threshold_m,
+                    min_visible_envelope_fraction=chk.min_visible_envelope_fraction,
+                    min_extent_consistency_ratio=chk.min_extent_consistency_ratio,
+                    cursor=at_cur,
+                )
+            elif isinstance(chk, ContainmentCheck):
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                raw_res = ev.assess_region_containment(
+                    chk.entity_id,
+                    region_id=chk.region_id,
+                    cursor=at_cur,
+                    compare_against_cursor=self._parse_optional_cursor(chk.compare_against_cursor, default_scene_id=scene.scene_id),
+                    decision_ns=chk.decision_ns,
+                    decision_clock_id=chk.decision_clock_id,
+                    maximum_age_ns=chk.maximum_age_ns,
+                    require_post_baseline=chk.require_post_baseline,
+                    supersedes_revision=chk.supersedes_revision,
+                )
+            elif isinstance(chk, GraspRetentionCheck):
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                rctx = self._resolve_robot_context(scene, at_cur, robot_id=robot_id, effector_id=effector_id)
+                ref_pose = chk.reference_pose_xyz_m
+                if ref_pose is None and rctx.effector_state is not None:
+                    ref_pose = rctx.effector_state.position_xyz_m
+                raw_res = ev.assess_grasp_retention(
+                    chk.entity_id,
+                    reference_id=str(chk.reference_id or effector_id),
+                    reference_pose_xyz_m=ref_pose,
+                    region_id=chk.region_id,
+                    cursor=at_cur,
+                    compare_against_cursor=self._parse_optional_cursor(chk.compare_against_cursor, default_scene_id=scene.scene_id),
+                    decision_ns=chk.decision_ns,
+                    decision_clock_id=chk.decision_clock_id,
+                    maximum_age_ns=chk.maximum_age_ns,
+                )
+            elif isinstance(chk, SeparationCheck):
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                rctx = self._resolve_robot_context(scene, at_cur, robot_id=robot_id, effector_id=effector_id)
+                ref_pose = chk.reference_pose_xyz_m
+                if ref_pose is None and rctx.effector_state is not None:
+                    ref_pose = rctx.effector_state.position_xyz_m
+                raw_res = ev.assess_entity_separation(
+                    chk.entity_id,
+                    reference_id=str(chk.reference_id or effector_id),
+                    reference_pose_xyz_m=ref_pose,
+                    region_id=chk.region_id,
+                    cursor=at_cur,
+                    compare_against_cursor=self._parse_optional_cursor(chk.compare_against_cursor, default_scene_id=scene.scene_id),
+                    decision_ns=chk.decision_ns,
+                    decision_clock_id=chk.decision_clock_id,
+                    maximum_age_ns=chk.maximum_age_ns,
+                    supersedes_revision=chk.supersedes_revision,
+                )
+            elif isinstance(chk, LiftEvacuationCheck):
+                aft_cur = self._parse_optional_cursor(chk.after_cursor, default_scene_id=scene.scene_id)
+                tool_after = chk.tool_center_after_xyz_m
+                if tool_after is None and chk.wrist_camera_id is not None:
+                    rctx = self._resolve_robot_context(scene, aft_cur, robot_id=robot_id, effector_id=effector_id)
+                    if rctx.effector_state is not None:
+                        tool_after = rctx.effector_state.position_xyz_m
+                raw_res = rt.verify_lift_evacuation(
+                    chk.reference_point_xyz_m,
+                    before_cursor=chk.before_cursor,
+                    after_cursor=chk.after_cursor,
+                    camera_ids=chk.camera_ids,
+                    fixed_camera_roles=chk.fixed_camera_roles,
+                    wrist_camera_id=chk.wrist_camera_id,
+                    tool_center_after_xyz_m=tool_after,
+                    patch_radius_px=chk.patch_radius_px,
+                    evacuation_threshold_m=chk.evacuation_threshold_m,
+                    stay_tolerance_m=chk.stay_tolerance_m,
+                    occlusion_threshold_m=chk.occlusion_threshold_m,
+                    min_valid_fraction=chk.min_valid_fraction,
+                )
+            elif isinstance(chk, SurfaceContinuityCheck):
+                at_cur, _ = self._resolve_read_cursors(scene, p)
+                raw_res = ev.assess_surface_continuity(
+                    chk.entity_id,
+                    cursor=at_cur,
+                    decision_ns=chk.decision_ns,
+                    decision_clock_id=chk.decision_clock_id,
+                    maximum_age_ns=chk.maximum_age_ns,
+                )
 
-        if query_name == "evaluate_viewpoints":
-            res = rt.evaluate_viewpoints(
-                str(p["assessment_id"]),
-                candidates_xyz_m=p["candidates_xyz_m"],
-                reference_xyz_m=p.get("reference_xyz_m"),
+            norm = _wrap(raw_res, at_cur, default_status="unknown")
+            st = str(norm.get("status", "unknown")) if isinstance(norm, Mapping) else "unknown"
+            passed_map = {
+                "contact": st in ("expected_surface_contact", "consistent_free_motion"),
+                "relocation": st in ("verified", "yes"),
+                "receptacle_stability": st == "stable",
+                "containment": st == "yes",
+                "grasp_retention": st == "yes",
+                "separation": st == "yes",
+                "lift_evacuation": st == "observed_free",
+                "surface_continuity": st == "stationary",
+            }
+            passed = bool(passed_map.get(kind, False))
+            raw_conf = norm.get("confidence") if isinstance(norm, Mapping) else None
+            if raw_conf is None and isinstance(norm, Mapping):
+                raw_conf = (norm.get("metrics") or {}).get("confidence")
+            conf = float(raw_conf) if raw_conf is not None else (1.0 if passed else 0.0)
+            details = (
+                {
+                    k: v
+                    for k, v in norm.items()
+                    if k not in ("cursor", "status", "reason", "reobservation_hint", "metrics", "protocol_version")
+                }
+                if isinstance(norm, Mapping)
+                else {}
             )
-            return _wrap(res)
+            return _wrap(
+                {
+                    "cursor": norm.get("cursor") if isinstance(norm, Mapping) else default_cur.to_dict(),
+                    "status": st,
+                    "kind": kind,
+                    "passed": passed,
+                    "confidence": conf,
+                    "reason": str(norm.get("reason", "")) if isinstance(norm, Mapping) else "",
+                    "details": details,
+                    "reobservation_hint": norm.get("reobservation_hint") if isinstance(norm, Mapping) else None,
+                    "metrics": dict(norm.get("metrics") or {}) if isinstance(norm, Mapping) else {},
+                },
+                at_cur,
+            )
 
-        if query_name == "query_pixels":
+        if query_name == "measure_precision":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            res = rt.query_pixels(
-                p.get("queries") or (),
-                at_cursor=at_cur,
-                expected_cursor=exp_cur,
-            )
-            return _wrap(res, at_cur)
+            pq = parse_precision_query(p)
 
-        if query_name == "observe_roi":
-            at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            res = rt.observe_roi(
-                str(p["camera_id"]),
-                bbox_px=p.get("bbox_px"),
-                zoom=float(p.get("zoom", 1.0)),
-                include_rgb_crop=bool(p.get("include_rgb_crop", False)),
-                at_cursor=at_cur,
-                expected_cursor=exp_cur,
-            )
-            return _wrap(res, at_cur)
+            if isinstance(pq, ForegroundQuery):
+                res = rt.extract_bimodal_foreground(
+                    pq.roi_center_xyz_m,
+                    pq.radius_m,
+                    expected_cursor=exp_cur,
+                    cursor=at_cur,
+                    camera_ids=pq.camera_ids,
+                    min_separation_m=pq.min_separation_m,
+                    min_foreground_pixels=pq.min_foreground_pixels,
+                    occluder_margin_m=pq.occluder_margin_m,
+                )
+                norm = _wrap(res, at_cur)
+                return _wrap(
+                    {
+                        "cursor": norm.get("cursor"),
+                        "status": norm.get("status", "ok"),
+                        "kind": "foreground",
+                        "foreground": norm,
+                        "feature": None,
+                        "alignment": None,
+                        "reason": norm.get("reason", "ok"),
+                        "metrics": dict(norm.get("metrics") or {}),
+                    },
+                    at_cur,
+                )
 
-        if query_name == "release_assessment":
-            rt.release_assessment(str(p["assessment_id"]))
-            return _wrap({"released": True, "assessment_id": str(p["assessment_id"])})
+            if isinstance(pq, PrecisionFeatureQuery):
+                res = rt.measure_precision_feature(
+                    pq.roi_center_xyz_m,
+                    pq.radius_m,
+                    expected_kind=pq.expected_kind,
+                    expected_cursor=exp_cur,
+                    cursor=at_cur,
+                    camera_ids=pq.camera_ids,
+                    min_separation_m=pq.min_separation_m,
+                )
+                if res is None:
+                    return _wrap(
+                        {
+                            "cursor": (at_cur or rt.snapshot().cursor).to_dict(),
+                            "status": "unavailable",
+                            "kind": "feature",
+                            "foreground": None,
+                            "feature": None,
+                            "alignment": None,
+                            "reason": "no_precision_feature_detected",
+                            "metrics": {},
+                        },
+                        at_cur,
+                    )
+                norm = _wrap(res, at_cur)
+                return _wrap(
+                    {
+                        "cursor": norm.get("cursor"),
+                        "status": norm.get("status", "ok"),
+                        "kind": "feature",
+                        "foreground": None,
+                        "feature": norm,
+                        "alignment": None,
+                        "reason": norm.get("reason", "ok"),
+                        "metrics": dict(norm.get("metrics") or {}),
+                    },
+                    at_cur,
+                )
+
+            assert isinstance(pq, MatingAlignmentQuery)
+            male = _coerce_precision_feature(pq.male_pose_or_feature)
+            female_raw = pq.female_feature_or_roi
+            if isinstance(female_raw, (list, tuple)) and len(female_raw) == 2:
+                female: Any = (female_raw[0], float(female_raw[1]))
+            elif (
+                isinstance(female_raw, Mapping)
+                and "kind" not in female_raw
+                and "radius_m" in female_raw
+                and ("roi_center_xyz_m" in female_raw or "center_xyz_m" in female_raw)
+            ):
+                ctr_raw = female_raw.get("roi_center_xyz_m", female_raw.get("center_xyz_m"))
+                female = (ctr_raw, float(female_raw["radius_m"]))
+            else:
+                female = _coerce_precision_feature(female_raw)
+            contact = _coerce_contact(pq.contact_receipt) if pq.contact_receipt is not None else None
+            res = rt.assess_mating_alignment(
+                male,
+                female,
+                expected_cursor=exp_cur,
+                cursor=at_cur,
+                max_radial_error_m=pq.max_radial_error_m,
+                max_tilt_deg=pq.max_tilt_deg,
+                target_insertion_depth_m=pq.target_insertion_depth_m,
+                depth_tolerance_m=pq.depth_tolerance_m,
+                contact_receipt=contact,
+                female_expected_kind=pq.female_expected_kind,
+                occluder_margin_m=pq.occluder_margin_m,
+                stationary_anchor_shift_tol_m=pq.stationary_anchor_shift_tol_m,
+            )
+            norm = _wrap(res, at_cur)
+            return _wrap(
+                {
+                    "cursor": norm.get("cursor"),
+                    "status": norm.get("status", "unknown"),
+                    "kind": "alignment",
+                    "foreground": None,
+                    "feature": None,
+                    "alignment": norm,
+                    "reason": norm.get("reason", "ok"),
+                    "metrics": dict(norm.get("metrics") or {}),
+                },
+                at_cur,
+            )
 
         raise InvalidRequestError(f"Unknown query: {query_name!r}")
 
@@ -1749,25 +2085,29 @@ class SceneService:
         scene = self._get_scene(scene_id)
         p = dict(payload or {})
         rt = scene.runtime
+        default_cur = rt.snapshot().cursor
+
+        def _wrap_view(res: Any, cur_hint: SceneCursor | None = None) -> Any:
+            return self._normalize_envelope(res, cur_hint or default_cur)
 
         if view_name == "snapshot":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            return json_sanitize(rt.snapshot_dict(cursor=at_cur, expected_cursor=exp_cur))
+            return _wrap_view(rt.snapshot_dict(cursor=at_cur, expected_cursor=exp_cur), at_cur)
 
         if view_name == "surfels":
             _, exp_cur = self._resolve_read_cursors(scene, p)
-            return json_sanitize(rt.surfels_payload(expected_cursor=exp_cur))
+            return _wrap_view(rt.surfels_payload(expected_cursor=exp_cur))
 
         if view_name == "surface_target_view":
             _, exp_cur = self._resolve_read_cursors(scene, p)
             res = rt.surface_target_view(str(p["entity_id"]))
             if exp_cur is not None and SceneCursor.from_any(res["cursor"]) != exp_cur:
                 raise RevisionConflict("Scene changed while fetching surface target view", cursor=rt.snapshot().cursor)
-            return json_sanitize(res)
+            return _wrap_view(res)
 
         if view_name == "views_metadata":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
-            return json_sanitize(rt.get_views_metadata(cursor=at_cur, expected_cursor=exp_cur))
+            return _wrap_view(rt.get_views_metadata(cursor=at_cur, expected_cursor=exp_cur), at_cur)
 
         if view_name == "project_active_entities":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
@@ -1782,7 +2122,7 @@ class SceneService:
                 occluder_margin_m=float(p.get("occluder_margin_m", 0.015)),
                 patch_radius_px=int(p.get("patch_radius_px", 2)),
             )
-            return json_sanitize(res)
+            return _wrap_view(res, at_cur)
 
         if view_name == "observe_roi":
             at_cur, exp_cur = self._resolve_read_cursors(scene, p)
@@ -1794,7 +2134,7 @@ class SceneService:
                 at_cursor=at_cur,
                 expected_cursor=exp_cur,
             )
-            return json_sanitize(res)
+            return _wrap_view(res, at_cur)
 
         raise InvalidRequestError(f"Unknown view endpoint: {view_name!r}")
 

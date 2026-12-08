@@ -203,6 +203,8 @@ class SerializationObservabilityMixin:
             "entity_lifecycles": {eid: rec.to_dict() for eid, rec in snap.entity_lifecycles.items()},
             "affordance_anchors": {aid: anc.to_dict() for aid, anc in snap.affordance_anchors.items()},
             "station_xyyaw": list(snap.station_xyyaw) if snap.station_xyyaw is not None else None,
+            "robot_specs": deepcopy(dict(snap.robot_specs)),
+            "robot_states": deepcopy(dict(snap.robot_states)),
             "entity_states_3d": {
                 eid: (val.to_dict() if hasattr(val, "to_dict") else val)
                 for eid, val in snap.entity_states_3d.items()

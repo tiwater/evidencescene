@@ -1,38 +1,209 @@
-"""Architecture guardrails, Layer-0 protocol request specs, two-level cursors, and rejection lattice tests."""
+"""Architecture guardrails, Layer-0 orthogonal specs, MVCC robot contracts, and whole-arm clearance tests."""
 
 from __future__ import annotations
 
 import ast
+from dataclasses import FrozenInstanceError
+import inspect
 from pathlib import Path
 import subprocess
 import sys
 
-from evidencescene.affordance import GraspRejectionTracker
+import numpy as np
+import pytest
+
+from evidencescene.affordance import CONTACT_MODES, GraspRejectionTracker, validate_contact_mode
+from evidencescene.client import SceneClient, SceneHandle, SceneQueries, SceneViewer, SceneWatcher, SceneWriter
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.protocol import (
+    ContactCheck,
+    ContainmentCheck,
+    CorridorQuery,
     DropSlotQueryParams,
+    EffectorSpec,
+    EffectorState,
+    ForegroundQuery,
+    GraspRetentionCheck,
+    GripperSpec,
+    HoldEntity,
+    IngestConfig,
+    IngestReceipt,
+    LifecycleUpdate,
+    LiftEvacuationCheck,
+    MatingAlignmentQuery,
+    PixelQueryItem,
+    PrecisionFeatureQuery,
+    PrismaticFixtureSpec,
     ReachCapabilitySpec,
-    ReanchorRevoluteParams,
-    ReceptacleStabilityParams,
+    ReanchorFixtureSpec,
+    ReceptacleSpec,
+    RegionClearParams,
     RegionMergeParams,
+    ReleaseEntity,
+    RelocateEntity,
+    RelocationCheck,
+    RevoluteFixtureSpec,
+    RobotSpec,
+    RobotState,
+    RoiChangeQuery,
+    SeparationCheck,
+    StabilityCheck,
+    SurfaceContinuityCheck,
+    SweptPathQuery,
+    ToolTipQuery,
+    TrackConfig,
+    WholeArmTrajectoryQuery,
+    parse_clearance_query,
+    parse_entity_update,
+    parse_fixture_spec,
+    parse_precision_query,
+    parse_region_memory,
+    parse_verification_check,
 )
+from evidencescene.service import SceneService
+from evidencescene.spatial_runtime import PlaneHint
 from evidencescene.spatial_state import SceneCursor, SceneStore
+from evidencescene.volumetric import Capsule3D
 
 
-def test_protocol_request_specs_roundtrip_and_pure_stdlib():
-    """Verify Layer-0 protocol request specs are pure stdlib and round-trip losslessly."""
-    req_path = Path(__file__).resolve().parents[1] / "evidencescene" / "protocol" / "requests.py"
-    tree = ast.parse(req_path.read_text(encoding="utf-8"))
-    forbidden = {"numpy", "scipy", "cv2", "torch", "PIL", "evidencescene"}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                assert alias.name.split(".", 1)[0] not in forbidden, alias.name
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            assert node.module.split(".", 1)[0] not in forbidden, node.module
+def _look_at_opencv(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
+    pos = np.asarray(cam_pos, dtype=np.float64)
+    tgt = np.asarray(target, dtype=np.float64)
+    fwd = tgt - pos
+    fwd /= max(1e-9, float(np.linalg.norm(fwd)))
+    up_w = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if abs(float(np.dot(fwd, up_w))) > 0.99:
+        up_w = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    right = np.cross(fwd, up_w)
+    right /= max(1e-9, float(np.linalg.norm(right)))
+    down = np.cross(fwd, right)
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 0] = right
+    T[:3, 1] = down
+    T[:3, 2] = fwd
+    T[:3, 3] = pos
+    return T
+
+
+def _render_tabletop_frame(
+    camera_id: str,
+    *,
+    cam_pos: tuple[float, float, float],
+    target: tuple[float, float, float],
+    boxes: list[tuple[tuple[float, float, float, float, float, float], tuple[int, int, int]]],
+    width: int = 160,
+    height: int = 120,
+    fx: float = 150.0,
+    fy: float = 150.0,
+    table_z: float = 0.0,
+    observation_ns: int = 100_000_000,
+) -> CalibratedRGBDFrame:
+    cx, cy = 0.5 * (width - 1), 0.5 * (height - 1)
+    K = np.array([[fx, 0.0, cx], [0.0, fy, cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+    T = _look_at_opencv(cam_pos, target)
+    u, v = np.meshgrid(np.arange(width, dtype=np.float64), np.arange(height, dtype=np.float64))
+    dirs_w = np.stack([(u - cx) / fx, (v - cy) / fy, np.ones_like(u)], axis=-1) @ T[:3, :3].T
+    o = T[:3, 3]
+
+    depth = np.full((height, width), np.inf, dtype=np.float64)
+    rgb = np.full((height, width, 3), (185, 180, 170), dtype=np.uint8)
+
+    dz = dirs_w[:, :, 2]
+    hit_p = np.abs(dz) > 1e-7
+    tp = np.where(hit_p, (table_z - o[2]) / np.where(hit_p, dz, 1.0), np.inf)
+    px = o[0] + np.where(hit_p, tp, 0.0) * dirs_w[:, :, 0]
+    py = o[1] + np.where(hit_p, tp, 0.0) * dirs_w[:, :, 1]
+    valid_p = hit_p & (tp > 0.05) & (tp < 3.0) & (np.abs(px) <= 0.70) & (np.abs(py) <= 0.60)
+    depth = np.where(valid_p, tp, depth)
+
+    for (x0, x1, y0, y1, z0, z1), color in boxes:
+        tmin = np.full((height, width), 0.05, dtype=np.float64)
+        tmax = np.full((height, width), 3.5, dtype=np.float64)
+        for ax, (b0, b1) in enumerate(((x0, x1), (y0, y1), (z0, z1))):
+            d_ax = dirs_w[:, :, ax]
+            o_ax = float(o[ax])
+            safe = np.abs(d_ax) > 1e-9
+            inv_d = np.where(safe, 1.0 / np.where(safe, d_ax, 1.0), 0.0)
+            t1 = np.where(safe, (b0 - o_ax) * inv_d, np.where((o_ax >= b0) & (o_ax <= b1), -np.inf, np.inf))
+            t2 = np.where(safe, (b1 - o_ax) * inv_d, np.where((o_ax >= b0) & (o_ax <= b1), np.inf, np.inf))
+            tmin = np.maximum(tmin, np.minimum(t1, t2))
+            tmax = np.minimum(tmax, np.maximum(t1, t2))
+        hit = (tmax >= tmin) & (tmin < depth)
+        if np.any(hit):
+            depth = np.where(hit, tmin, depth)
+            rgb[hit] = np.asarray(color, dtype=np.uint8)
+
+    return CalibratedRGBDFrame(
+        camera_id=camera_id,
+        rgb_u8=rgb,
+        depth_m=np.where(np.isfinite(depth), depth, np.nan).astype(np.float32),
+        intrinsics_3x3=K,
+        world_from_camera_4x4=T,
+        sensor_clock_id="clk",
+        observation_ns=observation_ns,
+    )
+
+
+def test_protocol_layer0_pure_stdlib_and_roundtrip_all_specs():
+    """Verify Layer-0 protocol modules are pure stdlib and every robot/write/query spec round-trips losslessly."""
+    proto_dir = Path(__file__).resolve().parents[1] / "evidencescene" / "protocol"
+    forbidden = {"numpy", "scipy", "cv2", "torch", "PIL"}
+    for fname in ("robot.py", "requests.py", "queries.py", "receipts.py"):
+        tree = ast.parse((proto_dir / fname).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name.split(".", 1)[0] not in forbidden, (fname, alias.name)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                top = node.module.split(".", 1)[0]
+                assert top not in forbidden, (fname, node.module)
+                if fname != "receipts.py":
+                    assert top != "evidencescene", (fname, node.module)
+
+    # Robot specs
+    rspec = RobotSpec(
+        robot_id="arm0",
+        effectors={
+            "default": EffectorSpec(
+                tool_capsules_local=({"p0_local_m": [0.0, 0.0, 0.0], "p1_local_m": [0.0, 0.0, 0.10], "radius_m": 0.025},),
+                max_jaw_width_m=0.085,
+                open_jaw_span_m=0.080,
+                finger_thickness_m=0.015,
+                finger_pad_length_m=0.045,
+                min_grasp_depth_m=0.012,
+                wrist_to_tcp_m=0.125,
+                r_vertical_max_m=0.55,
+                preferred_reach_range_m=(0.20, 0.65),
+                max_approach_tilt_rad=0.40,
+                reachable_radius_m=0.72,
+                min_reach_radius_m=0.15,
+                reachable_xy_bounds_local_m=(-0.5, 0.6, -0.5, 0.5),
+            )
+        },
+    )
+    assert RobotSpec.from_payload(rspec.to_payload()) == rspec
+
+    T = ((1.0, 0.0, 0.0, 0.2), (0.0, 1.0, 0.0, -0.1), (0.0, 0.0, 1.0, 0.3), (0.0, 0.0, 0.0, 1.0))
+    rstate = RobotState(
+        robot_id="arm0",
+        base_pose_xyyaw=(0.0, -0.4, 0.25),
+        link_capsules_world=({"p0_local_m": [0.0, -0.3, 0.2], "p1_local_m": [0.1, -0.2, 0.3], "radius_m": 0.04},),
+        effectors={"default": EffectorState(pose_se3=T, jaw_width_m=0.06, held_entity_id="mug_1")},
+        timestamp_ns=12345,
+        clock_id="robot-clk",
+    )
+    assert RobotState.from_payload(rstate.to_payload()) == rstate
+    assert rstate.held_entity_ids == ("mug_1",)
+    assert rstate.effector("default").position_xyz_m == (0.2, -0.1, 0.3)
+
+    gspec = GripperSpec(max_jaw_width_m=0.08, open_jaw_span_m=0.075, wrist_to_tcp_m=0.13)
+    assert GripperSpec.from_payload(gspec.to_payload()) == gspec
+    assert not hasattr(gspec, "keep_upright") and not hasattr(gspec, "max_tilt_rad")
 
     reach = ReachCapabilitySpec(
         base_xy_m=(0.0, -0.35),
         r_vertical_max_m=0.52,
+        preferred_reach_range_m=(0.15, 0.58),
         max_approach_tilt_rad=0.42,
         open_jaw_span_m=0.078,
         finger_pad_length_m=0.045,
@@ -40,58 +211,86 @@ def test_protocol_request_specs_roundtrip_and_pure_stdlib():
     )
     assert ReachCapabilitySpec.from_payload(reach.to_payload()) == reach
 
+    # Write & entity transition specs
+    icfg = IngestConfig(stride=2, enable_tracking=True, far_plane_is_free_space=True)
+    assert IngestConfig.from_payload(icfg.to_payload()) == icfg
+    tcfg = TrackConfig(fast=True, roi_radius_m=0.22)
+    assert tcfg.effective_detect_intruders is False
+    assert TrackConfig.from_payload(tcfg.to_payload()).fast is True
+
+    for ent_upd in (
+        HoldEntity(robot_id="arm0", effector_id="default", effector_pose_se3=T),
+        ReleaseEntity(robot_id="arm0", effector_id="default", release_xyz_m=(0.1, 0.2, 0.05), settling=True),
+        RelocateEntity(world_xyz_m=(0.1, 0.2, 0.3), region_id="tray", whole_cavity_verify=True),
+        LifecycleUpdate(world_xyz_m=(0.1, 0.2, 0.3), state="in_fov_verified", reason="test"),
+    ):
+        assert parse_entity_update(ent_upd.to_payload()) == ent_upd
+
+    for reg_op in (
+        RegionMergeParams(region_id="drawer_1", replace=True, max_age_revisions=12, plane_z_m=0.72),
+        RegionClearParams(region_id="drawer_1"),
+    ):
+        assert parse_region_memory(reg_op.to_payload()) == reg_op
+
+    for fix in (
+        PrismaticFixtureSpec("drawer_1", "cam0", (120, 90), (0.0, -1.0)),
+        RevoluteFixtureSpec("door_1", "cam0", (140, 100), (0.2, 0.3, 0.5), hinge_axis="z"),
+        ReanchorFixtureSpec("door_1", hinge_xyz_m=(0.2, 0.4, 0.8), panel_pixel_uv=(320, 240), preserve_baseline_state=False),
+    ):
+        assert parse_fixture_spec(fix.to_payload()) == fix
+
+    rec = ReceptacleSpec(receptacle_id="tray", mode="surface", bounds_xy_m=(-0.2, 0.2, -0.1, 0.1))
+    assert ReceptacleSpec.from_payload(rec.to_payload()) == rec
+    px = PixelQueryItem(camera_id="cam0", u=12.0, v=34.0, patch_radius_px=3)
+    assert PixelQueryItem.from_payload(px.to_payload()) == px
+    roi_q = RoiChangeQuery(center_xyz_m=(0.0, 0.1, 0.05), radius_m=0.04, camera_ids=("cam0",))
+    assert RoiChangeQuery.from_payload(roi_q.to_payload()) == roi_q
     drop = DropSlotQueryParams(
         region_id="bin_a",
         item_footprint_xy_m=(0.06, 0.08),
         item_entity_id="mug_1",
         max_slots=6,
-        min_wall_margin_m=0.02,
-        min_clearance_m=0.025,
-        allow_stable_stacking=True,
-        max_stack_height_m=0.18,
         packing_mode="tight",
-        use_merged_region_memory=False,
         reachable_xy_bounds_m=(-0.4, 0.4, -0.4, 0.4),
         reachable_circles_xy_m=({"center_xy_m": [0.0, -0.3], "max_radius_m": 0.65, "min_radius_m": 0.15},),
     )
     assert DropSlotQueryParams.from_payload(drop.to_payload()) == drop
 
-    stab = ReceptacleStabilityParams(
-        region_id="tray_1",
-        entity_id="tray_ent",
-        camera_id="cam_top",
-        displacement_threshold_m=0.015,
-        min_visible_envelope_fraction=0.7,
-        min_extent_consistency_ratio=0.75,
-    )
-    assert ReceptacleStabilityParams.from_payload(stab.to_payload()) == stab
+    # Algebraic query unions: Clearance, Verification, Precision
+    for cq in (
+        SweptPathQuery(waypoints=([0.0, 0.0, 0.1], [0.1, 0.0, 0.1]), step_m=0.012, unknown_policy="optimistic"),
+        CorridorQuery(start_xyz_m=(0.0, 0.0, 0.2), target_xyz_m=(0.0, 0.0, 0.05), corridor_radius_m=0.03),
+        ToolTipQuery(tool_center_xyz_m=(0.0, 0.0, 0.05), jaw_span_m=0.06),
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                ({"p0_local_m": [0.0, 0.0, 0.1], "p1_local_m": [0.0, 0.0, 0.2], "radius_m": 0.03},),
+                ({"p0_local_m": [0.1, 0.0, 0.1], "p1_local_m": [0.1, 0.0, 0.2], "radius_m": 0.03},),
+            )
+        ),
+    ):
+        assert parse_clearance_query(cq.to_payload()) == cq
 
-    merge = RegionMergeParams(
-        region_id="drawer_1",
-        replace=True,
-        max_age_revisions=12,
-        update_entity_graph=True,
-        update_clearance_field=False,
-        unmerge_crowded_clusters=True,
-        plane_z_m=0.72,
-        dedup_radius_m=0.035,
-        clock_id="sim",
-        observation_ns=123456,
-    )
-    assert RegionMergeParams.from_payload(merge.to_payload()) == merge
+    for vc in (
+        ContactCheck(contact={"contact_point_xyz_m": [0.0, 0.0, 0.05], "post_stop_state": "sustained_preload"}),
+        RelocationCheck(entity_id="mug", region_id="tray", min_added_volume_cm3=4.0),
+        StabilityCheck(region_id="tray", displacement_threshold_m=0.015),
+        ContainmentCheck(entity_id="mug", region_id="tray", require_post_baseline=True),
+        GraspRetentionCheck(entity_id="mug", reference_pose_xyz_m=(0.0, 0.0, 0.2)),
+        SeparationCheck(entity_id="mug", region_id="tray"),
+        LiftEvacuationCheck(reference_point_xyz_m=(0.0, 0.0, 0.05)),
+        SurfaceContinuityCheck(entity_id="mug"),
+    ):
+        assert parse_verification_check(vc.to_payload()) == vc
 
-    reanchor = ReanchorRevoluteParams(
-        fixture_id="door_left",
-        hinge_xyz_m=(0.2, 0.4, 0.8),
-        camera_id="cam_front",
-        panel_pixel_uv=(320, 240),
-        panel_xyz_m=(0.45, 0.4, 0.8),
-        closed_panel_normal_xyz=(0.0, -1.0, 0.0),
-        hinge_axis="z",
-        baseline_state="closed",
-        preserve_baseline_state=False,
-    )
-    assert ReanchorRevoluteParams.from_payload(reanchor.to_payload()) == reanchor
+    for pq in (
+        ForegroundQuery(roi_center_xyz_m=(0.0, 0.0, 0.05), radius_m=0.03),
+        PrecisionFeatureQuery(roi_center_xyz_m=(0.0, 0.0, 0.05), radius_m=0.03, expected_kind="thin_rod"),
+        MatingAlignmentQuery(
+            male_pose_or_feature={"tip_xyz_m": [0.0, 0.0, 0.1]},
+            female_feature_or_roi={"roi_center_xyz_m": [0.0, 0.0, 0.08], "radius_m": 0.03},
+        ),
+    ):
+        assert parse_precision_query(pq.to_payload()) == pq
 
 
 def test_two_level_snapshot_cursor_pointers():
@@ -153,19 +352,19 @@ def test_check_arch_script_enforces_inter_intra_dag_and_sizes():
 
 
 def test_spatial_runtime_facade_backwards_compat_reexports():
-    """Verify evidencescene.spatial_runtime retains backwards-compatible façade re-exports (e.g. EntityMaskHint2D, Capsule3D)."""
+    """Verify evidencescene.spatial_runtime retains backwards-compatible façade re-exports."""
     from evidencescene.spatial_runtime import (
-        CalibratedRGBDFrame,
+        CalibratedRGBDFrame as RtFrame,
         CalibratedViewAdapter,
-        Capsule3D,
+        Capsule3D as RtCapsule3D,
         EntityMaskHint2D,
         EntityObservationHint,
         EvidenceSceneRuntime,
         OrientedBox3D,
-        PlaneHint,
+        PlaneHint as RtPlaneHint,
         RGBDFrameInput,
-        SceneCursor,
-        SceneStore,
+        SceneCursor as RtCursor,
+        SceneStore as RtStore,
         SweptCollisionVerdict,
         VolumetricClearanceField,
     )
@@ -173,20 +372,293 @@ def test_spatial_runtime_facade_backwards_compat_reexports():
     from evidencescene.volumetric import EntityMaskHint2D as VolEntityMaskHint2D
 
     assert EntityMaskHint2D is VolEntityMaskHint2D
-    assert Capsule3D is VolCapsule3D
+    assert RtCapsule3D is VolCapsule3D
     assert all(
         sym is not None
         for sym in (
-            CalibratedRGBDFrame,
+            RtFrame,
             CalibratedViewAdapter,
             EntityObservationHint,
             EvidenceSceneRuntime,
             OrientedBox3D,
-            PlaneHint,
+            RtPlaneHint,
             RGBDFrameInput,
-            SceneCursor,
-            SceneStore,
+            RtCursor,
+            RtStore,
             SweptCollisionVerdict,
             VolumetricClearanceField,
         )
     )
+
+
+def test_v013_orthogonal_closed_surface_and_zero_var_keyword():
+    """Verify exact closed method sets (6+10+12+6+3), ZERO **options escape hatches, and frozen Receipts."""
+    from evidencescene.protocol.receipts import __all__ as receipt_names
+
+    def _public_methods(cls: type) -> set[str]:
+        return {
+            name
+            for name, val in cls.__dict__.items()
+            if not name.startswith("_") and callable(val)
+        }
+
+    assert _public_methods(SceneHandle) == {
+        "info",
+        "reset",
+        "close",
+        "pin_cursor",
+        "unpin_cursor",
+        "pinned_cursors",
+    }
+    assert _public_methods(SceneWriter) == {
+        "upsert_robot",
+        "update_robot",
+        "ingest_frames",
+        "track_step",
+        "update_region_memory",
+        "bind_entity",
+        "update_entity",
+        "upsert_receptacle",
+        "upsert_fixture",
+        "select_surface_target",
+    }
+    assert _public_methods(SceneQueries) == {
+        "snapshot",
+        "entities",
+        "query_pixels",
+        "observe_roi",
+        "align_vo_frame",
+        "changes",
+        "check_clearance",
+        "propose_contacts",
+        "propose_drop_slots",
+        "query_articulation",
+        "verify",
+        "measure_precision",
+    }
+    assert _public_methods(SceneViewer) == {
+        "snapshot",
+        "surfels",
+        "surface_target_view",
+        "views_metadata",
+        "project_active_entities",
+        "observe_roi",
+    }
+    assert _public_methods(SceneWatcher) == {
+        "changes_since",
+        "wait_for_changes",
+        "watch",
+    }
+
+    # ZERO **options (VAR_KEYWORD) escape hatches anywhere on the public client planes!
+    for cls in (SceneHandle, SceneWriter, SceneQueries, SceneViewer, SceneWatcher):
+        for name in _public_methods(cls):
+            sig = inspect.signature(getattr(cls, name))
+            for pname, param in sig.parameters.items():
+                assert param.kind != inspect.Parameter.VAR_KEYWORD, f"{cls.__name__}.{name} has **{pname} escape hatch!"
+
+    # Pure frozen Receipt dataclasses with .to_dict(), canonical cursor & status, NO dict subscript
+    cur = SceneCursor(scene_id="s1", epoch=1, revision=3)
+    ing = IngestReceipt(cursor=cur, status="ok", support_plane_z_m=0.75)
+    assert ing.cursor == cur and ing.status == "ok"
+    d = ing.to_dict()
+    assert "cursor" in d and "scene_cursor" not in d and "decision" not in d
+    assert IngestReceipt.from_dict(d) == ing
+    with pytest.raises(FrozenInstanceError):
+        ing.status = "mutated"  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        _ = ing["status"]  # type: ignore[index]
+    assert len(receipt_names) == 17
+
+    # Pure geometric contact modes reject NLP/task verbs
+    assert CONTACT_MODES == frozenset({"auto", "antipodal", "rim_pinch", "handle_wrap", "normal_press", "planar_push"})
+    for mode in CONTACT_MODES:
+        assert validate_contact_mode(mode) == mode
+    for bad_verb in ("pour", "transport_liquid", "mug_handle", "cup_handle", "pull_drawer", "push_button", "grasp"):
+        with pytest.raises(ValueError):
+            validate_contact_mode(bad_verb)
+
+
+def test_first_class_robot_mvcc_time_travel_and_bidirectional_held_sync():
+    """Verify MVCC RobotSpec/RobotState time-travel, reset persistence, and zero split-brain held sync."""
+    robot_spec = RobotSpec(
+        robot_id="arm0",
+        effectors={
+            "default": EffectorSpec(
+                tool_capsules_local=(Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.08), radius_m=0.02),),
+                max_jaw_width_m=0.085,
+                reachable_radius_m=0.75,
+            )
+        },
+    )
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    scene = client.open_scene("robot_mvcc", robot=robot_spec)
+
+    # RobotSpec committed at open_scene and reflected in SnapshotReceipt
+    snap0 = scene.queries.snapshot()
+    assert "arm0" in snap0.robot_specs
+    assert snap0.robot_specs["arm0"]["effectors"]["default"]["max_jaw_width_m"] == pytest.approx(0.085)
+
+    # Atomic frame-synced robot_state commit on ingest_frames
+    cam_l = _render_tabletop_frame("cam_l", cam_pos=(-0.45, -0.45, 0.60), target=(0.0, 0.0, 0.04), boxes=[((-0.03, 0.03, -0.03, 0.03, 0.0, 0.08), (210, 60, 50))])
+    cam_r = _render_tabletop_frame("cam_r", cam_pos=(0.45, -0.45, 0.60), target=(0.0, 0.0, 0.04), boxes=[((-0.03, 0.03, -0.03, 0.03, 0.0, 0.08), (210, 60, 50))])
+    T_a = np.eye(4, dtype=np.float64)
+    T_a[:3, 3] = [0.0, 0.0, 0.12]
+    rs_1 = RobotState(
+        robot_id="arm0",
+        base_pose_xyyaw=(0.0, -0.45, 0.0),
+        link_capsules_world=(Capsule3D((0.0, -0.40, 0.20), (0.0, -0.25, 0.25), radius_m=0.035),),
+        effectors={"default": EffectorState(pose_se3=T_a, jaw_width_m=0.08)},
+    )
+    ing = scene.writer.ingest_frames([cam_l, cam_r], robot_state=rs_1, plane_hint=PlaneHint.horizontal(0.0))
+    cur_1 = ing.cursor
+    snap_1 = scene.queries.snapshot(at_cursor=cur_1)
+    assert snap_1.robot_states["arm0"]["base_pose_xyyaw"] == [0.0, -0.45, 0.0]
+    assert len(snap_1.robot_states["arm0"]["link_capsules_world"]) == 1
+
+    # Direction 1: update_robot(held_entity_id="mug_a") -> syncs entity_lifecycles["mug_a"] == "held_by_effector"
+    T_b = np.eye(4, dtype=np.float64)
+    T_b[:3, 3] = [0.0, 0.0, 0.06]
+    r_hold = scene.writer.update_robot(
+        RobotState(
+            robot_id="arm0",
+            link_capsules_world=(Capsule3D((0.0, -0.35, 0.28), (0.0, -0.15, 0.32), radius_m=0.035),),
+            effectors={"default": EffectorState(pose_se3=T_b, jaw_width_m=0.04, held_entity_id="mug_a")},
+        )
+    )
+    snap_2 = scene.queries.snapshot()
+    assert snap_2.robot_states["arm0"]["effectors"]["default"]["held_entity_id"] == "mug_a"
+    assert snap_2.entity_lifecycles["mug_a"]["state"] == "held_by_effector"
+
+    # MVCC time-travel: historical snapshot at cur_1 still sees T_a and old capsules (zero mutable skew!)
+    snap_1_again = scene.queries.snapshot(at_cursor=cur_1)
+    assert snap_1_again.robot_states["arm0"]["effectors"]["default"]["held_entity_id"] is None
+    assert snap_1_again.robot_states["arm0"]["effectors"]["default"]["pose_se3"][2][3] == pytest.approx(0.12)
+    assert snap_2.robot_states["arm0"]["effectors"]["default"]["pose_se3"][2][3] == pytest.approx(0.06)
+
+    # Direction 2: update_entity(ReleaseEntity) -> clears RobotState.effectors["default"].held_entity_id
+    scene.writer.update_entity("mug_a", ReleaseEntity(robot_id="arm0", effector_id="default"))
+    snap_3 = scene.queries.snapshot()
+    assert snap_3.entity_lifecycles["mug_a"]["state"] == "post_release_settling"
+    assert snap_3.robot_states["arm0"]["effectors"]["default"]["held_entity_id"] is None
+
+    # Direction 3: update_entity(HoldEntity) -> sets RobotState.effectors["default"].held_entity_id
+    scene.writer.update_entity("mug_b", HoldEntity(robot_id="arm0", effector_id="default", effector_pose_se3=T_b))
+    snap_4 = scene.queries.snapshot()
+    assert snap_4.entity_lifecycles["mug_b"]["state"] == "held_by_effector"
+    assert snap_4.robot_states["arm0"]["effectors"]["default"]["held_entity_id"] == "mug_b"
+
+    # Direction 4: update_robot(held_entity_id=None) -> transitions mug_b out of held_by_effector
+    scene.writer.update_robot(
+        RobotState(
+            robot_id="arm0",
+            effectors={"default": EffectorState(pose_se3=T_a, jaw_width_m=0.08, held_entity_id=None)},
+        )
+    )
+    snap_5 = scene.queries.snapshot()
+    assert snap_5.entity_lifecycles["mug_b"]["state"] == "post_release_settling"
+    assert snap_5.robot_states["arm0"]["effectors"]["default"]["held_entity_id"] is None
+
+    # Epoch reset preserves static RobotSpec while clearing dynamic RobotState!
+    scene.reset(reason="base_relocated")
+    snap_reset = scene.queries.snapshot()
+    assert "arm0" in snap_reset.robot_specs
+    assert snap_reset.robot_states == {}
+    assert r_hold.subject_id == "arm0"
+
+
+def test_first_class_robot_1arg_clearance_whole_arm_and_1arg_drop_slots():
+    """Verify 1-arg check_clearance(waypoints), WholeArmTrajectoryQuery, 1-2 arg drop slots, and query-level keep_upright."""
+    robot = RobotSpec(
+        robot_id="default",
+        effectors={
+            "default": EffectorSpec(
+                tool_capsules_local=(Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.06), radius_m=0.018),),
+                max_jaw_width_m=0.090,
+                open_jaw_span_m=0.085,
+                reachable_radius_m=0.80,
+            )
+        },
+    )
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    scene = client.open_scene("robot_ergonomics", robot=robot)
+
+    # Scene: tall obstacle wall at x in [-0.03, 0.03], y in [-0.04, 0.04], z in [0.0, 0.16],
+    # plus a graspable mug at x = -0.18, y = 0.0, z in [0.0, 0.08]
+    boxes = [
+        ((-0.03, 0.03, -0.04, 0.04, 0.0, 0.16), (200, 60, 50)),
+        ((-0.21, -0.15, -0.03, 0.03, 0.0, 0.08), (50, 140, 210)),
+    ]
+    cam_l = _render_tabletop_frame("cam_l", cam_pos=(-0.45, -0.50, 0.65), target=(0.0, 0.0, 0.06), boxes=boxes)
+    cam_r = _render_tabletop_frame("cam_r", cam_pos=(0.45, -0.50, 0.65), target=(0.0, 0.0, 0.06), boxes=boxes)
+
+    scene.writer.ingest_frames(
+        [cam_l, cam_r],
+        robot_state=RobotState(base_pose_xyyaw=(0.0, -0.42, 0.0)),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
+
+    # 1. 1-arg check_clearance(waypoints) auto-resolves tool_capsules_local from RobotSpec!
+    clr_free = scene.queries.check_clearance([(-0.20, -0.16, 0.12), (0.20, -0.16, 0.12)])
+    assert clr_free.status == "clear", clr_free
+    clr_hit = scene.queries.check_clearance([(-0.16, 0.0, 0.08), (0.16, 0.0, 0.08)])
+    assert clr_hit.status == "blocked", clr_hit
+    assert clr_hit.first_blocking_xyz_m is not None
+
+    # 2. WholeArmTrajectoryQuery: clear overhead arc vs colliding forearm sweep
+    arm_clear = scene.queries.check_clearance(
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                (
+                    Capsule3D((-0.20, -0.25, 0.22), (-0.20, -0.16, 0.16), radius_m=0.020),
+                    Capsule3D((-0.20, -0.16, 0.16), (-0.20, -0.16, 0.10), radius_m=0.016),
+                ),
+                (
+                    Capsule3D((0.20, -0.25, 0.22), (0.20, -0.16, 0.16), radius_m=0.020),
+                    Capsule3D((0.20, -0.16, 0.16), (0.20, -0.16, 0.10), radius_m=0.016),
+                ),
+            )
+        )
+    )
+    assert arm_clear.status == "clear", arm_clear
+    assert arm_clear.metrics.get("query_kind") == "whole_arm"
+
+    arm_blocked = scene.queries.check_clearance(
+        WholeArmTrajectoryQuery(
+            link_capsule_frames=(
+                (Capsule3D((-0.18, 0.0, 0.12), (-0.12, 0.0, 0.08), radius_m=0.020),),
+                (Capsule3D((0.12, 0.0, 0.12), (0.18, 0.0, 0.08), radius_m=0.020),),
+            )
+        )
+    )
+    assert arm_blocked.status == "blocked", arm_blocked
+    assert arm_blocked.first_blocking_segment == 0
+    assert arm_blocked.first_blocking_xyz_m is not None
+
+    # 3. 1-2 arg propose_drop_slots("tray", item=...) + auto-held entity resolution!
+    scene.writer.upsert_receptacle(
+        ReceptacleSpec(
+            receptacle_id="tray",
+            mode="surface",
+            bounds_xy_m=(0.08, 0.28, -0.22, -0.04),
+            floor_z_m=0.0,
+            rim_z_m=0.0,
+        )
+    )
+    slots_2arg = scene.queries.propose_drop_slots("tray", item=(0.05, 0.05))
+    assert slots_2arg.status == "ok" and len(slots_2arg.slots) >= 1, slots_2arg
+
+    # Pick mug entity and hold it -> 1-arg propose_drop_slots("tray") auto-resolves held item!
+    ents = scene.queries.entities()
+    mug_eid = min(
+        ents.entity_states_3d.keys(),
+        key=lambda k: abs(float(ents.entity_states_3d[k]["obb"]["center_xyz_m"][0]) - (-0.18)),
+    )
+    contacts = scene.queries.propose_contacts(mug_eid, keep_upright=True, max_tilt_rad=0.35, max_candidates=4)
+    assert contacts.status == "ready" and 1 <= len(contacts.candidates) <= 4, contacts
+
+    scene.writer.update_entity(mug_eid, HoldEntity())
+    slots_1arg = scene.queries.propose_drop_slots("tray")
+    assert slots_1arg.status == "ok" and len(slots_1arg.slots) >= 1, slots_1arg

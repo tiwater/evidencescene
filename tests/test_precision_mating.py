@@ -1456,29 +1456,39 @@ def test_wave1c_bimodal_centroid_dict_mating_signed_roi_and_side_grasp_retention
         fy=320.0,
         plane_z=0.04,
     )
+    from evidencescene.protocol import ForegroundQuery, IngestConfig, MatingAlignmentQuery, PrecisionFeatureQuery
+
     svc = SceneService()
     client = SceneClient.in_process(svc)
     sc = client.open_scene("wave1c_prec")
     sc.writer.ingest_frames(
         [f_p],
-        clock_id="clk",
-        observation_ns=10_000_000,
+        config=IngestConfig(
+            clock_id="clk",
+            observation_ns=10_000_000,
+            enable_entity_graph=False,
+            enable_clearance_field=False,
+        ),
         plane_hint=PlaneHint.horizontal(0.04),
-        enable_entity_graph=False,
-        enable_clearance_field=False,
     )
-    prof = sc.queries.bimodal_foreground((0.0, 0.0, 0.12), 0.035)
+    prof_r = sc.queries.measure_precision(ForegroundQuery(roi_center_xyz_m=(0.0, 0.0, 0.12), radius_m=0.035))
+    prof = prof_r.foreground
+    assert prof is not None
     assert prof["foreground_centroid_xyz_m"] is not None
     assert prof["foreground_top_z_m"] is not None
     assert abs(prof["foreground_top_z_m"] - 0.124) <= 0.004
     # Dict ROI mating_alignment acceptance (no TypeError / ValueError)
-    male_feat = sc.queries.precision_feature((0.0, 0.0, 0.12), 0.035, expected_kind="thin_rod")
-    assert male_feat is not None
-    mat = sc.queries.mating_alignment(
-        male_feat,
-        {"roi_center_xyz_m": [0.0, 0.0, 0.12], "radius_m": 0.035},
+    male_r = sc.queries.measure_precision(
+        PrecisionFeatureQuery(roi_center_xyz_m=(0.0, 0.0, 0.12), radius_m=0.035, expected_kind="thin_rod")
     )
-    assert mat["decision"] in ("aligned", "misaligned", "seated", "blocked", "unknown")
+    assert male_r.feature is not None
+    mat = sc.queries.measure_precision(
+        MatingAlignmentQuery(
+            male_pose_or_feature=male_r.feature,
+            female_feature_or_roi={"roi_center_xyz_m": [0.0, 0.0, 0.12], "radius_m": 0.035},
+        )
+    )
+    assert mat.status in ("aligned", "misaligned", "seated", "blocked", "unknown")
 
     # 2. Signed local_roi_change: added object vs shadow jitter vs removed object
     f_empty, _ = _render_opencv(
@@ -1677,21 +1687,26 @@ def test_precision_unknown_kind_and_high_wrist_mask_ratio() -> None:
         observation_ns=10_000_000,
     )
 
+    from evidencescene.protocol import ForegroundQuery, IngestConfig, PrecisionFeatureQuery
+
     svc = SceneService()
     client = SceneClient.in_process(svc)
     sc = client.open_scene("precision_p1")
-    sc.writer.ingest_frames([f_jaw], enable_entity_graph=False, enable_clearance_field=False)
+    sc.writer.ingest_frames([f_jaw], config=IngestConfig(enable_entity_graph=False, enable_clearance_field=False))
 
     # 1. Bimodal foreground with >70% outer wrist-jaw masking + clear coin core succeeds!
-    fg = sc.queries.bimodal_foreground([0.0, 0.0, 0.004], 0.045)
-    assert fg["observability"] == "sufficient", fg
+    fg_r = sc.queries.measure_precision(ForegroundQuery(roi_center_xyz_m=(0.0, 0.0, 0.004), radius_m=0.045))
+    fg = fg_r.foreground
+    assert fg is not None and fg["observability"] == "sufficient", fg_r
     assert fg["foreground_top_z_m"] is not None and abs(fg["foreground_top_z_m"] - 0.008) <= 0.004, fg
 
     # 2. Unknown expected_kind="coin" auto-falls back cleanly instead of raising ValueError!
-    pf = sc.queries.precision_feature([0.0, 0.0, 0.004], 0.045, expected_kind="coin")
-    assert pf is not None, "Expected auto-fallback precision feature instead of None/ValueError"
-    assert pf["metrics"].get("expected_kind_fallback") is True, pf
-    assert pf["metrics"].get("requested_expected_kind") == "coin", pf
+    pf_r = sc.queries.measure_precision(
+        PrecisionFeatureQuery(roi_center_xyz_m=(0.0, 0.0, 0.004), radius_m=0.045, expected_kind="coin")
+    )
+    assert pf_r.feature is not None, "Expected auto-fallback precision feature instead of None/ValueError"
+    assert pf_r.metrics.get("expected_kind_fallback") is True, pf_r
+    assert pf_r.metrics.get("requested_expected_kind") == "coin", pf_r
 
     # 3. Anti-spoof: masking the central seam core MUST still return occluded/unknown!
     core_mask = dist_c <= 42.0
@@ -1706,7 +1721,7 @@ def test_precision_unknown_kind_and_high_wrist_mask_ratio() -> None:
         sensor_clock_id="clk",
         observation_ns=20_000_000,
     )
-    sc.writer.ingest_frames([f_masked_core], enable_entity_graph=False, enable_clearance_field=False)
-    fg_masked = sc.queries.bimodal_foreground([0.0, 0.0, 0.004], 0.045)
-    assert fg_masked["observability"] in ("occluded", "unknown"), fg_masked
+    sc.writer.ingest_frames([f_masked_core], config=IngestConfig(enable_entity_graph=False, enable_clearance_field=False))
+    fg_masked_r = sc.queries.measure_precision(ForegroundQuery(roi_center_xyz_m=(0.0, 0.0, 0.004), radius_m=0.045))
+    assert fg_masked_r.foreground is not None and fg_masked_r.foreground["observability"] in ("occluded", "unknown"), fg_masked_r
 

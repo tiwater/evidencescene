@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict, is_dataclass
 import math
 from typing import Any, Mapping, Sequence
 
@@ -94,8 +95,17 @@ def run_unified_articulation_query(
     maximum_age_ns: int | None = None,
     closed_threshold_rad: float = 0.14,
     open_threshold_rad: float = 0.45,
+    max_opening_angle_rad: float = 2.4,
     closed_threshold_m: float = 0.025,
     open_threshold_m: float = 0.080,
+    max_travel_m: float = 0.45,
+    camera_ids: Sequence[str] | None = None,
+    publish_anchors: bool = False,
+    reanchor_hinge_xyz_m: Sequence[float] | None = None,
+    reanchor_panel_xyz_m: Sequence[float] | None = None,
+    reanchor_panel_pixel_uv: tuple[int, int] | None = None,
+    reanchor_camera_id: str | None = None,
+    reanchor_closed_panel_normal_xyz: Sequence[float] | None = None,
     robot_link_capsules_world: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
     """Read-only unified articulation query for revolute doors/lids and prismatic drawers/sliders.
@@ -124,7 +134,14 @@ def run_unified_articulation_query(
             maximum_age_ns=maximum_age_ns,
             closed_threshold_rad=closed_threshold_rad,
             open_threshold_rad=open_threshold_rad,
-            reanchor_hinge_xyz_m=hinge_xyz_m,
+            max_opening_angle_rad=max_opening_angle_rad,
+            camera_ids=camera_ids,
+            publish_anchors=publish_anchors,
+            reanchor_hinge_xyz_m=reanchor_hinge_xyz_m if reanchor_hinge_xyz_m is not None else hinge_xyz_m,
+            reanchor_panel_xyz_m=reanchor_panel_xyz_m,
+            reanchor_panel_pixel_uv=reanchor_panel_pixel_uv,
+            reanchor_camera_id=reanchor_camera_id,
+            reanchor_closed_panel_normal_xyz=reanchor_closed_panel_normal_xyz,
             robot_link_capsules_world=robot_link_capsules_world,
         )
         raw_axis = (0.0, 0.0, 1.0)
@@ -146,10 +163,10 @@ def run_unified_articulation_query(
             if float(np.linalg.norm(t_vec)) > 1e-6:
                 pull_dir = _round_vec3(t_vec / float(np.linalg.norm(t_vec)))
         return {
-            "status": "ok",
+            "status": rv.decision,
             "fixture_id": fid,
             "kind": "revolute",
-            "decision": rv.decision,
+            "state": rv.decision,
             "opening_angle_rad": round(float(rv.opening_angle_rad), 6) if rv.opening_angle_rad is not None else None,
             "extension_m": None,
             "hinge_xyz_m": _round_vec3(rv.hinge_xyz_m),
@@ -158,11 +175,15 @@ def run_unified_articulation_query(
             "pull_direction_xyz": pull_dir,
             "approach_xyz_m": _round_vec3(rv.swing_approach_xyz_m),
             "registered": True,
-            "scene_cursor": rv.scene_cursor.to_dict(),
+            "cursor": rv.scene_cursor.to_dict(),
             "freshness_status": rv.freshness_status,
             "reason": rv.reason,
             "missing_evidence": list(rv.missing_evidence),
-            "reobservation_hint": rv.reobservation_hint.to_dict() if rv.reobservation_hint is not None and hasattr(rv.reobservation_hint, "to_dict") else None,
+            "reobservation_hint": (
+                rv.reobservation_hint.to_dict()
+                if rv.reobservation_hint is not None and hasattr(rv.reobservation_hint, "to_dict")
+                else (asdict(rv.reobservation_hint) if is_dataclass(rv.reobservation_hint) else rv.reobservation_hint)
+            ),
             "metrics": dict(rv.metrics),
         }
 
@@ -175,13 +196,16 @@ def run_unified_articulation_query(
             maximum_age_ns=maximum_age_ns,
             closed_threshold_m=closed_threshold_m,
             open_threshold_m=open_threshold_m,
+            max_travel_m=max_travel_m,
+            camera_ids=camera_ids,
+            publish_anchors=publish_anchors,
         )
         p_dir = [round(float(pv.pull_normal_xy[0]), 6), round(float(pv.pull_normal_xy[1]), 6), 0.0] if pv.pull_normal_xy is not None else None
         return {
-            "status": "ok",
+            "status": pv.decision,
             "fixture_id": fid,
             "kind": "prismatic",
-            "decision": pv.decision,
+            "state": pv.decision,
             "opening_angle_rad": None,
             "extension_m": round(float(pv.extension_m), 6) if pv.extension_m is not None else None,
             "hinge_xyz_m": None,
@@ -190,11 +214,15 @@ def run_unified_articulation_query(
             "pull_direction_xyz": p_dir,
             "approach_xyz_m": _round_vec3(pv.pull_approach_xyz_m),
             "registered": True,
-            "scene_cursor": pv.scene_cursor.to_dict(),
+            "cursor": pv.scene_cursor.to_dict(),
             "freshness_status": pv.freshness_status,
             "reason": pv.reason,
             "missing_evidence": list(pv.missing_evidence),
-            "reobservation_hint": pv.reobservation_hint.to_dict() if pv.reobservation_hint is not None and hasattr(pv.reobservation_hint, "to_dict") else None,
+            "reobservation_hint": (
+                pv.reobservation_hint.to_dict()
+                if pv.reobservation_hint is not None and hasattr(pv.reobservation_hint, "to_dict")
+                else (asdict(pv.reobservation_hint) if is_dataclass(pv.reobservation_hint) else pv.reobservation_hint)
+            ),
             "metrics": dict(pv.metrics),
         }
 

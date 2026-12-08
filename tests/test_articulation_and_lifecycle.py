@@ -18,6 +18,12 @@ from evidencescene.spatial_state import RevisionConflict, SceneStore
 import math
 import time
 from evidencescene.client import SceneClient
+from evidencescene.protocol import (
+    IngestConfig,
+    ReanchorFixtureSpec,
+    RevoluteFixtureSpec,
+    RobotState,
+)
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.service import SceneHTTPServer, SceneService
 from evidencescene.spatial_runtime import PlaneHint
@@ -1385,63 +1391,81 @@ def test_v45_es_pnh_revolute_fixture_persists_across_vo_epoch_advance_and_abstai
     client = SceneClient.in_process(SceneService())
     try:
         scene = client.open_scene("es_pnh_door_vo")
-        scene.writer.ingest_frames([f0], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
-        reg = scene.writer.register_revolute_fixture(
-            "room_door",
-            camera_id="head",
-            panel_pixel_uv=uv0,
-            hinge_xyz_m=hinge_0,
-            hinge_axis="z",
-            baseline_state="closed",
+        scene.writer.ingest_frames(
+            [f0],
+            config=IngestConfig(stride=1, enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
         )
-        assert reg["registered"] is True
-        q0 = scene.queries.revolute_articulation("room_door")
-        assert q0["decision"] == "closed" and abs(q0["opening_angle_rad"]) <= math.radians(2.0)
+        reg = scene.writer.upsert_fixture(
+            RevoluteFixtureSpec(
+                fixture_id="room_door",
+                camera_id="head",
+                pixel_uv=uv0,
+                hinge_xyz_m=hinge_0,
+                hinge_axis="z",
+                baseline_state="closed",
+            )
+        )
+        assert reg.status == "registered" and reg.data["registered"] is True
+        q0 = scene.queries.query_articulation("room_door")
+        assert q0.status == "closed" and q0.opening_angle_rad is not None and abs(q0.opening_angle_rad) <= math.radians(2.0)
 
         # 1. VO admitted across move_base epoch advance (epoch 0 -> epoch 1)
         al1 = scene.queries.align_vo_frame(f1_vo)
-        assert al1["method"] == "rgbd_icp_sift", al1
+        assert al1.method == "rgbd_icp_sift", al1
         rst1 = scene.reset(reason="move_base")
-        assert rst1["cursor"]["epoch"] == 1
-        assert rst1["fixture_bridge_status"] == "transformed_vo_admitted", rst1
-        assert "room_door" in rst1["preserved_fixtures"]
+        assert rst1.cursor.epoch == 1
+        assert rst1.data["fixture_bridge_status"] == "transformed_vo_admitted", rst1
+        assert "room_door" in rst1.data["preserved_fixtures"]
 
-        scene.writer.ingest_frames([f1_ingest], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
-        q1 = scene.queries.revolute_articulation("room_door")
-        assert q1["decision"] in ("partially_open", "open"), q1
-        assert q1["metrics"]["vo_transformed"] is True
-        assert q1["hinge_xyz_m"] is not None
-        hinge_err = float(np.linalg.norm(np.asarray(q1["hinge_xyz_m"]) - h1_expected))
-        assert hinge_err <= 0.030, f"Transformed hinge error {hinge_err:.4f} m too large: {q1['hinge_xyz_m']} vs {h1_expected}"
-        ang_err_deg = abs(math.degrees(abs(q1["opening_angle_rad"])) - 38.0)
+        scene.writer.ingest_frames(
+            [f1_ingest],
+            config=IngestConfig(stride=1, enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        q1 = scene.queries.query_articulation("room_door")
+        assert q1.status in ("partially_open", "open"), q1
+        assert q1.metrics["vo_transformed"] is True
+        assert q1.hinge_xyz_m is not None
+        hinge_err = float(np.linalg.norm(np.asarray(q1.hinge_xyz_m) - h1_expected))
+        assert hinge_err <= 0.030, f"Transformed hinge error {hinge_err:.4f} m too large: {q1.hinge_xyz_m} vs {h1_expected}"
+        assert q1.opening_angle_rad is not None
+        ang_err_deg = abs(math.degrees(abs(q1.opening_angle_rad)) - 38.0)
         assert ang_err_deg <= 2.0, f"Expected < 2 deg opening angle error after VO transform, got {ang_err_deg:.2f} deg ({q1})"
 
         # 2. VO abstains on epoch reset (epoch 1 -> epoch 2) -> explicit reason='epoch_reset_vo_abstained' + fast re-anchor!
         al2 = scene.queries.align_vo_frame(f2_blank)
-        assert al2["method"] == "abstained", al2
+        assert al2.method == "abstained", al2
         rst2 = scene.reset(reason="move_base")
-        assert rst2["cursor"]["epoch"] == 2
-        assert rst2["fixture_bridge_status"] == "epoch_reset_vo_abstained", rst2
+        assert rst2.cursor.epoch == 2
+        assert rst2.data["fixture_bridge_status"] == "epoch_reset_vo_abstained", rst2
 
-        scene.writer.ingest_frames([f2_ingest], plane_hint=PlaneHint.horizontal(0.0), stride=1, enable_entity_graph=True)
-        q2_ab = scene.queries.revolute_articulation("room_door")
-        assert q2_ab["decision"] == "unknown", q2_ab
-        assert q2_ab["reason"] == "epoch_reset_vo_abstained", q2_ab
+        scene.writer.ingest_frames(
+            [f2_ingest],
+            config=IngestConfig(stride=1, enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        q2_ab = scene.queries.query_articulation("room_door")
+        assert q2_ab.status == "unknown", q2_ab
+        assert q2_ab.reason == "epoch_reset_vo_abstained", q2_ab
 
         # Fast seed-based re-anchoring (preserving fixture_id & closed baseline state)
         p_closed_ep1 = T_new_from_old[:3, :3] @ np.array([hinge_0[0] + 0.16, hinge_0[1], hinge_0[2] + 0.18]) + T_new_from_old[:3, 3]
         n_closed_ep1 = T_new_from_old[:3, :3] @ np.array([0.0, -1.0, 0.0])
-        ra = scene.writer.reanchor_revolute_fixture(
-            "room_door",
-            hinge_xyz_m=h1_expected.tolist(),
-            panel_xyz_m=p_closed_ep1.tolist(),
-            closed_panel_normal_xyz=n_closed_ep1.tolist(),
+        ra = scene.writer.upsert_fixture(
+            ReanchorFixtureSpec(
+                fixture_id="room_door",
+                hinge_xyz_m=tuple(float(v) for v in h1_expected.tolist()),
+                panel_xyz_m=tuple(float(v) for v in p_closed_ep1.tolist()),
+                closed_panel_normal_xyz=tuple(float(v) for v in n_closed_ep1.tolist()),
+            )
         )
-        assert ra["reanchored"] is True and ra["baseline_state"] == "closed", ra
-        q2_ok = scene.queries.revolute_articulation("room_door")
-        assert q2_ok["decision"] == "open", q2_ok
-        assert q2_ok["metrics"]["reanchored"] is True
-        ang2_err = abs(math.degrees(abs(q2_ok["opening_angle_rad"])) - 45.0)
+        assert ra.data["reanchored"] is True and ra.data["baseline_state"] == "closed", ra
+        q2_ok = scene.queries.query_articulation("room_door")
+        assert q2_ok.status == "open", q2_ok
+        assert q2_ok.metrics["reanchored"] is True
+        assert q2_ok.opening_angle_rad is not None
+        ang2_err = abs(math.degrees(abs(q2_ok.opening_angle_rad)) - 45.0)
         assert ang2_err <= 2.0, f"Expected < 2 deg error after fast re-anchor, got {ang2_err:.2f} deg ({q2_ok})"
     finally:
         client.close()
@@ -1613,17 +1637,23 @@ def test_v47_es_ojb_viewpoint_invariant_revolute_static_subtraction_radial_conti
             fy=270.0,
             observation_ns=1_000_000,
         )
-        sc.writer.ingest_frames([f_base], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        ys_d, xs_d = np.nonzero(m_base["door"])
-        reg = sc.writer.register_revolute_fixture(
-            "right_door",
-            camera_id="head",
-            panel_pixel_uv=(int(np.median(xs_d)), int(np.median(ys_d))),
-            hinge_xyz_m=hinge,
-            hinge_axis="z",
-            baseline_state="closed",
+        sc.writer.ingest_frames(
+            [f_base],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
         )
-        assert reg["registered"] is True
+        ys_d, xs_d = np.nonzero(m_base["door"])
+        reg = sc.writer.upsert_fixture(
+            RevoluteFixtureSpec(
+                fixture_id="right_door",
+                camera_id="head",
+                pixel_uv=(int(np.median(xs_d)), int(np.median(ys_d))),
+                hinge_xyz_m=hinge,
+                hinge_axis="z",
+                baseline_state="closed",
+            )
+        )
+        assert reg.status == "registered" and reg.data["registered"] is True
 
         closed_angles_deg: list[float] = []
         for idx_v, (cp, tgt) in enumerate((vp_center, vp_left, vp_right), start=1):
@@ -1638,10 +1668,15 @@ def test_v47_es_ojb_viewpoint_invariant_revolute_static_subtraction_radial_conti
                 fy=270.0,
                 observation_ns=(idx_v + 1) * 1_000_000,
             )
-            sc.writer.ingest_frames([f_v], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-            q_cl = sc.queries.revolute_articulation("right_door")
-            assert q_cl["decision"] == "closed", f"Closed door false-reported open at vp {idx_v}: {q_cl}"
-            ang_deg = math.degrees(abs(float(q_cl["opening_angle_rad"])))
+            sc.writer.ingest_frames(
+                [f_v],
+                config=IngestConfig(enable_entity_graph=False),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            q_cl = sc.queries.query_articulation("right_door")
+            assert q_cl.status == "closed", f"Closed door false-reported open at vp {idx_v}: {q_cl}"
+            assert q_cl.opening_angle_rad is not None
+            ang_deg = math.degrees(abs(float(q_cl.opening_angle_rad)))
             assert ang_deg <= 5.0, f"Closed door angle {ang_deg:.2f} deg exceeded 5 deg: {q_cl}"
             closed_angles_deg.append(ang_deg)
         assert (max(closed_angles_deg) - min(closed_angles_deg)) <= 5.0
@@ -1665,15 +1700,16 @@ def test_v47_es_ojb_viewpoint_invariant_revolute_static_subtraction_radial_conti
             )
             sc.writer.ingest_frames(
                 [f_op],
+                config=IngestConfig(enable_entity_graph=False),
                 plane_hint=PlaneHint.horizontal(0.0),
-                robot_link_capsules_world=[arm_cap],
-                enable_entity_graph=False,
+                robot_state=RobotState(link_capsules_world=(arm_cap,)),
             )
-            q_op = sc.queries.revolute_articulation("right_door", robot_link_capsules_world=[arm_cap])
-            assert q_op["decision"] == "open", f"Open 52 deg door failed at vp {idx_v}: {q_op}"
-            ang_deg = math.degrees(abs(float(q_op["opening_angle_rad"])))
+            q_op = sc.queries.query_articulation("right_door")
+            assert q_op.status == "open", f"Open 52 deg door failed at vp {idx_v}: {q_op}"
+            assert q_op.opening_angle_rad is not None
+            ang_deg = math.degrees(abs(float(q_op.opening_angle_rad)))
             assert abs(ang_deg - 52.0) <= 5.0, f"Expected ~52 deg at vp {idx_v}, got {ang_deg:.2f} deg: {q_op}"
-            assert q_op["metrics"]["robot_capsule_filtered_points"] > 0
+            assert q_op.metrics["robot_capsule_filtered_points"] > 0
             open_angles_deg.append(ang_deg)
         assert (max(open_angles_deg) - min(open_angles_deg)) <= 5.0, open_angles_deg
 
@@ -1691,16 +1727,22 @@ def test_v47_es_ojb_viewpoint_invariant_revolute_static_subtraction_radial_conti
             fy=270.0,
             observation_ns=1_000_000,
         )
-        sc_disc.writer.ingest_frames([f_c0], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
+        sc_disc.writer.ingest_frames(
+            [f_c0],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
         ys_c0, xs_c0 = np.nonzero(m_c0["door"])
-        assert sc_disc.writer.register_revolute_fixture(
-            "door_disc",
-            camera_id="head",
-            panel_pixel_uv=(int(np.median(xs_c0)), int(np.median(ys_c0))),
-            hinge_xyz_m=hinge,
-            hinge_axis="z",
-            baseline_state="closed",
-        )["registered"]
+        assert sc_disc.writer.upsert_fixture(
+            RevoluteFixtureSpec(
+                fixture_id="door_disc",
+                camera_id="head",
+                pixel_uv=(int(np.median(xs_c0)), int(np.median(ys_c0))),
+                hinge_xyz_m=hinge,
+                hinge_axis="z",
+                baseline_state="closed",
+            )
+        ).data["registered"]
         # Tiny detached post strictly at r_lever=0.11 m, angle=-60 deg (zero continuity from hinge!)
         px_d = hinge[0] + 0.11 * math.cos(math.radians(-60.0))
         py_d = hinge[1] + 0.11 * math.sin(math.radians(-60.0))
@@ -1716,10 +1758,14 @@ def test_v47_es_ojb_viewpoint_invariant_revolute_static_subtraction_radial_conti
             fy=270.0,
             observation_ns=2_000_000,
         )
-        sc_disc.writer.ingest_frames([f_disc], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        q_disc = sc_disc.queries.revolute_articulation("door_disc")
-        assert q_disc["decision"] == "unknown", q_disc
-        assert q_disc["reobservation_hint"] is not None
+        sc_disc.writer.ingest_frames(
+            [f_disc],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        q_disc = sc_disc.queries.query_articulation("door_disc")
+        assert q_disc.status == "unknown", q_disc
+        assert q_disc.reobservation_hint is not None
 
         # (d) Genuinely bimodal ambiguous continuous panels (two equal blades at -30 deg and -85 deg, neither at baseline) -> unknown!
         blade_a = _door_rot_box(hinge[:2], door_len, door_t, z_rng, math.radians(-30.0), (195, 155, 105), "b1")
@@ -1735,11 +1781,15 @@ def test_v47_es_ojb_viewpoint_invariant_revolute_static_subtraction_radial_conti
             fy=270.0,
             observation_ns=3_000_000,
         )
-        sc_disc.writer.ingest_frames([f_bimodal], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        q_bi = sc_disc.queries.revolute_articulation("door_disc")
-        assert q_bi["decision"] == "unknown", q_bi
-        assert q_bi["reason"] == "revolute_panel_ambiguous_bimodal_clusters", q_bi
-        assert q_bi["reobservation_hint"] is not None
+        sc_disc.writer.ingest_frames(
+            [f_bimodal],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        q_bi = sc_disc.queries.query_articulation("door_disc")
+        assert q_bi.status == "unknown", q_bi
+        assert q_bi.reason == "revolute_panel_ambiguous_bimodal_clusters", q_bi
+        assert q_bi.reobservation_hint is not None
     finally:
         client.close()
 
@@ -2031,16 +2081,22 @@ def test_es_017_edge_on_85deg_revolute_door_and_bimodal_fail_closed():
         fy=200.0,
         observation_ns=1_000_000_000,
     )
-    scene.writer.ingest_frames([f_closed], plane_hint=PlaneHint.horizontal(0.0), stride=1)
+    scene.writer.ingest_frames(
+        [f_closed],
+        config=IngestConfig(stride=1),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
     proj_panel = f_closed.project_world_to_pixel((r_lever, 0.0, 0.20))
     assert proj_panel is not None
-    scene.writer.register_revolute_fixture(
-        "door_right",
-        camera_id="cam_front",
-        panel_pixel_uv=(int(round(proj_panel[0])), int(round(proj_panel[1]))),
-        hinge_xyz_m=hinge,
-        hinge_axis="z",
-        baseline_state="closed",
+    scene.writer.upsert_fixture(
+        RevoluteFixtureSpec(
+            fixture_id="door_right",
+            camera_id="cam_front",
+            pixel_uv=(int(round(proj_panel[0])), int(round(proj_panel[1]))),
+            hinge_xyz_m=hinge,
+            hinge_axis="z",
+            baseline_state="closed",
+        )
     )
 
     # Open door to -85 deg (swinging outward toward -Y, nearly edge-on to cam_front at y=-0.68!)
@@ -2073,10 +2129,15 @@ def test_es_017_edge_on_85deg_revolute_door_and_bimodal_fail_closed():
     d_mod = f_open.depth_m.copy()
     d_mod[70:92, :] = 0.0
     f_open_sparse = replace(f_open, depth_m=d_mod)
-    scene.writer.ingest_frames([f_open_sparse], plane_hint=PlaneHint.horizontal(0.0), stride=1)
-    verdict = scene.queries.revolute_articulation("door_right")
-    assert verdict["decision"] == "open", verdict
-    assert abs(float(verdict["opening_angle_rad"]) - ang_open) < math.radians(8.0), verdict
+    scene.writer.ingest_frames(
+        [f_open_sparse],
+        config=IngestConfig(stride=1),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
+    verdict = scene.queries.query_articulation("door_right")
+    assert verdict.status == "open", verdict
+    assert verdict.opening_angle_rad is not None
+    assert abs(float(verdict.opening_angle_rad) - ang_open) < math.radians(8.0), verdict
 
     # Bimodal ambiguity control: two competing blades at -30 deg and -85 deg MUST still fail closed!
     ang_b = -math.radians(30.0)
@@ -2101,10 +2162,14 @@ def test_es_017_edge_on_85deg_revolute_door_and_bimodal_fail_closed():
         fy=200.0,
         observation_ns=3_000_000_000,
     )
-    scene.writer.ingest_frames([f_bi], plane_hint=PlaneHint.horizontal(0.0), stride=1)
-    v_bi = scene.queries.revolute_articulation("door_right")
-    assert v_bi["decision"] == "unknown", v_bi
-    assert v_bi["reason"] == "revolute_panel_ambiguous_bimodal_clusters"
+    scene.writer.ingest_frames(
+        [f_bi],
+        config=IngestConfig(stride=1),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
+    v_bi = scene.queries.query_articulation("door_right")
+    assert v_bi.status == "unknown", v_bi
+    assert v_bi.reason == "revolute_panel_ambiguous_bimodal_clusters"
 
 
 def test_read_only_query_articulation_revolute_prismatic_stateless_and_registered() -> None:
@@ -2130,26 +2195,25 @@ def test_read_only_query_articulation_revolute_prismatic_stateless_and_registere
         )
         r0 = scene.writer.ingest_frames(
             [f0],
+            config=IngestConfig(enable_entity_graph=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m0["door_panel"], entity_id_hint="door_panel"),
                 EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m0["drawer_box"], entity_id_hint="drawer_box"),
             ],
-            enable_entity_graph=True,
-            stride=1,
         )
-        c0 = r0["cursor"]
+        c0 = r0.cursor
 
-        # Single-frame unregistered query: honest unknown decision, valid 3D contact_xyz_m & pull_direction_xyz!
+        # Single-frame unregistered query: honest unknown status, valid 3D contact_xyz_m & pull_direction_xyz!
         q_door0 = scene.queries.query_articulation("door_panel", hinge_xyz_m=hinge, axis_xyz=(0.0, 0.0, 1.0))
-        assert q_door0["status"] == "ok" and q_door0["kind"] == "revolute" and q_door0["registered"] is False
-        assert q_door0["decision"] == "unknown"
-        assert q_door0["contact_xyz_m"] is not None and q_door0["pull_direction_xyz"] is not None
-        assert abs(q_door0["pull_direction_xyz"][1]) > 0.85
+        assert q_door0.kind == "revolute" and q_door0.registered is False
+        assert q_door0.status == "unknown"
+        assert q_door0.contact_xyz_m is not None and q_door0.pull_direction_xyz is not None
+        assert abs(q_door0.pull_direction_xyz[1]) > 0.85
 
         q_drw0 = scene.queries.query_articulation("drawer_box", kind="prismatic", axis_xyz=(0.0, -1.0, 0.0))
-        assert q_drw0["kind"] == "prismatic" and q_drw0["decision"] == "unknown"
-        assert q_drw0["contact_xyz_m"] is not None and q_drw0["pull_direction_xyz"][1] < -0.9
+        assert q_drw0.kind == "prismatic" and q_drw0.status == "unknown"
+        assert q_drw0.contact_xyz_m is not None and q_drw0.pull_direction_xyz is not None and q_drw0.pull_direction_xyz[1] < -0.9
 
         # Frame 1: door swings open -50 deg toward camera; drawer pulls out -0.11 m toward camera!
         ang = -math.radians(50.0)
@@ -2182,23 +2246,23 @@ def test_read_only_query_articulation_revolute_prismatic_stateless_and_registere
         )
         scene.writer.ingest_frames(
             [f1],
+            config=IngestConfig(enable_entity_graph=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m1["door_panel"], entity_id_hint="door_panel"),
                 EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m1["drawer_box"], entity_id_hint="drawer_box"),
             ],
-            enable_entity_graph=True,
-            stride=1,
         )
         # Stateless revolute delta with before_cursor (works with shorthand cursor too!)
         q_door1 = scene.queries.query_articulation(
             "door_panel",
             hinge_xyz_m=hinge,
             axis_xyz=(0.0, 0.0, 1.0),
-            before_cursor={"epoch": c0["epoch"], "revision": c0["revision"]},
+            before_cursor={"epoch": c0.epoch, "revision": c0.revision},
         )
-        assert q_door1["kind"] == "revolute" and q_door1["decision"] == "open", q_door1
-        assert abs(math.degrees(q_door1["opening_angle_rad"]) - 50.0) <= 10.0, q_door1
+        assert q_door1.kind == "revolute" and q_door1.status == "open", q_door1
+        assert q_door1.opening_angle_rad is not None
+        assert abs(math.degrees(q_door1.opening_angle_rad) - 50.0) <= 10.0, q_door1
 
         # Stateless prismatic delta with before_cursor
         q_drw1 = scene.queries.query_articulation(
@@ -2207,12 +2271,13 @@ def test_read_only_query_articulation_revolute_prismatic_stateless_and_registere
             axis_xyz=(0.0, -1.0, 0.0),
             before_cursor=c0,
         )
-        assert q_drw1["kind"] == "prismatic" and q_drw1["decision"] == "open", q_drw1
-        assert abs(float(q_drw1["extension_m"]) - 0.11) <= 0.025, q_drw1
+        assert q_drw1.kind == "prismatic" and q_drw1.status == "open", q_drw1
+        assert q_drw1.opening_m is not None
+        assert abs(float(q_drw1.opening_m) - 0.11) <= 0.025, q_drw1
 
         # Missing unknown fixture -> honest unavailable
         q_miss = scene.queries.query_articulation("nonexistent_hinge")
-        assert q_miss["decision"] == "unavailable"
+        assert q_miss.status == "unavailable"
     finally:
         svc.shutdown()
 

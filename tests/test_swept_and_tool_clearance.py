@@ -40,6 +40,19 @@ from evidencescene.volumetric import (
 )
 from typing import Any
 from evidencescene.client import SceneClient
+from evidencescene.protocol import (
+    CorridorQuery,
+    GripperSpec,
+    HoldEntity,
+    IngestConfig,
+    ReceptacleSpec,
+    RegionMergeParams,
+    ReleaseEntity,
+    RobotState,
+    SweptPathQuery,
+    ToolTipQuery,
+    TrackConfig,
+)
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.service import SceneHTTPServer, SceneService
 from evidencescene.spatial_runtime import PlaneHint
@@ -1939,59 +1952,71 @@ def test_v411_tool_tip_clearance_thin_handle_hollow_rim_and_empty_air_honesty() 
 
     scene.writer.ingest_frames(
         [f_wrist_noisy],
+        config=IngestConfig(
+            enable_entity_graph=False,
+            enable_clearance_field=False,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
-        enable_entity_graph=False,
-        enable_clearance_field=False,
     )
 
     # 1. Default `center_median` mode shoots through the open 20 mm handle loop -> `observed_free` (v4.0/v4.1 compat!)
-    res_med = scene.queries.tool_tip_clearance(tc_handle)
-    assert res_med["state"] == "observed_free", res_med
-    assert res_med["foreground_occupancy_mode"] == "center_median"
+    res_med = scene.queries.check_clearance(ToolTipQuery(tool_center_xyz_m=tc_handle))
+    assert res_med.status == "observed_free", res_med
+    assert res_med.data["foreground_occupancy_mode"] == "center_median"
 
     # 2. `foreground_occupancy_mode="any_span"` with `jaw_span_m=0.040` catches the thin handle bars -> `occupied`!
-    res_span = scene.queries.tool_tip_clearance(
-        tc_handle,
-        foreground_occupancy_mode="any_span",
-        jaw_span_m=0.040,
+    res_span = scene.queries.check_clearance(
+        ToolTipQuery(
+            tool_center_xyz_m=tc_handle,
+            foreground_occupancy_mode="any_span",
+            jaw_span_m=0.040,
+        )
     )
-    assert res_span["state"] == "occupied", res_span
-    assert res_span["foreground_occupancy_mode"] == "any_span"
-    assert res_span["views"]["wrist"]["aperture_hit_pixels"] >= 3, res_span["views"]["wrist"]
+    assert res_span.status == "occupied", res_span
+    assert res_span.data["foreground_occupancy_mode"] == "any_span"
+    assert res_span.data["views"]["wrist"]["aperture_hit_pixels"] >= 3, res_span.data["views"]["wrist"]
 
     # 3. Passing `jaw_span_m` alone also activates the jaw-span foreground check cleanly!
-    res_span_auto = scene.queries.tool_tip_clearance(tc_handle, jaw_span_m=0.040)
-    assert res_span_auto["state"] == "occupied", res_span_auto
+    res_span_auto = scene.queries.check_clearance(
+        ToolTipQuery(tool_center_xyz_m=tc_handle, jaw_span_m=0.040)
+    )
+    assert res_span_auto.status == "occupied", res_span_auto
 
     # 4. Directional `jaw_axis_world`: X-axis bridges the two handle bars -> `occupied`;
     #    Y-axis runs purely along the open central slot (x=0, with tight surface_tol_m=0.006) -> `observed_free`!
-    res_ax_x = scene.queries.tool_tip_clearance(
-        tc_handle,
-        foreground_occupancy_mode="any_span",
-        jaw_span_m=0.040,
-        jaw_axis_world=(1.0, 0.0, 0.0),
-        surface_tol_m=0.012,
+    res_ax_x = scene.queries.check_clearance(
+        ToolTipQuery(
+            tool_center_xyz_m=tc_handle,
+            foreground_occupancy_mode="any_span",
+            jaw_span_m=0.040,
+            jaw_axis_world=(1.0, 0.0, 0.0),
+            surface_tol_m=0.012,
+        )
     )
-    assert res_ax_x["state"] == "occupied", res_ax_x
+    assert res_ax_x.status == "occupied", res_ax_x
 
-    res_ax_y = scene.queries.tool_tip_clearance(
-        tc_handle,
-        foreground_occupancy_mode="any_span",
-        jaw_span_m=0.040,
-        jaw_axis_world=(0.0, 1.0, 0.0),
-        surface_tol_m=0.006,
-        min_foreground_pixels=3,
+    res_ax_y = scene.queries.check_clearance(
+        ToolTipQuery(
+            tool_center_xyz_m=tc_handle,
+            foreground_occupancy_mode="any_span",
+            jaw_span_m=0.040,
+            jaw_axis_world=(0.0, 1.0, 0.0),
+            surface_tol_m=0.006,
+            min_foreground_pixels=3,
+        )
     )
-    assert res_ax_y["state"] == "observed_free", res_ax_y
+    assert res_ax_y.status == "observed_free", res_ax_y
 
     # 5. Real empty-air miss (+ single-pixel depth spike!) MUST still report `observed_free`!
-    res_miss = scene.queries.tool_tip_clearance(
-        tc_empty_miss,
-        foreground_occupancy_mode="any_span",
-        jaw_span_m=0.045,
-        min_foreground_pixels=3,
+    res_miss = scene.queries.check_clearance(
+        ToolTipQuery(
+            tool_center_xyz_m=tc_empty_miss,
+            foreground_occupancy_mode="any_span",
+            jaw_span_m=0.045,
+            min_foreground_pixels=3,
+        )
     )
-    assert res_miss["state"] == "observed_free", res_miss
+    assert res_miss.status == "observed_free", res_miss
 
     # 6. Foreground occluder strictly in front of the handle (at z = 0.28 m) MUST still report `occluded_unknown`!
     occluder = ((-0.08, 0.08, -0.08, 0.08, 0.27, 0.29), (90, 90, 90))
@@ -2009,16 +2034,20 @@ def test_v411_tool_tip_clearance_thin_handle_hollow_rim_and_empty_air_honesty() 
     )
     scene.writer.ingest_frames(
         [f_occ],
+        config=IngestConfig(
+            enable_entity_graph=False,
+            enable_clearance_field=False,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
-        enable_entity_graph=False,
-        enable_clearance_field=False,
     )
-    res_occ = scene.queries.tool_tip_clearance(
-        tc_handle,
-        foreground_occupancy_mode="any_span",
-        jaw_span_m=0.045,
+    res_occ = scene.queries.check_clearance(
+        ToolTipQuery(
+            tool_center_xyz_m=tc_handle,
+            foreground_occupancy_mode="any_span",
+            jaw_span_m=0.045,
+        )
     )
-    assert res_occ["state"] == "occluded_unknown", res_occ
+    assert res_occ.status == "occluded_unknown", res_occ
 
 
 
@@ -2171,11 +2200,13 @@ def test_v45_es_aau_multi_finger_capsules_and_wide_room_latency() -> None:
         sc = client.open_scene("es_aau_hand_caps")
         sc.writer.ingest_frames(
             [f_h],
+            config=IngestConfig(
+                stride=1,
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+            ),
+            robot_state=RobotState(link_capsules_world=tuple(hand_caps)),
             plane_hint=PlaneHint.horizontal(0.0),
-            stride=1,
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            robot_link_capsules_world=hand_caps,
         )
         tool_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.03), 0.018)
         T0 = np.eye(4, dtype=np.float64)
@@ -2183,28 +2214,32 @@ def test_v45_es_aau_multi_finger_capsules_and_wide_room_latency() -> None:
         # Moving AWAY from real obstacle (along -Y): MUST NOT false-block at step 0 on splayed fingers!
         T_clear = np.eye(4, dtype=np.float64)
         T_clear[:3, 3] = [0.22, -0.10, 0.22]
-        v_clear = sc.queries.swept_clearance(
-            [T0, T_clear],
-            tool_cap,
-            robot_link_capsules_world=hand_caps,
-            unknown_policy="allow_unknown_with_ratio",
-            min_observed_free_ratio=0.0,
+        v_clear = sc.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(T0, T_clear),
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="allow_unknown_with_ratio",
+                min_observed_free_ratio=0.0,
+            )
         )
-        assert v_clear["decision"] == "clear", v_clear
-        assert v_clear["safe_travel_fraction"] >= 0.99
+        assert v_clear.status == "clear", v_clear
+        assert v_clear.safe_travel_fraction is not None and v_clear.safe_travel_fraction >= 0.99
 
         # Moving INTO real obstacle (along +Y): MUST still block on real obstacle!
         T_hit = np.eye(4, dtype=np.float64)
         T_hit[:3, 3] = [0.22, 0.18, 0.22]
-        v_hit = sc.queries.swept_clearance(
-            [T0, T_hit],
-            tool_cap,
-            robot_link_capsules_world=hand_caps,
-            unknown_policy="allow_unknown_with_ratio",
-            min_observed_free_ratio=0.0,
+        v_hit = sc.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(T0, T_hit),
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="allow_unknown_with_ratio",
+                min_observed_free_ratio=0.0,
+            )
         )
-        assert v_hit["decision"] == "blocked", v_hit
-        assert v_hit["safe_travel_fraction"] < 0.85
+        assert v_hit.status == "blocked", v_hit
+        assert v_hit.safe_travel_fraction is not None and v_hit.safe_travel_fraction < 0.85
     finally:
         client.close()
 
@@ -2403,126 +2438,164 @@ def test_v451_open_backdrop_far_plane_free_space_semantics() -> None:
     try:
         # (a) Default far_plane_is_free_space=False -> strictly fail-closed (`unknown`)!
         sc_def = client.open_scene("v451_fp_default")
-        sc_def.writer.ingest_frames([f_default], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-
-        app_def = sc_def.queries.approach_clearance(corr_start, corr_end, corridor_radius_m=0.018)
-        assert app_def["decision"] == "unknown", app_def
-        assert app_def["metrics"]["far_plane_free_space_used"] is False
-        assert app_def["metrics"]["fabricated_depth"] is False
-
-        sw_def = sc_def.queries.swept_clearance(
-            [_make_pose_at(corr_start), _make_pose_at(corr_end)],
-            tool_cap,
-            unknown_policy="conservative",
+        sc_def.writer.ingest_frames(
+            [f_default],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
         )
-        assert sw_def["decision"] == "unknown", sw_def
-        assert sw_def["metrics"]["far_plane_free_space_used"] is False
-        assert sw_def["metrics"]["observed_free_far_plane_probes"] == 0
-        assert sw_def["metrics"]["fabricated_depth"] is False
 
-        aff_def = sc_def.queries.entity_affordances(
+        app_def = sc_def.queries.check_clearance(
+            CorridorQuery(start_xyz_m=corr_start, target_xyz_m=corr_end, corridor_radius_m=0.018)
+        )
+        assert app_def.status == "unknown", app_def
+        assert app_def.metrics["far_plane_free_space_used"] is False
+        assert app_def.metrics["fabricated_depth"] is False
+
+        sw_def = sc_def.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)),
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+            )
+        )
+        assert sw_def.status == "unknown", sw_def
+        assert sw_def.metrics["far_plane_free_space_used"] is False
+        assert sw_def.metrics["observed_free_far_plane_probes"] == 0
+        assert sw_def.metrics["fabricated_depth"] is False
+
+        aff_def = sc_def.queries.propose_contacts(
             "cube",
+            gripper_override=GripperSpec(max_jaw_width_m=0.08),
             seed_world_xyz_m=(0.205, 0.0, 0.045),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.08,
-            approach_height_m=0.15,
-            check_neighbor_clearance=True,
         )
-        assert aff_def["decision"] != "ready", f"Default fail-closed must NOT certify open-sky grasp: {aff_def}"
+        assert aff_def.status != "ready", f"Default fail-closed must NOT certify open-sky grasp: {aff_def}"
 
         # (b1) Opt-in via frame flag far_plane_is_free_space=True -> clear & ready!
         sc_opt = client.open_scene("v451_fp_optin_frame")
-        sc_opt.writer.ingest_frames([f_optin], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-
-        app_opt = sc_opt.queries.approach_clearance(corr_start, corr_end, corridor_radius_m=0.018)
-        assert app_opt["decision"] == "clear", app_opt
-        assert app_opt["metrics"]["far_plane_free_space_used"] is True
-        assert app_opt["metrics"]["observed_free_far_plane_samples"] > 0
-        assert app_opt["metrics"]["fabricated_depth"] is False
-
-        sw_opt = sc_opt.queries.swept_clearance(
-            [_make_pose_at(corr_start), _make_pose_at(corr_end)],
-            tool_cap,
-            unknown_policy="conservative",
+        sc_opt.writer.ingest_frames(
+            [f_optin],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
         )
-        assert sw_opt["decision"] == "clear", sw_opt
-        assert sw_opt["observed_free_ratio"] >= 0.99
-        assert sw_opt["metrics"]["far_plane_free_space_used"] is True
-        assert sw_opt["metrics"]["observed_free_far_plane_probes"] > 0
-        assert sw_opt["metrics"]["fabricated_depth"] is False
+
+        app_opt = sc_opt.queries.check_clearance(
+            CorridorQuery(start_xyz_m=corr_start, target_xyz_m=corr_end, corridor_radius_m=0.018)
+        )
+        assert app_opt.status == "clear", app_opt
+        assert app_opt.metrics["far_plane_free_space_used"] is True
+        assert app_opt.metrics["observed_free_far_plane_samples"] > 0
+        assert app_opt.metrics["fabricated_depth"] is False
+
+        sw_opt = sc_opt.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)),
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+            )
+        )
+        assert sw_opt.status == "clear", sw_opt
+        assert sw_opt.observed_free_ratio is not None and sw_opt.observed_free_ratio >= 0.99
+        assert sw_opt.metrics["far_plane_free_space_used"] is True
+        assert sw_opt.metrics["observed_free_far_plane_probes"] > 0
+        assert sw_opt.metrics["fabricated_depth"] is False
 
         # Out-of-FOV corridor above the top of the camera frustum MUST stay fail-closed (`unknown`)!
-        sw_oof = sc_opt.queries.swept_clearance(
-            [_make_pose_at((0.205, 0.0, 0.32)), _make_pose_at((0.205, 0.0, 0.25))],
-            tool_cap,
-            unknown_policy="conservative",
+        sw_oof = sc_opt.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(_make_pose_at((0.205, 0.0, 0.32)), _make_pose_at((0.205, 0.0, 0.25))),
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+            )
         )
-        assert sw_oof["decision"] == "unknown", sw_oof
+        assert sw_oof.status == "unknown", sw_oof
 
-        aff_opt = sc_opt.queries.entity_affordances(
+        aff_opt = sc_opt.queries.propose_contacts(
             "cube",
+            gripper_override=GripperSpec(max_jaw_width_m=0.08),
             seed_world_xyz_m=(0.205, 0.0, 0.045),
             support_plane_z_m=0.0,
-            max_jaw_width_m=0.08,
-            approach_height_m=0.15,
-            check_neighbor_clearance=True,
         )
-        assert aff_opt["decision"] == "ready", aff_opt
-        assert len(aff_opt["proposals"]) >= 1
-        assert aff_opt["proposals"][0]["neighbor_clearance_decision"] == "clear"
-        assert aff_opt["metrics"]["far_plane_free_space_used"] is True
-        assert aff_opt["metrics"]["fabricated_depth"] is False
+        assert aff_opt.status == "ready", aff_opt
+        assert len(aff_opt.candidates) >= 1
+        assert aff_opt.candidates[0]["neighbor_clearance_decision"] == "clear"
+        assert aff_opt.metrics["far_plane_free_space_used"] is True
+        assert aff_opt.metrics["fabricated_depth"] is False
 
         # (b2) Opt-in via batch override `ingest_frames(..., far_plane_is_free_space=True)` on a default frame!
         sc_batch = client.open_scene("v451_fp_optin_batch")
         sc_batch.writer.ingest_frames(
             [f_default],
+            config=IngestConfig(
+                enable_entity_graph=True,
+                far_plane_is_free_space=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
-            enable_entity_graph=True,
-            far_plane_is_free_space=True,
         )
-        app_batch = sc_batch.queries.approach_clearance(corr_start, corr_end, corridor_radius_m=0.018)
-        assert app_batch["decision"] == "clear", app_batch
-        sw_batch = sc_batch.queries.swept_clearance(
-            [_make_pose_at(corr_start), _make_pose_at(corr_end)],
-            tool_cap,
-            unknown_policy="conservative",
+        app_batch = sc_batch.queries.check_clearance(
+            CorridorQuery(start_xyz_m=corr_start, target_xyz_m=corr_end, corridor_radius_m=0.018)
         )
-        assert sw_batch["decision"] == "clear", sw_batch
-        assert sw_batch["metrics"]["far_plane_free_space_used"] is True
+        assert app_batch.status == "clear", app_batch
+        sw_batch = sc_batch.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)),
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+            )
+        )
+        assert sw_batch.status == "clear", sw_batch
+        assert sw_batch.metrics["far_plane_free_space_used"] is True
 
         # (b3) Cache invalidation: toggling far_plane_is_free_space False -> True on identical depth buffer updates snapshot!
         sc_def.writer.ingest_frames(
             [f_default],
-            clock_id="evidencescene-clock",
-            observation_ns=2_500_000,
+            config=IngestConfig(
+                clock_id="evidencescene-clock",
+                observation_ns=2_500_000,
+                enable_entity_graph=True,
+                far_plane_is_free_space=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
-            enable_entity_graph=True,
-            far_plane_is_free_space=True,
         )
-        sw_toggled = sc_def.queries.swept_clearance(
-            [_make_pose_at(corr_start), _make_pose_at(corr_end)],
-            tool_cap,
-            unknown_policy="conservative",
+        sw_toggled = sc_def.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)),
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+            )
         )
-        assert sw_toggled["decision"] == "clear", sw_toggled
-        assert sw_toggled["metrics"]["far_plane_free_space_used"] is True
+        assert sw_toggled.status == "clear", sw_toggled
+        assert sw_toggled.metrics["far_plane_free_space_used"] is True
 
         # (c) Real foreground obstacle intersecting corridor STILL returns `blocked` even when far_plane_is_free_space=True!
         sc_blk = client.open_scene("v451_fp_blocked")
-        sc_blk.writer.ingest_frames([f_blocked], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-
-        app_blk = sc_blk.queries.approach_clearance(corr_start, corr_end, corridor_radius_m=0.018)
-        assert app_blk["decision"] == "blocked", app_blk
-        assert app_blk["metrics"]["fabricated_depth"] is False
-
-        sw_blk = sc_blk.queries.swept_clearance(
-            [_make_pose_at(corr_start), _make_pose_at(corr_end)],
-            tool_cap,
-            unknown_policy="conservative",
+        sc_blk.writer.ingest_frames(
+            [f_blocked],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
         )
-        assert sw_blk["decision"] == "blocked", sw_blk
-        assert sw_blk["metrics"]["fabricated_depth"] is False
+
+        app_blk = sc_blk.queries.check_clearance(
+            CorridorQuery(start_xyz_m=corr_start, target_xyz_m=corr_end, corridor_radius_m=0.018)
+        )
+        assert app_blk.status == "blocked", app_blk
+        assert app_blk.metrics["fabricated_depth"] is False
+
+        sw_blk = sc_blk.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)),
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+            )
+        )
+        assert sw_blk.status == "blocked", sw_blk
+        assert sw_blk.metrics["fabricated_depth"] is False
     finally:
         client.close()
 
@@ -2581,27 +2654,45 @@ def test_v451_far_plane_fail_closed_controls_dropout_exclude_and_dead_frame() ->
     try:
         # 1. 0.0 dropout stays strictly unknown
         sc_z = client.open_scene("v451_ctrl_zero_dropout")
-        sc_z.writer.ingest_frames([f_zero_drop], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        assert sc_z.queries.approach_clearance(corr_start, corr_end)["decision"] == "unknown"
-        sw_z = sc_z.queries.swept_clearance([_make_pose_at(corr_start), _make_pose_at(corr_end)], tool_cap)
-        assert sw_z["decision"] == "unknown", sw_z
-        assert sw_z["metrics"]["observed_free_far_plane_probes"] == 0
+        sc_z.writer.ingest_frames(
+            [f_zero_drop],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        assert sc_z.queries.check_clearance(CorridorQuery(corr_start, corr_end)).status == "unknown"
+        sw_z = sc_z.queries.check_clearance(
+            SweptPathQuery(waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)), tool_capsule=tool_cap, held_obb=None)
+        )
+        assert sw_z.status == "unknown", sw_z
+        assert sw_z.metrics["observed_free_far_plane_probes"] == 0
 
         # 2. exclude_mask=True stays strictly unknown
         sc_e = client.open_scene("v451_ctrl_exclude_mask")
-        sc_e.writer.ingest_frames([f_excluded], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        assert sc_e.queries.approach_clearance(corr_start, corr_end)["decision"] == "unknown"
-        sw_e = sc_e.queries.swept_clearance([_make_pose_at(corr_start), _make_pose_at(corr_end)], tool_cap)
-        assert sw_e["decision"] == "unknown", sw_e
-        assert sw_e["metrics"]["observed_free_far_plane_probes"] == 0
+        sc_e.writer.ingest_frames(
+            [f_excluded],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        assert sc_e.queries.check_clearance(CorridorQuery(corr_start, corr_end)).status == "unknown"
+        sw_e = sc_e.queries.check_clearance(
+            SweptPathQuery(waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)), tool_capsule=tool_cap, held_obb=None)
+        )
+        assert sw_e.status == "unknown", sw_e
+        assert sw_e.metrics["observed_free_far_plane_probes"] == 0
 
         # 3. All-NaN dead frame stays strictly unknown AND does not carve previously observed obstacles!
         sc_d = client.open_scene("v451_ctrl_dead_nan")
-        sc_d.writer.ingest_frames([f_dead_nan], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        assert sc_d.queries.approach_clearance(corr_start, corr_end)["decision"] == "unknown"
-        sw_d = sc_d.queries.swept_clearance([_make_pose_at(corr_start), _make_pose_at(corr_end)], tool_cap)
-        assert sw_d["decision"] == "unknown", sw_d
-        assert sw_d["metrics"]["observed_free_far_plane_probes"] == 0
+        sc_d.writer.ingest_frames(
+            [f_dead_nan],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        assert sc_d.queries.check_clearance(CorridorQuery(corr_start, corr_end)).status == "unknown"
+        sw_d = sc_d.queries.check_clearance(
+            SweptPathQuery(waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)), tool_capsule=tool_cap, held_obb=None)
+        )
+        assert sw_d.status == "unknown", sw_d
+        assert sw_d.metrics["observed_free_far_plane_probes"] == 0
 
         # Also verify dead all-NaN frame ingested AFTER a real blocked scene does NOT carve away the real obstacle!
         blocker = ((0.185, 0.225, -0.04, 0.04, 0.14, 0.17), (55, 130, 215))
@@ -2626,10 +2717,20 @@ def test_v451_far_plane_fail_closed_controls_dropout_exclude_and_dead_frame() ->
             observation_ns=5_000_000,
         )
         sc_carve = client.open_scene("v451_ctrl_dead_no_carve")
-        sc_carve.writer.ingest_frames([f_real_blk], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sc_carve.writer.ingest_frames([f_dead_after], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sw_after_dead = sc_carve.queries.swept_clearance([_make_pose_at(corr_start), _make_pose_at(corr_end)], tool_cap)
-        assert sw_after_dead["decision"] == "blocked", sw_after_dead
+        sc_carve.writer.ingest_frames(
+            [f_real_blk],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc_carve.writer.ingest_frames(
+            [f_dead_after],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sw_after_dead = sc_carve.queries.check_clearance(
+            SweptPathQuery(waypoints=(_make_pose_at(corr_start), _make_pose_at(corr_end)), tool_capsule=tool_cap, held_obb=None)
+        )
+        assert sw_after_dead.status == "blocked", sw_after_dead
     finally:
         client.close()
 
@@ -2754,7 +2855,8 @@ def _pose_at(xyz: tuple[float, float, float]) -> np.ndarray:
 
 def test_v47_es_7vr_held_obb_spatial_cluster_exclusion_and_merged_region_free_space() -> None:
     """es-7vr (P1): spatial held-OBB cluster exclusion across ID churn + merged-region free-space fusion when shadowed."""
-    client = SceneClient.in_process(SceneService())
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
     try:
         # --- Part (a): Re-clustered auto-entity `obj_*` overlapping rigidly transformed held_obb at waypoints[0] ---
         # Bowl carried near TCP=(0.18, 0.0, 0.28), shifted 1.8 cm downward in live depth (re-clustered as `obj_0`, NOT `bowl`!)
@@ -2774,12 +2876,14 @@ def test_v47_es_7vr_held_obb_spatial_cluster_exclusion_and_merged_region_free_sp
         sc_h = client.open_scene("v47_7vr_held_spatial")
         sc_h.writer.ingest_frames(
             [f_held],
+            config=IngestConfig(
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
-            enable_entity_graph=True,
-            enable_clearance_field=True,
         )
         # Confirm live bowl was auto-clustered as `obj_*` (NOT `bowl`!)
-        ents = sc_h.queries.entity_states()["entity_states_3d"]
+        ents = sc_h.queries.entities().entity_states_3d
         assert "bowl" not in ents and any(k.startswith("obj_") for k in ents), ents
 
         tool_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.04), 0.016)
@@ -2792,30 +2896,34 @@ def test_v47_es_7vr_held_obb_spatial_cluster_exclusion_and_merged_region_free_sp
         )
 
         # Short forward sweep into open air: MUST be `clear` (zero self-block from re-clustered `obj_*`!)
-        sw_clear = sc_h.queries.swept_clearance(
-            [_pose_at((0.18, 0.0, 0.28)), _pose_at((0.28, 0.0, 0.28))],
-            tool_cap,
-            held_obb_local,
-            held_entity_ids=("bowl",),
-            held_obb_frame="tool",
-            unknown_policy="conservative",
+        sw_clear = sc_h.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(_pose_at((0.18, 0.0, 0.28)), _pose_at((0.28, 0.0, 0.28))),
+                tool_capsule=tool_cap,
+                held_obb=held_obb_local,
+                held_entity_ids=("bowl",),
+                held_obb_frame="tool",
+                unknown_policy="conservative",
+            )
         )
-        assert sw_clear["decision"] == "clear", sw_clear
-        assert len(sw_clear["metrics"]["spatial_excluded_held_entity_ids"]) >= 1
-        assert sw_clear["metrics"]["excluded_held_voxel_count"] > 0
+        assert sw_clear.status == "clear", sw_clear
+        assert len(sw_clear.metrics["spatial_excluded_held_entity_ids"]) >= 1
+        assert sw_clear.metrics["excluded_held_voxel_count"] > 0
 
         # Longer sweep colliding with real `far_wall` at x=0.44: MUST still strictly return `blocked`!
-        sw_blk = sc_h.queries.swept_clearance(
-            [_pose_at((0.18, 0.0, 0.28)), _pose_at((0.42, 0.0, 0.28))],
-            tool_cap,
-            held_obb_local,
-            held_entity_ids=("bowl",),
-            held_obb_frame="tool",
-            unknown_policy="conservative",
+        sw_blk = sc_h.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=(_pose_at((0.18, 0.0, 0.28)), _pose_at((0.42, 0.0, 0.28))),
+                tool_capsule=tool_cap,
+                held_obb=held_obb_local,
+                held_entity_ids=("bowl",),
+                held_obb_frame="tool",
+                unknown_policy="conservative",
+            )
         )
-        assert sw_blk["decision"] == "blocked", sw_blk
+        assert sw_blk.status == "blocked", sw_blk
 
-        # --- Part (b): Recessed cavity shadowed after `merge_region_observation` (`use_merged_region_memory=True` vs `False`) ---
+        # --- Part (b): Recessed cavity shadowed after `update_region_memory` (`use_merged_region_memory=True` vs `False`) ---
         # Deep bin/shelf cavity x=[0.14, 0.36], y=[-0.10, 0.10], floor=0.0, tall rim=0.14
         bx0, bx1, by0, by1 = 0.14, 0.36, -0.10, 0.10
         wt = 0.016
@@ -2851,23 +2959,31 @@ def test_v47_es_7vr_held_obb_spatial_cluster_exclusion_and_merged_region_free_sp
             observation_ns=2_000_000,
         )
         sc_m = client.open_scene("v47_7vr_merged_cavity")
-        sc_m.writer.ingest_frames([f_fixed], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        sc_m.writer.register_receptacle(
-            "fridge_shelf",
-            mode="container",
-            bounds_xy_m=(bx0, bx1, by0, by1),
-            floor_z_m=0.0,
-            rim_z_m=0.14,
-            wall_peel_m=0.018,
+        sc_m.writer.ingest_frames(
+            [f_fixed],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc_m.writer.upsert_receptacle(
+            ReceptacleSpec(
+                receptacle_id="fridge_shelf",
+                mode="container",
+                bounds_xy_m=(bx0, bx1, by0, by1),
+                floor_z_m=0.0,
+                rim_z_m=0.14,
+                wall_peel_m=0.018,
+            )
         )
         # Merge close-up unobstructed wrist scan into `fridge_shelf`
-        m_res = sc_m.writer.merge_region_observation(
-            "fridge_shelf",
+        m_res = sc_m.writer.update_region_memory(
+            RegionMergeParams(
+                region_id="fridge_shelf",
+                update_clearance_field=True,
+                update_entity_graph=False,
+            ),
             [f_wrist_empty],
-            update_clearance_field=True,
-            update_entity_graph=False,
         )
-        assert m_res["visible_cavity_fraction"] >= 0.85, m_res
+        assert m_res.data["visible_cavity_fraction"] >= 0.85, m_res
 
         # Re-ingest ONLY the fixed oblique camera (recessed interior is now shadowed from fixed camera!)
         f_fixed_2, _ = _render_boxes_and_rot_boxes(
@@ -2881,24 +2997,34 @@ def test_v47_es_7vr_held_obb_spatial_cluster_exclusion_and_merged_region_free_sp
             fy=270.0,
             observation_ns=3_000_000,
         )
-        sc_m.writer.ingest_frames([f_fixed_2], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
+        sc_m.writer.ingest_frames(
+            [f_fixed_2],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
 
         # Swept insertion down into the shadowed recessed cavity (z=0.12 -> z=0.04)
         ins_wps = [_pose_at((0.25, 0.0, 0.12)), _pose_at((0.25, 0.0, 0.04))]
         ins_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.03), 0.014)
 
-        # With use_merged_region_memory=False -> strictly fail-closed `unknown` (cavity shadowed!)
-        sw_nomem = sc_m.queries.swept_clearance(ins_wps, ins_cap, use_merged_region_memory=False)
-        assert sw_nomem["decision"] == "unknown", sw_nomem
-        assert sw_nomem["metrics"]["used_merged_region_memory"] is False
+        # Internal-knob ablation: use_merged_region_memory=False -> strictly fail-closed `unknown` (cavity shadowed!)
+        sw_nomem = svc.get_runtime(sc_m.scene_id).check_swept_clearance(
+            ins_wps,
+            ins_cap,
+            use_merged_region_memory=False,
+        )
+        assert sw_nomem.decision == "unknown", sw_nomem
+        assert sw_nomem.metrics["used_merged_region_memory"] is False
 
-        # With use_merged_region_memory=True (default) -> `clear` using persisted calibrated wrist views (fabricated_depth=False)!
-        sw_mem = sc_m.queries.swept_clearance(ins_wps, ins_cap, use_merged_region_memory=True)
-        assert sw_mem["decision"] == "clear", sw_mem
-        assert sw_mem["metrics"]["used_merged_region_memory"] is True
-        assert sw_mem["metrics"]["merged_region_free_probes"] > 0
-        assert "fridge_shelf" in sw_mem["metrics"]["merged_region_ids_used"]
-        assert sw_mem["metrics"]["fabricated_depth"] is False
+        # Public SDK default (merged region memory enabled) -> `clear` using persisted calibrated wrist views (fabricated_depth=False)!
+        sw_mem = sc_m.queries.check_clearance(
+            SweptPathQuery(waypoints=ins_wps, tool_capsule=ins_cap, held_obb=None)
+        )
+        assert sw_mem.status == "clear", sw_mem
+        assert sw_mem.metrics["used_merged_region_memory"] is True
+        assert sw_mem.metrics["merged_region_free_probes"] > 0
+        assert "fridge_shelf" in sw_mem.metrics["merged_region_ids_used"]
+        assert sw_mem.metrics["fabricated_depth"] is False
 
         # Now place a REAL obstacle inside the cavity during close-up merge -> MUST strictly return `blocked`!
         inner_obs = ((0.22, 0.28, -0.03, 0.03, 0.0, 0.085), (210, 60, 50), "inner_obs")
@@ -2914,15 +3040,19 @@ def test_v47_es_7vr_held_obb_spatial_cluster_exclusion_and_merged_region_free_sp
             mount="wrist",
             observation_ns=4_000_000,
         )
-        sc_m.writer.merge_region_observation(
-            "fridge_shelf",
+        sc_m.writer.update_region_memory(
+            RegionMergeParams(
+                region_id="fridge_shelf",
+                replace=True,
+                update_clearance_field=True,
+                update_entity_graph=False,
+            ),
             [f_wrist_occ],
-            replace=True,
-            update_clearance_field=True,
-            update_entity_graph=False,
         )
-        sw_occ = sc_m.queries.swept_clearance(ins_wps, ins_cap, use_merged_region_memory=True)
-        assert sw_occ["decision"] == "blocked", sw_occ
+        sw_occ = sc_m.queries.check_clearance(
+            SweptPathQuery(waypoints=ins_wps, tool_capsule=ins_cap, held_obb=None)
+        )
+        assert sw_occ.status == "blocked", sw_occ
     finally:
         client.close()
 
@@ -3067,10 +3197,12 @@ def test_v410_es_7x6_swept_clearance_terminal_target_exclusion_and_collision_pha
         sc = client.open_scene("v410_7x6_swept")
         sc.writer.ingest_frames(
             [f_sc],
+            config=IngestConfig(
+                stride=1,
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
-            stride=1,
-            enable_entity_graph=True,
-            enable_clearance_field=True,
         )
 
         # Approach arcing OVER the transit pillar (z=0.21) then descending straight onto the unbound target at (0.30, 0.0, 0.06)
@@ -3080,28 +3212,34 @@ def test_v410_es_7x6_swept_clearance_terminal_target_exclusion_and_collision_pha
             _v410_sparse_stereo_pose_at((0.30, 0.0, 0.06)),
         ]
         # (a) Without exclude_goal_radius_m -> hits the target itself, classified as `terminal_target`!
-        v_term = sc.queries.swept_clearance(
-            wps_clean_approach,
-            tool_cap,
-            unknown_policy="conservative",
+        v_term = sc.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=wps_clean_approach,
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+            )
         )
-        assert v_term["decision"] == "blocked", v_term
-        assert v_term["collision_phase"] == "terminal_target", v_term
-        assert v_term["distance_to_goal_m"] is not None and v_term["distance_to_goal_m"] <= 0.06
-        assert v_term["metrics"]["collision_phase"] == "terminal_target"
+        assert v_term.status == "blocked", v_term
+        assert v_term.collision_phase == "terminal_target", v_term
+        assert v_term.distance_to_goal_m is not None and v_term.distance_to_goal_m <= 0.06
+        assert v_term.metrics["collision_phase"] == "terminal_target"
 
         # (b) With exclude_goal_radius_m=0.065 -> intentional terminal target volume excluded, returns `clear`!
-        v_clear = sc.queries.swept_clearance(
-            wps_clean_approach,
-            tool_cap,
-            exclude_goal_radius_m=0.065,
-            exclude_target_xyz_m=(0.30, 0.0, 0.055),
-            unknown_policy="conservative",
+        v_clear = sc.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=wps_clean_approach,
+                tool_capsule=tool_cap,
+                held_obb=None,
+                exclude_goal_radius_m=0.065,
+                exclude_target_xyz_m=(0.30, 0.0, 0.055),
+                unknown_policy="conservative",
+            )
         )
-        assert v_clear["decision"] == "clear", v_clear
-        assert v_clear["collision_phase"] is None
-        assert v_clear["distance_to_goal_m"] is None
-        assert v_clear["metrics"]["excluded_goal_voxel_count"] > 0
+        assert v_clear.status == "clear", v_clear
+        assert v_clear.collision_phase is None
+        assert v_clear.distance_to_goal_m is None
+        assert v_clear.metrics["excluded_goal_voxel_count"] > 0
 
         # (c) Low transit trajectory smashing into the midway pillar at x=0.14 EVEN WITH exclude_goal_radius_m=0.065
         # MUST remain strictly `blocked` with `collision_phase == "transit"`!
@@ -3110,17 +3248,20 @@ def test_v410_es_7x6_swept_clearance_terminal_target_exclusion_and_collision_pha
             _v410_sparse_stereo_pose_at((0.30, 0.0, 0.11)),
             _v410_sparse_stereo_pose_at((0.30, 0.0, 0.06)),
         ]
-        v_transit = sc.queries.swept_clearance(
-            wps_transit_hit,
-            tool_cap,
-            exclude_goal_radius_m=0.065,
-            exclude_target_xyz_m=(0.30, 0.0, 0.055),
-            unknown_policy="conservative",
+        v_transit = sc.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=wps_transit_hit,
+                tool_capsule=tool_cap,
+                held_obb=None,
+                exclude_goal_radius_m=0.065,
+                exclude_target_xyz_m=(0.30, 0.0, 0.055),
+                unknown_policy="conservative",
+            )
         )
-        assert v_transit["decision"] == "blocked", v_transit
-        assert v_transit["collision_phase"] == "transit", v_transit
-        assert v_transit["distance_to_goal_m"] is not None and v_transit["distance_to_goal_m"] >= 0.12
-        assert v_transit["metrics"]["collision_phase"] == "transit"
+        assert v_transit.status == "blocked", v_transit
+        assert v_transit.collision_phase == "transit", v_transit
+        assert v_transit.distance_to_goal_m is not None and v_transit.distance_to_goal_m >= 0.12
+        assert v_transit.metrics["collision_phase"] == "transit"
     finally:
         client.close()
 
@@ -3389,60 +3530,68 @@ def test_robot_link_capsules_self_exclusion_and_real_obstacles(transport_mode: s
         sc = client.open_scene(f"capsules_{transport_mode}")
         r0 = sc.writer.ingest_frames(
             _mk_pair([carton, wall_obs, robot_arm_t0], 10_000_000),
-            stride=2,
+            config=IngestConfig(
+                stride=2,
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+                enable_tracking=True,
+            ),
+            robot_state=RobotState(link_capsules_world=tuple(cap_t0)),
             plane_hint=PlaneHint.horizontal(0.0),
-            robot_link_capsules_world=cap_t0,
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            enable_tracking=True,
         )
         # 1. No phantom robot-link entity near (0, 0, 0.19) in Pillar 1 entity_states_3d!
-        ents = r0["entity_states_3d"]
+        ents = r0.entity_states_3d
         for eid, st in ents.items():
             c = st["obb"]["center_xyz_m"]
             assert not (abs(c[0]) < 0.05 and abs(c[1]) < 0.05 and c[2] > 0.12), f"Phantom robot entity {eid}: {c}"
         assert any(st["obb"]["center_xyz_m"][0] < -0.08 for st in ents.values()), ents
-        assert r0["ingest_timing_ms"]["robot_capsule_count"] == 1
+        assert r0.ingest_timing_ms["robot_capsule_count"] == 1
 
         # 2. Turn-0 swept clearance: moving from robot arm origin into free space is CLEAR (no self-block!),
         #    while moving into the real wall obstacle at x=+0.22 is STRICTLY BLOCKED!
         tool_cap = {"p0_local_m": [0.0, 0.0, -0.03], "p1_local_m": [0.0, 0.0, 0.03], "radius_m": 0.025}
-        v_free = sc.queries.swept_clearance(
-            [[0.0, 0.0, 0.18], [0.0, 0.12, 0.18]],
-            tool_cap,
-            exclude_support_plane_m=0.015,
-            unknown_policy="allow_unknown_with_ratio",
-            min_observed_free_ratio=0.5,
+        v_free = sc.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.0, 0.0, 0.18], [0.0, 0.12, 0.18]],
+                tool_capsule=tool_cap,
+                held_obb=None,
+                exclude_support_plane_m=0.015,
+                unknown_policy="allow_unknown_with_ratio",
+                min_observed_free_ratio=0.5,
+            )
         )
-        assert v_free["decision"] == "clear", v_free
+        assert v_free.status == "clear", v_free
 
-        v_wall = sc.queries.swept_clearance(
-            [[0.0, 0.0, 0.18], [0.22, 0.0, 0.18]],
-            tool_cap,
-            exclude_support_plane_m=0.015,
+        v_wall = sc.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.0, 0.0, 0.18], [0.22, 0.0, 0.18]],
+                tool_capsule=tool_cap,
+                held_obb=None,
+                exclude_support_plane_m=0.015,
+            )
         )
-        assert v_wall["decision"] == "blocked", v_wall
+        assert v_wall.status == "blocked", v_wall
 
-        # 3. Robot arm moves at T1 with updated robot_link_capsules_world -> ZERO false intruder or perturbation!
+        # 3. Robot arm moves at T1 with updated robot_state -> ZERO false intruder or perturbation!
         tr1 = sc.writer.track_step(
             _mk_pair([carton, wall_obs, robot_arm_t1], 40_000_000),
-            robot_link_capsules_world=cap_t1,
-            detect_intruders=True,
+            config=TrackConfig(detect_intruders=True),
+            robot_state=RobotState(link_capsules_world=tuple(cap_t1)),
         )
-        ev_kinds_1 = [e["kind"] for e in tr1.get("events", [])]
+        ev_kinds_1 = [e["kind"] for e in tr1.events]
         assert "intruder_interference" not in ev_kinds_1, tr1
         assert "external_perturbation" not in ev_kinds_1, tr1
-        assert tr1["intruder_verdict"]["detected"] is False, tr1["intruder_verdict"]
+        assert tr1.intruder_verdict is not None and tr1.intruder_verdict["detected"] is False, tr1.intruder_verdict
 
         # 4. Real foreign intruder appears outside robot_link_capsules_world -> MUST still trigger intruder_interference!
         tr2 = sc.writer.track_step(
             _mk_pair([carton, wall_obs, robot_arm_t1, foreign_intruder], 70_000_000),
-            robot_link_capsules_world=cap_t1,
-            detect_intruders=True,
+            config=TrackConfig(detect_intruders=True),
+            robot_state=RobotState(link_capsules_world=tuple(cap_t1)),
         )
-        ev_kinds_2 = [e["kind"] for e in tr2.get("events", [])]
+        ev_kinds_2 = [e["kind"] for e in tr2.events]
         assert "intruder_interference" in ev_kinds_2, tr2
-        assert tr2["intruder_verdict"]["detected"] is True, tr2["intruder_verdict"]
+        assert tr2.intruder_verdict is not None and tr2.intruder_verdict["detected"] is True, tr2.intruder_verdict
         client.close()
     finally:
         if server is not None:
@@ -3471,25 +3620,27 @@ def test_es_2r7_mark_entity_held_bounds_stale_offset_and_preserves_reff_on_pos_o
     )
     scene.writer.ingest_frames(
         [f0],
+        config=IngestConfig(
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=1,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=masks0["bar"], entity_id_hint="bar")],
-        entity_graph_mode="hybrid",
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-        stride=1,
     )
 
     # Case A: Stale entity OBB is ~26 cm away from effector TCP -> offset MUST be clamped (no phantom 26 cm lever arm)
     T_stale = np.eye(4, dtype=np.float64)
     T_stale[:3, 3] = [0.26, 0.0, 0.15]
-    rec_stale = scene.writer.mark_entity_held("bar", effector_pose_se3=T_stale)
-    lc_stale = rec_stale.get("lifecycle", rec_stale)
+    rec_stale = scene.writer.update_entity("bar", HoldEntity(effector_pose_se3=T_stale))
+    lc_stale = rec_stale.data["lifecycle"]
     local_stale = lc_stale["metrics"]["held_obb_tool_local"]
     assert float(np.linalg.norm(local_stale["center_xyz_m"])) <= 1e-6
     assert lc_stale["metrics"].get("held_obb_offset_clamped") is True
 
     # Release and re-grasp bar accurately with a 90-deg Z-rotated effector pose R_eff!
-    scene.writer.mark_entity_released("bar", release_xyz_m=(0.0, 0.0, 0.03), settling=False)
+    scene.writer.update_entity("bar", ReleaseEntity(release_xyz_m=(0.0, 0.0, 0.03), settling=False))
     # In world frame, bar extends along X ([-0.09, +0.09]) and is narrow along Y ([-0.02, +0.02]).
     # Effector at (0.0, 0.0, 0.03) rotated +90 deg around Z: in tool frame, bar extends along tool -Y.
     # If check_swept_clearance ignores R_eff on 3D position-only waypoints (uses R_wp = I), it falsely
@@ -3504,31 +3655,35 @@ def test_es_2r7_mark_entity_held_bounds_stale_offset_and_preserves_reff_on_pos_o
         ],
         dtype=np.float64,
     )
-    scene.writer.mark_entity_held("bar", effector_pose_se3=T_rot90)
+    scene.writer.update_entity("bar", HoldEntity(effector_pose_se3=T_rot90))
     tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.05), radius_m=0.015)
 
     # Sweep with 3D position-only waypoints keeping y=0.0 (bar stays along X, y half-extent = 0.02 m,
     # pillar starts at y=0.06 m -> 4 cm real gap -> MUST BE CLEAR!).
-    v_clear = scene.queries.swept_clearance(
-        waypoints=[[0.0, 0.0, 0.14], [0.25, 0.0, 0.14]],
-        tool_capsule=tool_cap,
-        held_obb="auto",
-        held_entity_ids=["bar"],
-        exclude_support_plane_m=0.02,
-        safety_margin_m=0.005,
+    v_clear = scene.queries.check_clearance(
+        SweptPathQuery(
+            waypoints=[[0.0, 0.0, 0.14], [0.25, 0.0, 0.14]],
+            tool_capsule=tool_cap,
+            held_obb="auto",
+            held_entity_ids=("bar",),
+            exclude_support_plane_m=0.02,
+            safety_margin_m=0.005,
+        )
     )
-    assert v_clear["decision"] == "clear", v_clear
+    assert v_clear.status == "clear", v_clear
 
     # Now sweep at y=0.045 (only 1.5 cm from pillar, bar y half-extent 0.02 m -> MUST BE BLOCKED!).
-    v_blk = scene.queries.swept_clearance(
-        waypoints=[[0.0, 0.045, 0.14], [0.25, 0.045, 0.14]],
-        tool_capsule=tool_cap,
-        held_obb="auto",
-        held_entity_ids=["bar"],
-        exclude_support_plane_m=0.02,
-        safety_margin_m=0.005,
+    v_blk = scene.queries.check_clearance(
+        SweptPathQuery(
+            waypoints=[[0.0, 0.045, 0.14], [0.25, 0.045, 0.14]],
+            tool_capsule=tool_cap,
+            held_obb="auto",
+            held_entity_ids=("bar",),
+            exclude_support_plane_m=0.02,
+            safety_margin_m=0.005,
+        )
     )
-    assert v_blk["decision"] == "blocked", v_blk
+    assert v_blk.status == "blocked", v_blk
 
 
 def test_self_robot_capsules_never_false_block_approach_clearance_or_entity_affordances():
@@ -3559,52 +3714,52 @@ def test_self_robot_capsules_never_false_block_approach_clearance_or_entity_affo
     try:
         scene_a.writer.ingest_frames(
             [f_oblique],
+            config=IngestConfig(
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+                stride=1,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="cam_oblique", mask_bool_hw=masks_obl["target_item"], entity_id_hint="target_item")],
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            stride=1,
         )
-        v_no_cap = scene_a.queries.approach_clearance((0.30, 0.05, 0.14), (0.30, 0.05, 0.055))
-        assert v_no_cap["decision"] == "blocked", v_no_cap
+        v_no_cap = scene_a.queries.check_clearance(CorridorQuery((0.30, 0.05, 0.14), (0.30, 0.05, 0.055)))
+        assert v_no_cap.status == "blocked", v_no_cap
     finally:
         svc_a.shutdown()
 
-    # B) Single oblique camera + robot_link_capsules_world supplied ONLY at ingest_frames:
+    # B) Single oblique camera + robot_state capsules supplied ONLY at ingest_frames:
     #    MUST NOT return false "blocked" -> returns honest "unknown" (self-occluded) with reobservation hint!
     svc_b, _, scene_b = open_in_process_scene("self_cap_single_cam")
     try:
         scene_b.writer.ingest_frames(
             [f_oblique],
+            config=IngestConfig(
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+                stride=1,
+            ),
+            robot_state=RobotState(link_capsules_world=(finger_cap,)),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="cam_oblique", mask_bool_hw=masks_obl["target_item"], entity_id_hint="target_item")],
-            robot_link_capsules_world=[finger_cap],
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            stride=1,
         )
-        v_self_occ = scene_b.queries.approach_clearance((0.30, 0.05, 0.14), (0.30, 0.05, 0.055))
-        assert v_self_occ["decision"] == "unknown", v_self_occ
-        assert v_self_occ["metrics"]["excluded_robot_capsule_hit_count"] >= 1, v_self_occ["metrics"]
-        assert v_self_occ["metrics"]["self_robot_occluded_sample_count"] >= 1, v_self_occ["metrics"]
+        v_self_occ = scene_b.queries.check_clearance(CorridorQuery((0.30, 0.05, 0.14), (0.30, 0.05, 0.055)))
+        assert v_self_occ.status == "unknown", v_self_occ
+        assert v_self_occ.metrics["excluded_robot_capsule_hit_count"] >= 1, v_self_occ.metrics
+        assert v_self_occ.metrics["self_robot_occluded_sample_count"] >= 1, v_self_occ.metrics
 
-        aff_self_occ = scene_b.queries.entity_affordances(
+        aff_self_occ = scene_b.queries.propose_contacts(
             "target_item",
             seed_world_xyz_m=(0.30, 0.05, 0.02),
             entity_mask_by_camera={"cam_oblique": masks_obl["target_item"]},
-            approach_height_m=0.10,
         )
-        assert aff_self_occ["decision"] == "unknown", aff_self_occ
-        assert aff_self_occ["reobservation_hint"] is not None
-        assert aff_self_occ["metrics"]["excluded_robot_capsule_hit_count"] >= 1, aff_self_occ["metrics"]
+        assert aff_self_occ.status == "unknown", aff_self_occ
+        assert aff_self_occ.reobservation_hint is not None
+        assert aff_self_occ.metrics["excluded_robot_capsule_hit_count"] >= 1, aff_self_occ.metrics
 
-        # Explicit empty-list opt-out must restore unexcluded behavior ("blocked").
-        v_opt_out = scene_b.queries.approach_clearance(
-            (0.30, 0.05, 0.14),
-            (0.30, 0.05, 0.055),
-            robot_link_capsules_world=[],
-        )
-        assert v_opt_out["decision"] == "blocked", v_opt_out
+        # Explicit empty-capsules RobotState update must restore unexcluded behavior ("blocked").
+        scene_b.writer.update_robot(RobotState(link_capsules_world=()))
+        v_opt_out = scene_b.queries.check_clearance(CorridorQuery((0.30, 0.05, 0.14), (0.30, 0.05, 0.055)))
+        assert v_opt_out.status == "blocked", v_opt_out
     finally:
         svc_b.shutdown()
 
@@ -3614,24 +3769,25 @@ def test_self_robot_capsules_never_false_block_approach_clearance_or_entity_affo
     try:
         scene_c.writer.ingest_frames(
             [f_oblique, f_side],
+            config=IngestConfig(
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+                stride=1,
+            ),
+            robot_state=RobotState(link_capsules_world=(finger_cap,)),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="cam_oblique", mask_bool_hw=masks_obl["target_item"], entity_id_hint="target_item")],
-            robot_link_capsules_world=[finger_cap],
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            stride=1,
         )
-        v_two_cam = scene_c.queries.approach_clearance((0.30, 0.05, 0.14), (0.30, 0.05, 0.055))
-        assert v_two_cam["decision"] == "clear", v_two_cam
-        assert v_two_cam["metrics"]["excluded_robot_capsule_hit_count"] >= 1, v_two_cam["metrics"]
+        v_two_cam = scene_c.queries.check_clearance(CorridorQuery((0.30, 0.05, 0.14), (0.30, 0.05, 0.055)))
+        assert v_two_cam.status == "clear", v_two_cam
+        assert v_two_cam.metrics["excluded_robot_capsule_hit_count"] >= 1, v_two_cam.metrics
 
-        aff_two_cam = scene_c.queries.entity_affordances(
+        aff_two_cam = scene_c.queries.propose_contacts(
             "target_item",
             seed_world_xyz_m=(0.30, 0.05, 0.02),
-            approach_height_m=0.10,
         )
-        assert aff_two_cam["decision"] == "ready", aff_two_cam
-        assert len(aff_two_cam["proposals"]) >= 1
+        assert aff_two_cam.status == "ready", aff_two_cam
+        assert len(aff_two_cam.candidates) >= 1
     finally:
         svc_c.shutdown()
 
@@ -3655,14 +3811,16 @@ def test_self_robot_capsules_never_false_block_approach_clearance_or_entity_affo
     try:
         scene_d.writer.ingest_frames(
             [f_obl_blk, f_side_blk],
+            config=IngestConfig(
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+                stride=1,
+            ),
+            robot_state=RobotState(link_capsules_world=(finger_cap,)),
             plane_hint=PlaneHint.horizontal(0.0),
-            robot_link_capsules_world=[finger_cap],
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            stride=1,
         )
-        v_real_blk = scene_d.queries.approach_clearance((0.30, 0.05, 0.14), (0.30, 0.05, 0.055))
-        assert v_real_blk["decision"] == "blocked", v_real_blk
+        v_real_blk = scene_d.queries.check_clearance(CorridorQuery((0.30, 0.05, 0.14), (0.30, 0.05, 0.055)))
+        assert v_real_blk.status == "blocked", v_real_blk
     finally:
         svc_d.shutdown()
 
@@ -3702,56 +3860,80 @@ def test_swept_clearance_honors_stored_robot_capsules_without_resending():
     svc, _, scene = open_in_process_scene("stored_rcaps_swept")
     try:
         # Ingest frame 0 WITHOUT capsules so the clearance snapshot retains arm_box voxels;
-        # then ingest frame 1 WITH capsules so _last_robot_link_capsules_world stores arm_cap.
+        # then ingest frame 1 WITH capsules so MVCC RobotState stores arm_cap at rev 2.
         r0 = scene.writer.ingest_frames(
             [f0, f0_side],
+            config=IngestConfig(enable_clearance_field=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
-            enable_clearance_field=True,
-            stride=1,
         )
-        c_hist = SceneCursor.from_any(r0["cursor"])
+        c_hist = r0.cursor
         tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.04), radius_m=0.015)
 
         # Before capsules are registered, sweeping past arm_box is blocked.
-        v_pre = scene.queries.swept_clearance(
-            waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
-            tool_capsule=tool_cap,
-            exclude_support_plane_m=0.02,
-            safety_margin_m=0.005,
+        v_pre = scene.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
+                tool_capsule=tool_cap,
+                held_obb=None,
+                exclude_support_plane_m=0.02,
+                safety_margin_m=0.005,
+            )
         )
-        assert v_pre["decision"] == "blocked", v_pre
+        assert v_pre.status == "blocked", v_pre
 
-        # Register robot_link_capsules_world on ingest_frames with enable_clearance_field=False so
+        # Register robot_state capsules on ingest_frames with enable_clearance_field=False so
         # the retained clearance snapshot still has snap.robot_link_capsules_world == () while
-        # rt._last_robot_link_capsules_world stores [arm_cap]: specifically exercises
-        # volumetric_queries.py passing eff_robot_capsules to check_swept_clearance!
-        scene.writer.ingest_frames(
+        # rev 2 MVCC RobotState stores [arm_cap]: exercises volumetric_queries passing
+        # cursor-pinned eff_robot_capsules to check_swept_clearance!
+        r1 = scene.writer.ingest_frames(
             [f1, f1_side],
+            config=IngestConfig(enable_clearance_field=False, stride=1),
+            robot_state=RobotState(link_capsules_world=(arm_cap,)),
             plane_hint=PlaneHint.horizontal(0.0),
-            robot_link_capsules_world=[arm_cap],
-            enable_clearance_field=False,
-            stride=1,
         )
-        # Head cursor path (volumetric_queries.py:512)
-        v_head = scene.queries.swept_clearance(
-            waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
-            tool_capsule=tool_cap,
-            exclude_support_plane_m=0.02,
-            safety_margin_m=0.005,
+        c_with_caps = r1.cursor
+        # Head cursor path (volumetric_queries.py)
+        v_head = scene.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
+                tool_capsule=tool_cap,
+                held_obb=None,
+                exclude_support_plane_m=0.02,
+                safety_margin_m=0.005,
+            )
         )
-        assert v_head["decision"] != "blocked", v_head
-        assert v_head["metrics"]["excluded_robot_capsule_voxel_count"] >= 1, v_head["metrics"]
+        assert v_head.status != "blocked", v_head
+        assert v_head.metrics["excluded_robot_capsule_voxel_count"] >= 1, v_head.metrics
 
-        # Historical cursor / ephemeral_views path (volumetric_queries.py:469)
-        v_hist = scene.queries.swept_clearance(
-            waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
-            tool_capsule=tool_cap,
-            exclude_support_plane_m=0.02,
-            safety_margin_m=0.005,
+        # MVCC time-travel accuracy: historical c_hist (rev 1, before arm_cap existed) must NOT
+        # retroactively leak future rev-2 robot capsules!
+        v_pre_hist = scene.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
+                tool_capsule=tool_cap,
+                held_obb=None,
+                exclude_support_plane_m=0.02,
+                safety_margin_m=0.005,
+            ),
             at_cursor=c_hist,
         )
-        assert v_hist["decision"] != "blocked", v_hist
-        assert v_hist["metrics"]["excluded_robot_capsule_voxel_count"] >= 1, v_hist["metrics"]
+        assert v_pre_hist.status == "blocked", v_pre_hist
+
+        # Advance head past c_with_caps and verify historical cursor c_with_caps STILL honors
+        # its cursor-pinned MVCC robot capsules without resending!
+        scene.writer.update_robot(RobotState(link_capsules_world=()))
+        v_hist = scene.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.02, 0.0, 0.12], [0.22, 0.0, 0.12]],
+                tool_capsule=tool_cap,
+                held_obb=None,
+                exclude_support_plane_m=0.02,
+                safety_margin_m=0.005,
+            ),
+            at_cursor=c_with_caps,
+        )
+        assert v_hist.status != "blocked", v_hist
+        assert v_hist.metrics["excluded_robot_capsule_voxel_count"] >= 1, v_hist.metrics
     finally:
         svc.shutdown()
 
@@ -3797,23 +3979,26 @@ def test_swept_clearance_self_robot_capsule_lift_clears_without_hiding_occluders
     try:
         sc1.writer.ingest_frames(
             [f_lift],
-            robot_link_capsules_world=arm_caps,
-            enable_entity_graph=False,
-            enable_clearance_field=True,
-            stride=1,
+            config=IngestConfig(
+                enable_entity_graph=False,
+                enable_clearance_field=True,
+                stride=1,
+            ),
+            robot_state=RobotState(link_capsules_world=tuple(arm_caps)),
         )
-        v_clear = sc1.queries.swept_clearance(
-            waypoints=lift_transit_wps,
-            tool_capsule=tool_cap,
-            held_obb=bowl_obb,
-            held_obb_frame="world",
-            robot_link_capsules_world=arm_caps,
-            unknown_policy="conservative",
-            safety_margin_m=0.005,
+        v_clear = sc1.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=lift_transit_wps,
+                tool_capsule=tool_cap,
+                held_obb=bowl_obb,
+                held_obb_frame="world",
+                unknown_policy="conservative",
+                safety_margin_m=0.005,
+            )
         )
-        assert v_clear["decision"] == "clear", v_clear
-        assert float(v_clear["safe_travel_fraction"]) >= 0.999, v_clear
-        assert int(v_clear["metrics"]["self_robot_capsule_cleared_probe_count"]) > 0, v_clear["metrics"]
+        assert v_clear.status == "clear", v_clear
+        assert v_clear.safe_travel_fraction is not None and float(v_clear.safe_travel_fraction) >= 0.999, v_clear
+        assert int(v_clear.metrics["self_robot_capsule_cleared_probe_count"]) > 0, v_clear.metrics
     finally:
         svc1.shutdown()
 
@@ -3833,22 +4018,25 @@ def test_swept_clearance_self_robot_capsule_lift_clears_without_hiding_occluders
     try:
         sc2.writer.ingest_frames(
             [f_occ],
-            robot_link_capsules_world=arm_caps,
-            enable_entity_graph=False,
-            enable_clearance_field=True,
-            stride=1,
+            config=IngestConfig(
+                enable_entity_graph=False,
+                enable_clearance_field=True,
+                stride=1,
+            ),
+            robot_state=RobotState(link_capsules_world=tuple(arm_caps)),
         )
-        v_occ = sc2.queries.swept_clearance(
-            waypoints=[[0.20, -0.06, 0.058], [0.20, -0.06, 0.145]],
-            tool_capsule=tool_cap,
-            held_obb=bowl_obb,
-            held_obb_frame="world",
-            robot_link_capsules_world=arm_caps,
-            unknown_policy="conservative",
-            safety_margin_m=0.005,
+        v_occ = sc2.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.20, -0.06, 0.058], [0.20, -0.06, 0.145]],
+                tool_capsule=tool_cap,
+                held_obb=bowl_obb,
+                held_obb_frame="world",
+                unknown_policy="conservative",
+                safety_margin_m=0.005,
+            )
         )
-        assert v_occ["decision"] == "unknown", v_occ
-        assert float(v_occ["safe_travel_fraction"]) < 0.85, v_occ
+        assert v_occ.status == "unknown", v_occ
+        assert v_occ.safe_travel_fraction is not None and float(v_occ.safe_travel_fraction) < 0.85, v_occ
     finally:
         svc2.shutdown()
 
@@ -3870,21 +4058,25 @@ def test_swept_clearance_self_robot_capsule_lift_clears_without_hiding_occluders
     try:
         sc3.writer.ingest_frames(
             [f_shadow],
+            config=IngestConfig(
+                enable_entity_graph=False,
+                enable_clearance_field=True,
+                stride=1,
+            ),
+            robot_state=RobotState(link_capsules_world=tuple(wide_arm_caps)),
             plane_hint=PlaneHint.horizontal(0.0),
-            robot_link_capsules_world=wide_arm_caps,
-            enable_entity_graph=False,
-            enable_clearance_field=True,
-            stride=1,
         )
         # Path runs at y=+0.12 (19 cm behind the arm, strictly inside its depth shadow, outside wide_arm_caps!)
-        v_shadow = sc3.queries.swept_clearance(
-            waypoints=[[0.14, 0.12, 0.10], [0.26, 0.12, 0.10]],
-            tool_capsule=tool_cap,
-            robot_link_capsules_world=wide_arm_caps,
-            unknown_policy="conservative",
-            safety_margin_m=0.005,
+        v_shadow = sc3.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.14, 0.12, 0.10], [0.26, 0.12, 0.10]],
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+                safety_margin_m=0.005,
+            )
         )
-        assert v_shadow["decision"] == "unknown", v_shadow
+        assert v_shadow.status == "unknown", v_shadow
     finally:
         svc3.shutdown()
 
@@ -3903,19 +4095,23 @@ def test_swept_clearance_self_robot_capsule_lift_clears_without_hiding_occluders
     try:
         sc4.writer.ingest_frames(
             [f_blind],
-            robot_link_capsules_world=arm_caps,
-            enable_entity_graph=False,
-            enable_clearance_field=True,
-            stride=1,
+            config=IngestConfig(
+                enable_entity_graph=False,
+                enable_clearance_field=True,
+                stride=1,
+            ),
+            robot_state=RobotState(link_capsules_world=tuple(arm_caps)),
         )
-        v_blind = sc4.queries.swept_clearance(
-            waypoints=[[0.20, -0.06, 0.058], [0.20, -0.06, 0.145]],
-            tool_capsule=tool_cap,
-            robot_link_capsules_world=arm_caps,
-            unknown_policy="conservative",
+        v_blind = sc4.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[0.20, -0.06, 0.058], [0.20, -0.06, 0.145]],
+                tool_capsule=tool_cap,
+                held_obb=None,
+                unknown_policy="conservative",
+            )
         )
-        assert v_blind["decision"] == "unknown", v_blind
-        assert int(v_blind["metrics"]["self_robot_capsule_cleared_probe_count"]) == 0, v_blind["metrics"]
+        assert v_blind.status == "unknown", v_blind
+        assert int(v_blind.metrics["self_robot_capsule_cleared_probe_count"]) == 0, v_blind.metrics
     finally:
         svc4.shutdown()
 
@@ -3934,22 +4130,25 @@ def test_swept_clearance_self_robot_capsule_lift_clears_without_hiding_occluders
     try:
         sc5.writer.ingest_frames(
             [f_blk],
-            robot_link_capsules_world=arm_caps,
-            enable_entity_graph=False,
-            enable_clearance_field=True,
-            stride=1,
+            config=IngestConfig(
+                enable_entity_graph=False,
+                enable_clearance_field=True,
+                stride=1,
+            ),
+            robot_state=RobotState(link_capsules_world=tuple(arm_caps)),
         )
-        v_blk = sc5.queries.swept_clearance(
-            waypoints=lift_transit_wps,
-            tool_capsule=tool_cap,
-            held_obb=bowl_obb,
-            held_obb_frame="world",
-            robot_link_capsules_world=arm_caps,
-            unknown_policy="conservative",
-            safety_margin_m=0.005,
+        v_blk = sc5.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=lift_transit_wps,
+                tool_capsule=tool_cap,
+                held_obb=bowl_obb,
+                held_obb_frame="world",
+                unknown_policy="conservative",
+                safety_margin_m=0.005,
+            )
         )
-        assert v_blk["decision"] == "blocked", v_blk
-        assert v_blk["segments"][0]["status"] == "clear", v_blk["segments"]
+        assert v_blk.status == "blocked", v_blk
+        assert v_blk.segments[0]["status"] == "clear", v_blk.segments
     finally:
         svc5.shutdown()
 

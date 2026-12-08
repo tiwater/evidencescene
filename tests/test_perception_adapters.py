@@ -27,7 +27,7 @@ import math
 from typing import Any
 from evidencescene import (
     CalibratedRGBDFrame,
-    EvidenceSceneRuntime,
+    IngestConfig,
     PlaneHint,
     SceneClient,
     SceneService,
@@ -39,7 +39,7 @@ from evidencescene.perception.sam3_segmenter import (
     SAM3ConceptSegmenter,
     suppress_cross_concept_splits,
 )
-from evidencescene.protocol.requests import ReachCapabilitySpec
+from evidencescene.protocol.robot import ReachCapabilitySpec
 
 
 # --- Consolidated from test_perception_sam3_and_fast_stereo.py ---
@@ -159,8 +159,12 @@ def test_fast_foundation_stereo_estimator_mock_session_and_es_ingestion() -> Non
     client = SceneClient.in_process(SceneService())
     try:
         sc = client.open_scene("stereo_mock_scene")
-        cur = sc.writer.ingest_frames([frame], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-        assert cur["cursor"]["revision"] >= 1
+        cur = sc.writer.ingest_frames(
+            [frame],
+            config=IngestConfig(enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        assert cur.cursor.revision >= 1
     finally:
         client.close()
 

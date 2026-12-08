@@ -30,11 +30,11 @@ def tabletop_frame(left_px, color=(210, 60, 30), height_m=0.04, *, observation_n
 
 
 def write_cloud(path, cloud):
-    rows = cloud["surfels"]
+    rows = cloud.data["surfels"]
     with path.open("w", encoding="ascii") as output:
         print("ply", "format ascii 1.0", sep="\n", file=output)
-        cursor = cloud["cursor"]
-        print("comment scene", cursor["scene_id"], cursor["epoch"], cursor["revision"], file=output)
+        cursor = cloud.cursor
+        print("comment scene", cursor.scene_id, cursor.epoch, cursor.revision, file=output)
         print("element vertex", len(rows), file=output)
         for axis in ("x", "y", "z"):
             print("property float", axis, file=output)
@@ -56,12 +56,12 @@ def main():
             scene = client.open_scene("demo_table", frame_id="world")
             before = scene.writer.ingest_frames([tabletop_frame(40, observation_ns=0)])
             after = scene.writer.ingest_frames([tabletop_frame(48, observation_ns=100_000_000)])
-            delta = scene.queries.scene_delta(before["cursor"], after["cursor"])
-            for entity_id, change in delta["entity_deltas"].items():
+            delta = scene.queries.changes(before.cursor, after.cursor)
+            for entity_id, change in delta.entity_deltas.items():
                 print(entity_id, change["delta_class"], change["translation_xyz_m"])
-            for entity_id, entity in after["entity_states_3d"].items():
+            for entity_id, entity in after.entity_states_3d.items():
                 print(entity_id, "observed by", entity["observing_camera_ids"])
-            cloud = scene.viewer.surfels(expected_cursor=after["cursor"])
+            cloud = scene.viewer.surfels(expected_cursor=after.cursor)
             write_cloud(args.output, cloud)
     finally:
         service.shutdown()

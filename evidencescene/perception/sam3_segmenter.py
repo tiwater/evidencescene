@@ -385,7 +385,7 @@ class ConceptSegmentationResult:
         return out
 
     def to_entity_mask_by_camera(self, camera_id: str, *, best_only: bool = True) -> dict[str, np.ndarray]:
-        """Format as `entity_mask_by_camera` ready for `SceneClient.queries.entity_affordances`."""
+        """Format as `entity_mask_by_camera` ready for `SceneClient.queries.propose_contacts`."""
         if not self.detections:
             return {}
         mask = self.detections[0].mask_bool_hw if best_only else self.combined_mask()

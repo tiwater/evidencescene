@@ -431,7 +431,7 @@ class VolumetricQueriesMixin:
                 if support_plane_z_m is not None
                 else float(self._last_support_plane_z_m)
             )
-            stored_robot_capsules = self._last_robot_link_capsules_world
+            stored_robot_capsules = self._snapshot_robot_capsules_locked(snap)
             cur = snap.cursor
             raw_region_mems: list[tuple[str, tuple[float, float, float, float, float, float], Mapping[str, Any]]] = []
             if bool(use_merged_region_memory) and self._store._aux_region_interiors:

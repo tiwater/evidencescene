@@ -180,7 +180,7 @@ class AffordanceProposal:
 class AffordanceQueryVerdict:
     decision: str  # "ready" | "blocked" | "unknown" | "unavailable" | "insufficient_grasp_geometry" | "unreachable"
     entity_id: str
-    intent: str
+    contact_mode: str
     entity_geometry: EntityGeometry3D | None
     hollow_rim: HollowRimGeometry3D | None
     prior_consistency: PriorConsistencyVerdict

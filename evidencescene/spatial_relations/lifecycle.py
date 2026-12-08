@@ -236,13 +236,36 @@ class LifecycleRoiMixin:
                             new_edges.append(edge)
                     promoted_edges = tuple(new_edges)
 
-        if promoted_states is not None:
+        # Keep MVCC robot_states held_entity_id strictly synchronized when lifecycle leaves held_by_effector.
+        robot_states_upd: dict[str, Any] | None = None
+        if committed.state != "held_by_effector" and head.robot_states:
+            for rid_r, rstate_r in head.robot_states.items():
+                if not isinstance(rstate_r, Mapping):
+                    continue
+                effs_r = rstate_r.get("effectors")
+                if not isinstance(effs_r, Mapping):
+                    continue
+                changed_effs = False
+                new_effs_r: dict[str, Any] = {}
+                for eid_r, est_r in effs_r.items():
+                    if isinstance(est_r, Mapping) and est_r.get("held_entity_id") == eid_str:
+                        new_effs_r[str(eid_r)] = {**dict(est_r), "held_entity_id": None}
+                        changed_effs = True
+                    else:
+                        new_effs_r[str(eid_r)] = dict(est_r) if isinstance(est_r, Mapping) else est_r
+                if changed_effs:
+                    if robot_states_upd is None:
+                        robot_states_upd = {}
+                    robot_states_upd[str(rid_r)] = {**dict(rstate_r), "effectors": new_effs_r}
+
+        if promoted_states is not None or robot_states_upd is not None:
             snap = self.store.commit_bundle(
                 head.cursor,
                 entity_lifecycles={eid_str: committed},
                 entity_states_3d=promoted_states,
-                replace_entity_states_3d=True,
+                replace_entity_states_3d=promoted_states is not None,
                 relation_edges=promoted_edges,
+                robot_states=robot_states_upd,
                 cause=cause,
             )
         else:

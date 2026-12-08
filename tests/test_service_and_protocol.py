@@ -2,49 +2,52 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+import inspect
 import json
+import math
+from pathlib import Path
 import subprocess
 import sys
 import threading
 import time
+from typing import Any
 import numpy as np
 import pytest
+from scipy import ndimage
 from evidencescene import (
     CalibratedRGBDFrame,
+    ContactCheck,
+    DropSlotQueryParams,
+    EffectorState,
+    HoldEntity,
+    IngestConfig,
+    LiftEvacuationCheck,
+    PlaneHint,
+    ReachCapabilitySpec,
+    ReceptacleSpec,
+    RobotState,
     SceneClient,
     SceneCursor,
     SceneHTTPServer,
     SceneService,
+    SweptPathQuery,
+    ToolTipQuery,
+    TrackConfig,
 )
 from evidencescene.affordance import AffordanceAnalyzer
 from evidencescene.cli import main as cli_main
+from evidencescene.client import SceneHandle, SceneQueries, SceneViewer, SceneWatcher, SceneWriter
 from evidencescene.protocol import (
+    PROTOCOL_VERSION,
     InvalidRequestError,
     RevisionConflict,
     SceneAlreadyExistsError,
+    SceneCapacityError,
     SceneNotFoundError,
 )
-from evidencescene.spatial_runtime import PlaneHint
-import inspect
-from typing import Any
-from evidencescene import (
-    CalibratedRGBDFrame,
-    EvidenceSceneRuntime,
-    PlaneHint,
-    SceneClient,
-    SceneCursor,
-    SceneHTTPServer,
-    SceneService,
-)
-from evidencescene.client import SceneHandle, SceneQueries, SceneViewer, SceneWatcher, SceneWriter
-from evidencescene.protocol import PROTOCOL_VERSION, RevisionConflict, SceneCapacityError
-from dataclasses import replace
-import math
-from scipy import ndimage
-from evidencescene.client import SceneClient
-from evidencescene.service import SceneHTTPServer, SceneService
 from evidencescene.spatial_relations.geometry import _inward_inset_polygon_xy
-from evidencescene.spatial_runtime import EntityMaskHint2D, PlaneHint
+from evidencescene.spatial_runtime import EntityMaskHint2D, EvidenceSceneRuntime
 from evidencescene.volumetric import Capsule3D
 from evidencescene.volumetric.tracking_4d import _scan_workspace_clusters
 from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
@@ -188,114 +191,123 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
         # Plane 1 (Write): Camera ingests pre-action frame with plane hint & tracking enabled
         plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
         f0 = _overhead_frame(38, observation_ns=100_000_000)
-        r1 = cam_scene.writer.ingest_frames(
-            [f0],
+        ingest_cfg = IngestConfig(
             stride=1,
-            plane_hint=plane,
             enable_entity_graph=True,
             enable_clearance_field=True,
             enable_tracking=True,
+        )
+        r1 = cam_scene.writer.ingest_frames(
+            [f0],
+            config=ingest_cfg,
+            plane_hint=plane,
             transaction_id="tx-ingest-1",
         )
-        c1 = SceneCursor.from_any(r1["cursor"])
+        c1 = r1.cursor
         assert c1.revision == 1
-        assert len(r1["entity_states_3d"]) == 1
-        entity_id = next(iter(r1["entity_states_3d"].keys()))
+        assert len(r1.entity_states_3d) == 1
+        entity_id = next(iter(r1.entity_states_3d.keys()))
 
         # Idempotent retry returns identical receipt without advancing revision
         r1_dup = cam_scene.writer.ingest_frames(
             [f0],
-            stride=1,
+            config=ingest_cfg,
             plane_hint=plane,
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            enable_tracking=True,
             transaction_id="tx-ingest-1",
         )
-        assert SceneCursor.from_any(r1_dup["cursor"]) == c1
+        assert r1_dup.cursor == c1
 
         # Reusing transaction_id with different parameters raises RevisionConflict
         with pytest.raises(RevisionConflict):
             cam_scene.writer.ingest_frames(
                 [f0],
-                stride=2,
+                config=IngestConfig(stride=2),
                 plane_hint=plane,
                 transaction_id="tx-ingest-1",
             )
 
         # Plane 3 (Viewer): reads cursor-pinned surfels and paired entities
         cloud1 = viewer_scene.viewer.surfels(expected_cursor=c1)
-        assert SceneCursor.from_any(cloud1["cursor"]) == c1
-        assert cloud1["total_surfels"] > 0
+        assert cloud1.cursor == c1
+        assert cloud1.data["total_surfels"] > 0
 
         # Plane 1 (Write): Human operator binds the discovered entity; shared immediately with agent!
         bound = viewer_scene.writer.bind_entity(entity_id, "overhead", (47, 48))
-        assert bound["bound"] is not None
-        c_bound = SceneCursor.from_any(bound["cursor"])
+        assert bound.data["bound"] is not None
+        c_bound = bound.cursor
         assert c_bound.revision > c1.revision
 
-        # Plane 2 (Query): Agent queries affordance on the shared entity (strictly read-only: must NOT bump revision!)
-        aff = agent_scene.queries.entity_affordances(entity_id, intent="grasp")
-        assert aff["entity_id"] == entity_id
-        assert aff["decision"] == "ready"
-        assert len(aff["proposals"]) >= 1
+        # Plane 2 (Query): Agent queries contacts on the shared entity (strictly read-only: must NOT bump revision!)
+        aff = agent_scene.queries.propose_contacts(entity_id, contact_mode="auto")
+        assert aff.entity_id == entity_id
+        assert aff.status == "ready"
+        assert len(aff.candidates) >= 1
 
         # Tool-tip clearance directly above the block vs on the block surface
-        tip_free = agent_scene.queries.tool_tip_clearance([0.0, 0.0, 0.25], expected_cursor=c_bound)
-        assert tip_free["state"] == "observed_free"
-        swept_blocked = agent_scene.queries.swept_clearance(
-            waypoints=[[-0.02, 0.0, 0.04], [0.02, 0.0, 0.04]],
-            tool_capsule={"p0_local_m": [0.0, 0.0, 0.0], "p1_local_m": [0.0, 0.0, 0.01], "radius_m": 0.008},
+        tip_free = agent_scene.queries.check_clearance(
+            ToolTipQuery(tool_center_xyz_m=(0.0, 0.0, 0.25)),
             expected_cursor=c_bound,
         )
-        assert swept_blocked["decision"] == "blocked"
+        assert tip_free.status == "observed_free"
+        swept_blocked = agent_scene.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[-0.02, 0.0, 0.04], [0.02, 0.0, 0.04]],
+                tool_capsule={"p0_local_m": [0.0, 0.0, 0.0], "p1_local_m": [0.0, 0.0, 0.01], "radius_m": 0.008},
+            ),
+            expected_cursor=c_bound,
+        )
+        assert swept_blocked.status == "blocked"
 
         # Optimistic concurrency: stale expected_cursor MUST raise RevisionConflict carrying live head cursor
         with pytest.raises(RevisionConflict) as conflict_exc:
-            agent_scene.queries.entity_states(expected_cursor=c1)
+            agent_scene.queries.entities(expected_cursor=c1)
         assert conflict_exc.value.cursor == c_bound
 
         # Conflicting at_cursor & expected_cursor raises InvalidRequestError
         with pytest.raises(InvalidRequestError):
-            agent_scene.queries.entity_states(at_cursor=c1, expected_cursor=c_bound)
+            agent_scene.queries.entities(at_cursor=c1, expected_cursor=c_bound)
 
         # Plane 1 (Write): Block moves +8 px along world X (~+32 mm)
         f1 = _overhead_frame(46, observation_ns=200_000_000)
         r2 = cam_scene.writer.ingest_frames(
             [f1],
-            stride=1,
+            config=ingest_cfg,
             plane_hint=plane,
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            enable_tracking=True,
         )
-        c2 = SceneCursor.from_any(r2["cursor"])
+        c2 = r2.cursor
         assert c2.revision > c_bound.revision
 
         # Plane 2 (Query): Agent computes cross-revision delta across c1 -> c2 (skipping intermediate bound rev!)
-        delta = agent_scene.queries.scene_delta(c1, c2)
-        assert entity_id in delta["entity_deltas"]
-        assert delta["entity_deltas"][entity_id]["delta_class"] == "translated"
-        assert delta["entity_deltas"][entity_id]["translation_xyz_m"][0] == pytest.approx(0.030, abs=0.006)
+        delta = agent_scene.queries.changes(c1, c2)
+        assert entity_id in delta.entity_deltas
+        assert delta.entity_deltas[entity_id]["delta_class"] == "translated"
+        assert delta.entity_deltas[entity_id]["translation_xyz_m"][0] == pytest.approx(0.030, abs=0.006)
 
         # Historical point-in-time read at c1 still works while c2 is HEAD
-        hist_states = agent_scene.queries.entity_states(at_cursor=c1)
-        assert SceneCursor.from_any(hist_states["cursor"]) == c1
+        hist_states = agent_scene.queries.entities(at_cursor=c1)
+        assert hist_states.cursor == c1
 
         # Lift evacuation check: now remove block completely in f2 and verify evacuation from old site
         f2 = _overhead_frame(None, observation_ns=300_000_000)
-        r3 = cam_scene.writer.ingest_frames([f2], stride=1, plane_hint=plane, enable_entity_graph=True)
-        c3 = SceneCursor.from_any(r3["cursor"])
-        evac = agent_scene.queries.lift_evacuation(
-            [0.0, 0.0, 0.06],
-            before_cursor=c1,
-            after_cursor=c3,
+        r3 = cam_scene.writer.ingest_frames(
+            [f2],
+            config=IngestConfig(stride=1, enable_entity_graph=True),
+            plane_hint=plane,
         )
-        assert evac["state"] == "observed_free"
+        c3 = r3.cursor
+        evac = agent_scene.queries.verify(
+            LiftEvacuationCheck(
+                reference_point_xyz_m=(0.0, 0.0, 0.06),
+                before_cursor=c1,
+                after_cursor=c3,
+            )
+        )
+        assert evac.status == "observed_free"
+        assert evac.passed is True
 
         # Plane 4 (Watch): Reset scene epoch and confirm watcher gets `resnapshot_required=True`
         reset_rec = cam_scene.reset(expected_cursor=c3, reason="new_episode")
-        c_reset = SceneCursor.from_any(reset_rec["cursor"])
+        c_reset = reset_rec.cursor
         assert c_reset.epoch == 1 and c_reset.revision == 0
 
         t_watch.join(timeout=4.0)
@@ -306,7 +318,7 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
 
         # Querying pre-reset historical cursor fails closed with RevisionConflict
         with pytest.raises(RevisionConflict):
-            agent_scene.queries.entity_states(at_cursor=c1)
+            agent_scene.queries.entities(at_cursor=c1)
 
         # Close scene cleanly; subsequent access raises SceneNotFoundError
         cam_scene.close()
@@ -331,21 +343,31 @@ def test_evicted_historical_cursor_fails_closed_through_service() -> None:
     service = SceneService()
     with SceneClient.in_process(service) as client:
         scene = client.open_scene("tight_history", max_retained_rgbd_revisions=1)
-        r1 = scene.writer.ingest_frames([_overhead_frame(40, observation_ns=10)], stride=1, enable_clearance_field=False)
-        r2 = scene.writer.ingest_frames([_overhead_frame(None, observation_ns=20)], stride=1, enable_clearance_field=True)
+        r1 = scene.writer.ingest_frames(
+            [_overhead_frame(40, observation_ns=10)],
+            config=IngestConfig(stride=1, enable_clearance_field=False),
+        )
+        r2 = scene.writer.ingest_frames(
+            [_overhead_frame(None, observation_ns=20)],
+            config=IngestConfig(stride=1, enable_clearance_field=True),
+        )
         with pytest.raises(RevisionConflict):
-            scene.queries.swept_clearance(
-                waypoints=[[-0.01, 0.0, 0.04], [0.01, 0.0, 0.04]],
-                tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, 0.01], "radius_m": 0.008},
-                at_cursor=r1["cursor"],
+            scene.queries.check_clearance(
+                SweptPathQuery(
+                    waypoints=[[-0.01, 0.0, 0.04], [0.01, 0.0, 0.04]],
+                    tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, 0.01], "radius_m": 0.008},
+                ),
+                at_cursor=r1.cursor,
             )
         # Current revision remains queryable
-        verdict = scene.queries.swept_clearance(
-            waypoints=[[-0.01, 0.0, 0.04], [0.01, 0.0, 0.04]],
-            tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, 0.01], "radius_m": 0.008},
-            expected_cursor=r2["cursor"],
+        verdict = scene.queries.check_clearance(
+            SweptPathQuery(
+                waypoints=[[-0.01, 0.0, 0.04], [0.01, 0.0, 0.04]],
+                tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, 0.01], "radius_m": 0.008},
+            ),
+            expected_cursor=r2.cursor,
         )
-        assert verdict["decision"] == "clear"
+        assert verdict.status == "clear"
     service.shutdown()
 
 
@@ -484,78 +506,83 @@ def test_phase1_signature_and_default_contract_freeze() -> None:
     p3 = PlaneHint(offset_m=-0.75)
     assert p3.height_z_m == pytest.approx(0.75)
 
-    # 3. verify_contact defaults match EvidenceSceneRuntime exactly (0.022 / 0.028)
+    # 3. Runtime verify_contact defaults match ContactCheck exactly (0.022 / 0.028)
     rt_sig = inspect.signature(EvidenceSceneRuntime.verify_contact)
-    q_sig = inspect.signature(SceneQueries.verify_contact)
-    assert q_sig.parameters["surface_tol_m"].default == rt_sig.parameters["surface_tol_m"].default == 0.022
-    assert q_sig.parameters["free_margin_m"].default == rt_sig.parameters["free_margin_m"].default == 0.028
+    chk_default = ContactCheck(contact={})
+    assert rt_sig.parameters["surface_tol_m"].default == chk_default.surface_tol_m == 0.022
+    assert rt_sig.parameters["free_margin_m"].default == chk_default.free_margin_m == 0.028
+    verify_sig = inspect.signature(SceneQueries.verify)
+    assert "check" in verify_sig.parameters
 
-    # 4. Frozen four-plane & SceneHandle public API surface
-    for name in (
+    # 4. Locked v0.13.0 orthogonal four-plane & SceneHandle public API surface (zero **options)
+    expected_writer = {
+        "upsert_robot",
+        "update_robot",
         "ingest_frames",
         "track_step",
-        "select_surface_target",
+        "update_region_memory",
         "bind_entity",
-        "register_region",
-        "publish_entity_lifecycle",
-        "mark_entity_held",
-        "mark_entity_released",
-        "mark_entity_relocated",
-        "register_affordance_anchor",
-        "clear_affordance_anchors",
-        "register_affordance_prior",
-        "register_prismatic_fixture",
-        "register_revolute_fixture",
-        "pin_cursor",
-        "unpin_cursor",
-    ):
-        assert hasattr(SceneWriter, name), f"Missing SceneWriter.{name}"
+        "update_entity",
+        "upsert_receptacle",
+        "upsert_fixture",
+        "select_surface_target",
+    }
+    actual_writer = {m for m in dir(SceneWriter) if not m.startswith("_")}
+    assert actual_writer == expected_writer
 
-    for name in (
+    expected_queries = {
         "snapshot",
-        "entity_states",
-        "entity_lifecycles",
-        "entity_track",
+        "entities",
+        "query_pixels",
+        "observe_roi",
         "align_vo_frame",
-        "scene_delta",
-        "local_roi_change",
-        "swept_clearance",
-        "tool_tip_clearance",
-        "lift_evacuation",
-        "bimodal_foreground",
-        "precision_feature",
-        "mating_alignment",
-        "verify_contact",
-        "surface_continuity",
-        "entity_separation",
-        "grasp_retention",
-        "region_containment",
-        "free_space_in_region",
-        "free_space_in_subregion",
-        "approach_clearance",
-        "grasp_geometry",
-        "entity_affordances",
-        "discover_prior_candidates",
-        "prismatic_articulation",
-        "revolute_articulation",
-        "assess_spatial_requirements",
-        "revalidate_spatial_requirements",
-        "evaluate_viewpoints",
-        "release_assessment",
-    ):
-        assert hasattr(SceneQueries, name), f"Missing SceneQueries.{name}"
+        "changes",
+        "check_clearance",
+        "propose_contacts",
+        "propose_drop_slots",
+        "query_articulation",
+        "verify",
+        "measure_precision",
+    }
+    actual_queries = {m for m in dir(SceneQueries) if not m.startswith("_")}
+    assert actual_queries == expected_queries
 
-    for name in ("snapshot", "surfels", "surface_target_view", "views_metadata", "project_active_entities"):
-        assert hasattr(SceneViewer, name), f"Missing SceneViewer.{name}"
+    expected_viewer = {
+        "snapshot",
+        "surfels",
+        "surface_target_view",
+        "views_metadata",
+        "project_active_entities",
+        "observe_roi",
+    }
+    actual_viewer = {m for m in dir(SceneViewer) if not m.startswith("_")}
+    assert actual_viewer == expected_viewer
 
-    for name in ("changes_since", "wait_for_changes", "watch"):
-        assert hasattr(SceneWatcher, name), f"Missing SceneWatcher.{name}"
+    expected_watcher = {"changes_since", "wait_for_changes", "watch"}
+    actual_watcher = {m for m in dir(SceneWatcher) if not m.startswith("_")}
+    assert actual_watcher == expected_watcher
 
-    for name in ("info", "pin_cursor", "unpin_cursor", "pinned_cursors", "reset", "close"):
-        assert hasattr(SceneHandle, name), f"Missing SceneHandle.{name}"
+    expected_handle = {"scene_id", "cursor", "info", "pin_cursor", "unpin_cursor", "pinned_cursors", "reset", "close"}
+    actual_handle = {m for m in dir(SceneHandle) if not m.startswith("_")}
+    assert actual_handle == expected_handle
 
-    assert "effector_pose_se3" in inspect.signature(SceneWriter.mark_entity_held).parameters
-    assert "exclude_support_plane_m" in inspect.signature(SceneQueries.swept_clearance).parameters
+    # Zero **options / **kwargs escape hatches on any public plane method
+    for cls in (SceneWriter, SceneQueries, SceneViewer, SceneWatcher, SceneHandle):
+        for m_name in dir(cls):
+            if m_name.startswith("_"):
+                continue
+            member = getattr(cls, m_name)
+            if callable(member):
+                sig = inspect.signature(member)
+                for p_name, param in sig.parameters.items():
+                    assert param.kind != inspect.Parameter.VAR_KEYWORD, (
+                        f"{cls.__name__}.{m_name} must not accept **{p_name}"
+                    )
+
+    assert hasattr(HoldEntity(), "effector_pose_se3")
+    sw_default = SweptPathQuery(waypoints=())
+    assert hasattr(sw_default, "exclude_support_plane_m")
+    assert sw_default.held_obb == "auto"
 
 
 @pytest.mark.parametrize("mode", ["in_process", "http_shm", "http_binary"])
@@ -583,29 +610,33 @@ def test_phase1_align_vo_envelope_reference_poses_and_best_proposal(mode: str) -
         )
         r1 = scene.writer.ingest_frames(
             [f0],
-            stride=1,
+            config=IngestConfig(
+                stride=1,
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+            ),
             plane_hint={"height_z_m": 0.12, "owner_id": "tabletop"},
-            effector_poses_world={"gripper": T_ee.tolist()},
-            enable_entity_graph=True,
-            enable_clearance_field=True,
+            robot_state=RobotState(
+                effectors={"gripper": EffectorState(pose_se3=T_ee.tolist())},
+            ),
         )
-        c1 = SceneCursor.from_any(r1["cursor"])
-        assert r1["support_plane_z_m"] == pytest.approx(0.12, abs=1e-4)
-        assert r1["reference_poses_xyz_m"]["gripper"] == pytest.approx([0.05, -0.02, 0.22], abs=1e-5)
+        c1 = r1.cursor
+        assert r1.support_plane_z_m == pytest.approx(0.12, abs=1e-4)
+        assert r1.reference_poses_xyz_m["gripper"] == pytest.approx([0.05, -0.02, 0.22], abs=1e-5)
 
         # Public viewer.views_metadata exposes retained historical reference poses & supporting observations
         vmeta = scene.viewer.views_metadata(at_cursor=c1)
-        assert vmeta["camera_ids"] == ["overhead"]
-        assert vmeta["reference_poses_xyz_m"]["gripper"] == pytest.approx([0.05, -0.02, 0.22], abs=1e-5)
-        assert vmeta["support_plane_z_m"] == pytest.approx(0.12, abs=1e-4)
-        assert "overhead" in vmeta["supporting"]
+        assert vmeta.data["camera_ids"] == ["overhead"]
+        assert vmeta.data["reference_poses_xyz_m"]["gripper"] == pytest.approx([0.05, -0.02, 0.22], abs=1e-5)
+        assert vmeta.data["support_plane_z_m"] == pytest.approx(0.12, abs=1e-4)
+        assert "overhead" in vmeta.data["supporting"]
 
-        # Item 1: align_vo_frame over Local / SHM / Binary + canonical envelope
+        # Item 1: align_vo_frame over Local / SHM / Binary + canonical typed receipt
         vo_known = scene.queries.align_vo_frame(f0, expected_cursor=c1)
-        assert vo_known["decision"] == "aligned"
-        assert vo_known["method"] == "known_extrinsics"
-        assert SceneCursor.from_any(vo_known["cursor"]) == c1
-        assert vo_known["protocol_version"] == PROTOCOL_VERSION
+        assert vo_known.status == "aligned"
+        assert vo_known.accepted is True
+        assert vo_known.method == "known_extrinsics"
+        assert vo_known.cursor == c1
 
         f_blank = _overhead_scene_frame(
             boxes=[],
@@ -615,43 +646,46 @@ def test_phase1_align_vo_envelope_reference_poses_and_best_proposal(mode: str) -
             pose_source="unknown",
         )
         vo_abstain = scene.queries.align_vo_frame(f_blank, expected_cursor=c1)
-        assert vo_abstain["decision"] == "abstained"
-        assert vo_abstain["method"] == "abstained"
-        assert "reason" in vo_abstain and vo_abstain["protocol_version"] == PROTOCOL_VERSION
+        assert vo_abstain.status == "abstained"
+        assert vo_abstain.accepted is False
+        assert vo_abstain.method == "abstained"
+        assert vo_abstain.reason
 
         # Item 6: Semantic bind_entity atomically promotes anonymous obj_0 -> "red_block" (no zombie obj_0!)
-        assert "obj_0" in r1["entity_states_3d"]
+        assert "obj_0" in r1.entity_states_3d
         bound = scene.writer.bind_entity("red_block", "overhead", (47, 48))
-        assert bound["bound"] is not None
-        c_bound = SceneCursor.from_any(bound["cursor"])
-        states_after_bind = scene.queries.entity_states(expected_cursor=c_bound)
-        assert "red_block" in states_after_bind["entity_states_3d"]
-        assert "obj_0" not in states_after_bind["entity_states_3d"]
+        assert bound.data["bound"] is not None
+        c_bound = bound.cursor
+        states_after_bind = scene.queries.entities(expected_cursor=c_bound)
+        assert "red_block" in states_after_bind.entity_states_3d
+        assert "obj_0" not in states_after_bind.entity_states_3d
 
-        # Item 3: Unified response envelope & best_proposal on entity_affordances
-        aff = scene.queries.entity_affordances("red_block", intent="grasp", expected_cursor=c_bound)
-        assert aff["decision"] == "ready"
-        assert aff["best_proposal"] is not None
-        assert aff["best_proposal"] == aff["proposals"][0]
-        assert SceneCursor.from_any(aff["cursor"]) == c_bound
-        assert aff["protocol_version"] == PROTOCOL_VERSION
-        assert aff["contract_version"] == PROTOCOL_VERSION
+        # Item 3: Unified typed receipt & best_candidate on propose_contacts
+        aff = scene.queries.propose_contacts("red_block", contact_mode="auto", expected_cursor=c_bound)
+        assert aff.status == "ready"
+        assert aff.best_candidate is not None
+        assert aff.best_candidate == aff.candidates[0]
+        assert aff.cursor == c_bound
 
-        # Unified envelope across tool_tip_clearance, verify_contact, swept_clearance
-        tip = scene.queries.tool_tip_clearance([0.0, 0.0, 0.35], expected_cursor=c_bound)
-        assert tip["decision"] == tip["state"] == "observed_free"
-        assert SceneCursor.from_any(tip["cursor"]) == c_bound
-        assert tip["protocol_version"] == PROTOCOL_VERSION
-        assert tip["contract_version"] == "tool_tip_clearance.v1"
-
-        contact = scene.queries.verify_contact(
-            {"contact_point_xyz_m": [0.0, 0.0, 0.18], "post_stop_state": "sustained_preload"},
+        # Unified receipts across check_clearance(ToolTipQuery) and verify(ContactCheck)
+        tip = scene.queries.check_clearance(
+            ToolTipQuery(tool_center_xyz_m=(0.0, 0.0, 0.35)),
             expected_cursor=c_bound,
         )
-        assert contact["decision"] == contact["verdict"]
-        assert SceneCursor.from_any(contact["cursor"]) == c_bound
-        assert contact["protocol_version"] == PROTOCOL_VERSION
-        assert contact["contract_version"] == "evidencescene.contact_verification.v1"
+        assert tip.status == "observed_free"
+        assert tip.cursor == c_bound
+        assert tip.data["contract_version"] == "tool_tip_clearance.v1"
+
+        contact = scene.queries.verify(
+            ContactCheck(
+                contact={"contact_point_xyz_m": [0.0, 0.0, 0.18], "post_stop_state": "sustained_preload"},
+            ),
+            expected_cursor=c_bound,
+        )
+        assert contact.kind == "contact"
+        assert contact.status == contact.details["verdict"]
+        assert contact.cursor == c_bound
+        assert contact.details["contract_version"] == "evidencescene.contact_verification.v1"
 
         client.close()
     finally:
@@ -674,42 +708,44 @@ def test_phase1_pin_and_unpin_cursor_protects_long_horizon_milestones() -> None:
             )
             r1 = scene.writer.ingest_frames(
                 [_overhead_scene_frame([((36, 60, 38, 56), 0.06, (210, 55, 45))], observation_ns=10)],
-                stride=1,
-                enable_clearance_field=True,
+                config=IngestConfig(stride=1, enable_clearance_field=True),
             )
-            c1 = SceneCursor.from_any(r1["cursor"])
+            c1 = r1.cursor
             pin1 = scene.pin_cursor(c1, label="pre_grasp")
-            assert pin1["pinned"] is True and pin1["pinned_count"] == 1
+            assert pin1.data["pinned"] is True and pin1.data["pinned_count"] == 1
 
             # Ingest 5 additional distinct revisions (exceeding max_retained_rgbd_revisions=2)
             cursors: list[SceneCursor] = [c1]
             for i in range(1, 6):
                 ri = scene.writer.ingest_frames(
                     [_overhead_scene_frame([((36, 60, 38 + i * 2, 56 + i * 2), 0.06, (210, 55, 45))], observation_ns=10 + i * 10)],
-                    stride=1,
-                    enable_clearance_field=True,
+                    config=IngestConfig(stride=1, enable_clearance_field=True),
                 )
-                cursors.append(SceneCursor.from_any(ri["cursor"]))
+                cursors.append(ri.cursor)
 
             # Unpinned early cursor c2 WAS evicted (fails closed!)
             with pytest.raises(RevisionConflict):
-                scene.queries.swept_clearance(
-                    waypoints=[[-0.01, 0.0, 0.04], [0.01, 0.0, 0.04]],
-                    tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, 0.01], "radius_m": 0.008},
+                scene.queries.check_clearance(
+                    SweptPathQuery(
+                        waypoints=[[-0.01, 0.0, 0.04], [0.01, 0.0, 0.04]],
+                        tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, 0.01], "radius_m": 0.008},
+                    ),
                     at_cursor=cursors[1],
                 )
 
             # Pinned milestone c1 SURVIVED eviction across Store + RGB-D pool + ClearanceField!
-            hist_states = scene.queries.entity_states(at_cursor=c1)
-            assert SceneCursor.from_any(hist_states["cursor"]) == c1
-            hist_cf = scene.queries.swept_clearance(
-                waypoints=[[-0.01, 0.0, 0.04], [0.01, 0.0, 0.04]],
-                tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, 0.01], "radius_m": 0.008},
+            hist_states = scene.queries.entities(at_cursor=c1)
+            assert hist_states.cursor == c1
+            hist_cf = scene.queries.check_clearance(
+                SweptPathQuery(
+                    waypoints=[[-0.01, 0.0, 0.04], [0.01, 0.0, 0.04]],
+                    tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, 0.01], "radius_m": 0.008},
+                ),
                 at_cursor=c1,
             )
-            assert hist_cf["decision"] == "blocked"
-            delta = scene.queries.scene_delta(c1, cursors[-1])
-            assert delta["entity_deltas"]
+            assert hist_cf.status == "blocked"
+            delta = scene.queries.changes(c1, cursors[-1])
+            assert delta.entity_deltas
 
             # Bounded pin limit enforced (max_pinned_cursors=2)
             scene.pin_cursor(cursors[-1], label="post_move")
@@ -719,7 +755,7 @@ def test_phase1_pin_and_unpin_cursor_protects_long_horizon_milestones() -> None:
 
             # Unpinning frees slot and clears cleanly on reset
             unp = scene.unpin_cursor(c1)
-            assert unp["unpinned"] is True and unp["pinned_count"] == 1
+            assert unp.data["unpinned"] is True and unp.data["pinned_count"] == 1
             scene.reset()
             assert scene.pinned_cursors() == []
     finally:
@@ -737,30 +773,30 @@ def test_phase1_swept_clearance_exclude_support_plane_and_auto_held_obb() -> Non
             f_empty = _overhead_scene_frame(boxes=[], table_z=0.0, cam_z=0.60, observation_ns=10)
             r_empty = scene.writer.ingest_frames(
                 [f_empty],
-                stride=1,
+                config=IngestConfig(stride=1, enable_clearance_field=True),
                 plane_hint=PlaneHint.horizontal(0.0),
-                enable_clearance_field=True,
             )
             capsule = {"p0_local_m": [0.0, 0.0, 0.0], "p1_local_m": [0.0, 0.0, 0.03], "radius_m": 0.008}
             descent_wps = [[0.0, 0.0, 0.12], [0.0, 0.0, 0.006]]
 
             # Without support-plane exclusion: tabletop voxels block the descent
-            v_default = scene.queries.swept_clearance(
-                descent_wps,
-                capsule,
-                expected_cursor=r_empty["cursor"],
+            v_default = scene.queries.check_clearance(
+                SweptPathQuery(waypoints=descent_wps, tool_capsule=capsule),
+                expected_cursor=r_empty.cursor,
             )
-            assert v_default["decision"] == "blocked"
+            assert v_default.status == "blocked"
 
             # With exclude_support_plane_m=0.010: bare tabletop voxels are excluded -> CLEAR!
-            v_clear = scene.queries.swept_clearance(
-                descent_wps,
-                capsule,
-                exclude_support_plane_m=0.010,
-                expected_cursor=r_empty["cursor"],
+            v_clear = scene.queries.check_clearance(
+                SweptPathQuery(
+                    waypoints=descent_wps,
+                    tool_capsule=capsule,
+                    exclude_support_plane_m=0.010,
+                ),
+                expected_cursor=r_empty.cursor,
             )
-            assert v_clear["decision"] == "clear"
-            assert v_clear["metrics"]["excluded_support_voxel_count"] > 0
+            assert v_clear.status == "clear"
+            assert v_clear.metrics["excluded_support_voxel_count"] > 0
 
             # 2. Place a 6 cm block on the tabletop + a second tall obstacle to the right (+X)
             f_two = _overhead_scene_frame(
@@ -774,33 +810,35 @@ def test_phase1_swept_clearance_exclude_support_plane_and_auto_held_obb() -> Non
             )
             r_two = scene.writer.ingest_frames(
                 [f_two],
-                stride=1,
+                config=IngestConfig(stride=1, enable_entity_graph=True, enable_clearance_field=True),
                 plane_hint=PlaneHint.horizontal(0.0),
-                enable_entity_graph=True,
-                enable_clearance_field=True,
             )
             # Even with exclude_support_plane_m=0.010, descending onto the obstacle STILL blocks!
-            v_obs = scene.queries.swept_clearance(
-                [[0.08, 0.0, 0.20], [0.08, 0.0, 0.08]],
-                capsule,
-                exclude_support_plane_m=0.010,
-                expected_cursor=r_two["cursor"],
+            v_obs = scene.queries.check_clearance(
+                SweptPathQuery(
+                    waypoints=[[0.08, 0.0, 0.20], [0.08, 0.0, 0.08]],
+                    tool_capsule=capsule,
+                    exclude_support_plane_m=0.010,
+                ),
+                expected_cursor=r_two.cursor,
             )
-            assert v_obs["decision"] == "blocked"
+            assert v_obs.status == "blocked"
 
             # 3. Bind left block as semantic "held_cube", mark held with effector_pose_se3, and test held_obb="auto"
             bound = scene.writer.bind_entity("held_cube", "overhead", (32, 48))
-            assert bound["bound"] is not None
-            held_xyz = bound["bound"]["world_xyz_m"]
+            assert bound.data["bound"] is not None
+            held_xyz = bound.data["bound"]["world_xyz_m"]
             # Gripper grasps from slightly above the left block's top center (creating a downward lever arm)
             T_ee = np.eye(4, dtype=np.float64)
             T_ee[:3, 3] = [held_xyz[0], held_xyz[1], held_xyz[2] + 0.02]
-            held_rec = scene.writer.mark_entity_held(
+            held_rec = scene.writer.update_entity(
                 "held_cube",
-                effector_id="panda_hand",
-                effector_pose_se3=T_ee.tolist(),
+                HoldEntity(
+                    effector_id="panda_hand",
+                    effector_pose_se3=T_ee.tolist(),
+                ),
             )
-            assert "held_obb_tool_local" in held_rec["lifecycle"]["metrics"]
+            assert "held_obb_tool_local" in held_rec.data["lifecycle"]["metrics"]
 
             # Sweep gripper high above the right obstacle (gripper itself clears z=0.17,
             # but carried held_cube hanging below tool hits the 0.14m obstacle!)
@@ -809,14 +847,17 @@ def test_phase1_swept_clearance_exclude_support_plane_and_auto_held_obb() -> Non
             T_mid[:3, 3] = [held_xyz[0], held_xyz[1], 0.17]
             T_end = np.eye(4, dtype=np.float64)
             T_end[:3, 3] = [0.08, 0.0, 0.17]
-            v_auto_held = scene.queries.swept_clearance(
-                [T_start.tolist(), T_mid.tolist(), T_end.tolist()],
-                {"p0_local_m": [0.0, 0.0, 0.0], "p1_local_m": [0.0, 0.0, 0.02], "radius_m": 0.008},
-                held_obb="auto",
-                exclude_support_plane_m=0.010,
+            v_auto_held = scene.queries.check_clearance(
+                SweptPathQuery(
+                    waypoints=[T_start.tolist(), T_mid.tolist(), T_end.tolist()],
+                    tool_capsule={"p0_local_m": [0.0, 0.0, 0.0], "p1_local_m": [0.0, 0.0, 0.02], "radius_m": 0.008},
+                    held_obb="auto",
+                    exclude_support_plane_m=0.010,
+                ),
+                effector_id="panda_hand",
             )
-            assert v_auto_held["metrics"]["auto_held_obb_entity_id"] == "held_cube"
-            assert v_auto_held["decision"] == "blocked"
+            assert v_auto_held.metrics["auto_held_obb_entity_id"] == "held_cube"
+            assert v_auto_held.status == "blocked"
     finally:
         service.shutdown()
 
@@ -847,7 +888,11 @@ def test_query_pixels_calibrated_world_xyz_normals_validity_and_http_parity():
         d0 = f0.depth_m.copy()
         d0[98:103, 138:143] = 0.0
         f0 = replace(f0, depth_m=d0)
-        r0 = scene.writer.ingest_frames([f0], plane_hint=PlaneHint.horizontal(0.0), stride=1)
+        r0 = scene.writer.ingest_frames(
+            [f0],
+            config=IngestConfig(stride=1),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
 
         # Find a clean table pixel and a clean box-top pixel
         vs_b, us_b = np.where(masks0["box"])
@@ -863,11 +908,11 @@ def test_query_pixels_calibrated_world_xyz_normals_validity_and_http_parity():
                 {"camera_id": "cam0", "u": 999, "v": 10, "patch_radius_px": 2},
                 {"camera_id": "missing_cam", "u": 40, "v": 40, "patch_radius_px": 2},
             ],
-            cursor=r0["cursor"],
+            at_cursor=r0.cursor,
         )
-        assert res["query_count"] == 6
-        assert res["valid_count"] == 2
-        q_tbl, q_box, q_inv, q_exc, q_oob, q_miss = res["results"]
+        assert res.query_count == 6
+        assert res.valid_count == 2
+        q_tbl, q_box, q_inv, q_exc, q_oob, q_miss = res.results
 
         # Table pixel: z ~ 0.0, normal ~ (0, 0, +1)
         assert q_tbl["validity"] == "valid"
@@ -922,90 +967,82 @@ def test_consolidated_wire_kwargs_parity_across_http_binary_and_shm(use_shm: boo
         arm_cap = Capsule3D((0.35, 0.35, 0.10), (0.35, 0.35, 0.30), 0.03)
         res_ing = sc_rem.writer.ingest_frames(
             [f0],
+            config=IngestConfig(
+                entity_graph_mode="hybrid",
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+                enable_tracking=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
+            robot_state=RobotState(link_capsules_world=(arm_cap,)),
             mask_hints=[EntityMaskHint2D("cam0", mask_bool_hw=masks0["item"], entity_id_hint="item")],
-            entity_graph_mode="hybrid",
-            anti_split_3d="annotate",
-            robot_link_capsules_world=[arm_cap],
-            enable_entity_graph=True,
-            enable_clearance_field=True,
-            enable_tracking=True,
         )
-        assert res_ing["cursor"]["revision"] >= 1
+        assert res_ing.cursor.revision >= 1
 
         # Register receptacle (union_with_bounds=False default) & verify drop_slots with item_yaw_rad
-        sc_rem.writer.register_receptacle(
-            "tray",
-            bounds_xy_m=(-0.16, 0.16, -0.11, 0.11),
-            mode="container",
-            union_with_bounds=False,
+        sc_rem.writer.upsert_receptacle(
+            ReceptacleSpec(
+                receptacle_id="tray",
+                bounds_xy_m=(-0.16, 0.16, -0.11, 0.11),
+                mode="container",
+                union_with_bounds=False,
+            )
         )
-        ds_rem = sc_rem.queries.propose_drop_slots(
-            "tray",
-            item_footprint_xy_m=(0.08, 0.04),
+        drop_params = DropSlotQueryParams(
             item_yaw_rad=0.0,
             packing_mode="balanced",
             allow_tight_fallback=True,
         )
-        ds_loc = sc_loc.queries.propose_drop_slots(
-            "tray",
-            item_footprint_xy_m=(0.08, 0.04),
-            item_yaw_rad=0.0,
-            packing_mode="balanced",
-            allow_tight_fallback=True,
-        )
-        assert ds_rem["decision"] == ds_loc["decision"]
-        assert len(ds_rem["slots"]) == len(ds_loc["slots"])
+        ds_rem = sc_rem.queries.propose_drop_slots("tray", item=(0.08, 0.04), spec=drop_params)
+        ds_loc = sc_loc.queries.propose_drop_slots("tray", item=(0.08, 0.04), spec=drop_params)
+        assert ds_rem.status == ds_loc.status
+        assert len(ds_rem.slots) == len(ds_loc.slots)
 
-        # Entity affordances with preferred_reach_range_m + canonical intent
-        aff_rem = sc_rem.queries.entity_affordances(
-            "item",
-            intent="pick",
+        # Contact proposals with preferred_reach_range_m + geometric contact_mode
+        reach_spec = ReachCapabilitySpec(
             base_xy_m=(0.0, -0.45),
             r_vertical_max_m=0.75,
             preferred_reach_range_m=(0.25, 0.65),
         )
-        aff_loc = sc_loc.queries.entity_affordances(
+        aff_rem = sc_rem.queries.propose_contacts(
             "item",
-            intent="pick",
-            base_xy_m=(0.0, -0.45),
-            r_vertical_max_m=0.75,
-            preferred_reach_range_m=(0.25, 0.65),
+            contact_mode="antipodal",
+            reach_override=reach_spec,
         )
-        assert aff_rem["decision"] == aff_loc["decision"]
+        aff_loc = sc_loc.queries.propose_contacts(
+            "item",
+            contact_mode="antipodal",
+            reach_override=reach_spec,
+        )
+        assert aff_rem.status == aff_loc.status
 
-        # Swept clearance with exclude_goal_radius_m & robot_link_capsules_world
+        # Swept clearance with exclude_goal_radius_m & MVCC RobotState link capsules
         tool_cap = Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.06), 0.015)
-        sw_rem = sc_rem.queries.swept_clearance(
-            [[0.0, -0.05, 0.22], [0.0, 0.05, 0.22]],
-            tool_cap,
+        sw_query = SweptPathQuery(
+            waypoints=[[0.0, -0.05, 0.22], [0.0, 0.05, 0.22]],
+            tool_capsule=tool_cap,
             exclude_goal_radius_m=0.04,
-            robot_link_capsules_world=[arm_cap],
         )
-        sw_loc = sc_loc.queries.swept_clearance(
-            [[0.0, -0.05, 0.22], [0.0, 0.05, 0.22]],
-            tool_cap,
-            exclude_goal_radius_m=0.04,
-            robot_link_capsules_world=[arm_cap],
-        )
-        assert sw_rem["decision"] == sw_loc["decision"]
+        sw_rem = sc_rem.queries.check_clearance(sw_query)
+        sw_loc = sc_loc.queries.check_clearance(sw_query)
+        assert sw_rem.status == sw_loc.status
 
         # query_pixels, observe_roi, and query_articulation HTTP wire parity
         px_rem = sc_rem.queries.query_pixels([{"camera_id": "cam0", "u": 80, "v": 60, "patch_radius_px": 2}])
         px_loc = sc_loc.queries.query_pixels([{"camera_id": "cam0", "u": 80, "v": 60, "patch_radius_px": 2}])
-        assert px_rem["status"] == "ok" and px_rem["results"] == px_loc["results"]
+        assert px_rem.status == "ok" and px_rem.results == px_loc.results
 
         roi_rem = sc_rem.queries.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
         roi_loc = sc_loc.queries.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
-        assert roi_rem["status"] == "ok" and roi_rem["crop_intrinsics_3x3"] == roi_loc["crop_intrinsics_3x3"]
+        assert roi_rem.status == "ok" and roi_rem.crop_intrinsics_3x3 == roi_loc.crop_intrinsics_3x3
         roi_view_rem = sc_rem.viewer.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
-        assert roi_view_rem["status"] == "ok" and isinstance(roi_view_rem["rgb_png_b64"], str)
+        assert roi_view_rem.status == "ok" and isinstance(roi_view_rem.rgb_png_b64, str)
 
         art_rem = sc_rem.queries.query_articulation("box0", kind="prismatic")
         art_loc = sc_loc.queries.query_articulation("box0", kind="prismatic")
-        assert art_rem["status"] == "ok" and art_rem["kind"] == art_loc["kind"] and art_rem["decision"] == art_loc["decision"]
+        assert art_rem.status == art_loc.status and art_rem.kind == art_loc.kind and art_rem.state == art_loc.state
 
-        # Ephemeral track_step_fast parity
+        # Ephemeral track_step(config=TrackConfig(fast=True)) parity
         f1, _ = render_box_scene_rgbd(
             camera_id="cam0",
             cam_pos=(0.0, -0.58, 0.62),
@@ -1013,8 +1050,8 @@ def test_consolidated_wire_kwargs_parity_across_http_binary_and_shm(use_shm: boo
             boxes=boxes,
             observation_ns=1_050_000_000,
         )
-        tf = sc_rem.writer.track_step_fast([f1])
-        assert tf["cursor"]["revision"] >= res_ing["cursor"]["revision"]
+        tf = sc_rem.writer.track_step([f1], config=TrackConfig(fast=True))
+        assert tf.cursor.revision >= res_ing.cursor.revision
 
 
 def test_query_pixels_cursor_without_scene_id_status_entity_id_and_height_above_support() -> None:
@@ -1033,13 +1070,12 @@ def test_query_pixels_cursor_without_scene_id_status_entity_id_and_height_above_
         )
         r0 = scene.writer.ingest_frames(
             [f0],
+            config=IngestConfig(enable_entity_graph=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="cam_head", mask_bool_hw=masks0["red_cube"], entity_id_hint="red_cube")],
-            enable_entity_graph=True,
-            stride=1,
         )
         # Shorthand cursor omitting scene_id MUST work without KeyError!
-        short_cur = {"epoch": r0["cursor"]["epoch"], "revision": r0["cursor"]["revision"]}
+        short_cur = {"epoch": r0.cursor.epoch, "revision": r0.cursor.revision}
         ys, xs = np.nonzero(masks0["red_cube"])
         u_obj, v_obj = int(np.median(xs)), int(np.median(ys))
 
@@ -1050,9 +1086,9 @@ def test_query_pixels_cursor_without_scene_id_status_entity_id_and_height_above_
             ],
             at_cursor=short_cur,
         )
-        assert res["status"] == "ok", res
-        assert res["support_plane_z_m"] == pytest.approx(0.0, abs=1e-3)
-        p_ok, p_oob = res["results"]
+        assert res.status == "ok", res
+        assert res.support_plane_z_m == pytest.approx(0.0, abs=1e-3)
+        p_ok, p_oob = res.results
         assert p_ok["validity"] == "valid", p_ok
         assert p_ok["entity_id"] == "red_cube", p_ok
         assert p_ok["height_above_support_m"] is not None and p_ok["height_above_support_m"] > 0.02
@@ -1083,40 +1119,40 @@ def test_observe_roi_query_and_viewer_intrinsics_depth_quantiles_entities_and_pn
         )
         r0 = scene.writer.ingest_frames(
             [f0],
+            config=IngestConfig(enable_entity_graph=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="cam_head", mask_bool_hw=masks0["mug"], entity_id_hint="mug")],
-            enable_entity_graph=True,
-            stride=1,
         )
-        short_cur = {"epoch": r0["cursor"]["epoch"], "revision": r0["cursor"]["revision"]}
+        short_cur = {"epoch": r0.cursor.epoch, "revision": r0.cursor.revision}
 
         q_roi = scene.queries.observe_roi("cam_head", bbox_px=[40, 20, 120, 100], zoom=2.0, at_cursor=short_cur)
-        assert q_roi["status"] == "ok", q_roi
-        assert q_roi["bbox_px"] == [40, 20, 120, 100]
-        assert q_roi["crop_size_hw"] == [160, 160]
-        assert q_roi["valid_depth_fraction"] > 0.90
-        assert q_roi["depth_quantiles_m"] is not None and q_roi["depth_quantiles_m"]["p50"] > 0.3
-        assert q_roi["rgb_png_b64"] is None
-        assert any(e["entity_id"] == "mug" for e in q_roi["entities_in_roi"]), q_roi["entities_in_roi"]
+        assert q_roi.status == "ok", q_roi
+        assert q_roi.bbox_px == (40.0, 20.0, 120.0, 100.0)
+        assert q_roi.crop_size_hw == (160, 160)
+        assert q_roi.valid_depth_fraction > 0.90
+        assert q_roi.depth_quantiles_m is not None and q_roi.depth_quantiles_m["p50"] > 0.3
+        assert q_roi.rgb_png_b64 is None
+        assert any(e["entity_id"] == "mug" for e in q_roi.entities_in_roi), q_roi.entities_in_roi
         fx0, fy0, cx0, cy0 = f0.intrinsics_tuple
-        K_crop = q_roi["crop_intrinsics_3x3"]
+        K_crop = q_roi.crop_intrinsics_3x3
+        assert K_crop is not None
         assert K_crop[0][0] == pytest.approx(float(fx0) * 2.0, rel=1e-4)
         assert K_crop[0][2] == pytest.approx((float(cx0) - 40.0) * 2.0, rel=1e-4)
 
         v_roi = scene.viewer.observe_roi("cam_head", bbox_px=[40, 20, 120, 100], zoom=2.0, at_cursor=short_cur)
-        assert v_roi["status"] == "ok" and isinstance(v_roi["rgb_png_b64"], str)
-        raw_png = base64.b64decode(v_roi["rgb_png_b64"])
+        assert v_roi.status == "ok" and isinstance(v_roi.rgb_png_b64, str)
+        raw_png = base64.b64decode(v_roi.rgb_png_b64)
         img = cv2.imdecode(np.frombuffer(raw_png, dtype=np.uint8), cv2.IMREAD_COLOR)
         assert img is not None and img.shape[:2] == (160, 160)
 
         missing = scene.queries.observe_roi("no_such_cam")
-        assert missing["status"] == "camera_not_found"
+        assert missing.status == "camera_not_found"
     finally:
         svc.shutdown()
 
 
 def test_entity_states_top_level_label_ambiguity_support_plane_and_camera_ids() -> None:
-    """entity_states exposes top-level support_plane_z_m, camera_ids, ambiguous_entity_ids, and per-entity label_ambiguity."""
+    """entities exposes top-level support_plane_z_m, camera_ids, ambiguous_entity_ids, and per-entity label_ambiguity."""
     svc, _, scene = open_in_process_scene("ent_states_meta")
     try:
         boxes = [
@@ -1139,23 +1175,23 @@ def test_entity_states_top_level_label_ambiguity_support_plane_and_camera_ids() 
 
         scene.writer.ingest_frames(
             [f0],
+            config=IngestConfig(
+                enable_entity_graph=True,
+                stride=1,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_left, entity_id_hint="spoon_a"),
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_right, entity_id_hint="spoon_b"),
             ],
-            anti_split_3d="annotate",
-            enable_entity_graph=True,
-            stride=1,
         )
-        es = scene.queries.entity_states()
-        assert es["support_plane_z_m"] == pytest.approx(0.0, abs=1e-3)
-        assert es["camera_ids"] == ["cam_top"]
-        assert "ambiguous_entity_ids" in es
-        assert len(es["ambiguous_entity_ids"]) >= 1, es
-        for eid in es["ambiguous_entity_ids"]:
-            assert es["entity_states_3d"][eid]["label_ambiguity"] is True
-        for st in es["entity_states_3d"].values():
+        es = scene.queries.entities()
+        assert es.support_plane_z_m == pytest.approx(0.0, abs=1e-3)
+        assert es.camera_ids == ("cam_top",)
+        assert len(es.ambiguous_entity_ids) >= 1, es
+        for eid in es.ambiguous_entity_ids:
+            assert es.entity_states_3d[eid]["label_ambiguity"] is True
+        for st in es.entity_states_3d.values():
             assert isinstance(st["label_ambiguity"], bool)
     finally:
         svc.shutdown()

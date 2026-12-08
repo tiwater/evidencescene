@@ -1,0 +1,420 @@
+"""Pure-stdlib Layer-0 geometric robot morphology & dynamic kinematic state specs.
+
+EvidenceScene treats operating robot(s) as first-class geometric citizens of the MVCC scene
+using pure Cartesian primitives ONLY (zero URDF/MJCF parsing, zero joint-space FK/IK, and
+zero motor actuation ownership):
+  - ``RobotSpec`` / ``EffectorSpec``: static physical hardware dimensions & coarse reach bounds.
+  - ``RobotState`` / ``EffectorState``: dynamic cursor-pinned world link capsules, base pose,
+    effector SE(3) poses, jaw openings, and held-entity bindings.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+import math
+from typing import Any
+
+
+def _opt_float(val: Any) -> float | None:
+    return float(val) if val is not None else None
+
+
+def _opt_int(val: Any) -> int | None:
+    return int(val) if val is not None else None
+
+
+def _opt_str(val: Any) -> str | None:
+    return str(val) if val is not None else None
+
+
+def _opt_xy(val: Sequence[Any] | None) -> tuple[float, float] | None:
+    if val is None:
+        return None
+    return (float(val[0]), float(val[1]))
+
+
+def _opt_xyz(val: Sequence[Any] | None) -> tuple[float, float, float] | None:
+    if val is None:
+        return None
+    return (float(val[0]), float(val[1]), float(val[2]))
+
+
+def _opt_bounds4(val: Sequence[Any] | None) -> tuple[float, float, float, float] | None:
+    if val is None:
+        return None
+    if len(val) != 4:
+        raise ValueError(f"Expected 4-element XY bounds, got {val!r}")
+    return (float(val[0]), float(val[1]), float(val[2]), float(val[3]))
+
+
+def _opt_range(val: Sequence[Any] | None) -> tuple[float, float] | None:
+    if val is None:
+        return None
+    if len(val) != 2:
+        raise ValueError(f"preferred_reach_range_m must have length 2, got {val!r}")
+    lo, hi = float(val[0]), float(val[1])
+    if lo < 0.0 or hi < lo:
+        raise ValueError(f"preferred_reach_range_m must satisfy 0 <= min <= max, got {(lo, hi)!r}")
+    return (lo, hi)
+
+
+def _serialize_capsule(item: Any) -> dict[str, Any]:
+    if hasattr(item, "to_dict") and callable(item.to_dict):
+        return dict(item.to_dict())
+    if isinstance(item, Mapping):
+        return dict(item)
+    raise TypeError(f"Unsupported capsule entry type: {type(item).__name__}")
+
+
+def _serialize_capsules_tuple(value: Sequence[Any] | None) -> tuple[dict[str, Any], ...]:
+    if not value:
+        return ()
+    return tuple(_serialize_capsule(item) for item in value)
+
+
+def _normalize_se3_opt(val: Any) -> tuple[tuple[float, float, float, float], ...] | None:
+    if val is None:
+        return None
+    rows = val.tolist() if hasattr(val, "tolist") and callable(val.tolist) else list(val)
+    if len(rows) != 4:
+        raise ValueError(f"Expected 4x4 SE(3) matrix, got {len(rows)} rows")
+    out: list[tuple[float, float, float, float]] = []
+    for row in rows:
+        if len(row) != 4:
+            raise ValueError(f"Expected 4x4 SE(3) matrix row of length 4, got {len(row)}")
+        vals = (float(row[0]), float(row[1]), float(row[2]), float(row[3]))
+        if not all(math.isfinite(v) for v in vals):
+            raise ValueError("SE(3) matrix must contain finite entries")
+        out.append(vals)
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class GripperSpec:
+    """Pure static physical end-effector geometry (per-query overrides or effector profile)."""
+
+    max_jaw_width_m: float | None = None
+    open_jaw_span_m: float | None = None
+    finger_thickness_m: float = 0.015
+    finger_pad_length_m: float = 0.045
+    min_grasp_depth_m: float = 0.012
+    wrist_to_tcp_m: float = 0.125
+    tool_capsules_local: tuple[Any, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.tool_capsules_local:
+            object.__setattr__(self, "tool_capsules_local", _serialize_capsules_tuple(self.tool_capsules_local))
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "max_jaw_width_m": _opt_float(self.max_jaw_width_m),
+            "open_jaw_span_m": _opt_float(self.open_jaw_span_m),
+            "finger_thickness_m": float(self.finger_thickness_m),
+            "finger_pad_length_m": float(self.finger_pad_length_m),
+            "min_grasp_depth_m": float(self.min_grasp_depth_m),
+            "wrist_to_tcp_m": float(self.wrist_to_tcp_m),
+            "tool_capsules_local": [dict(c) for c in self.tool_capsules_local],
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> GripperSpec:
+        return cls(
+            max_jaw_width_m=_opt_float(payload.get("max_jaw_width_m")),
+            open_jaw_span_m=_opt_float(payload.get("open_jaw_span_m")),
+            finger_thickness_m=float(payload.get("finger_thickness_m", 0.015)),
+            finger_pad_length_m=float(payload.get("finger_pad_length_m", 0.045)),
+            min_grasp_depth_m=float(payload.get("min_grasp_depth_m", 0.012)),
+            wrist_to_tcp_m=float(payload.get("wrist_to_tcp_m", 0.125)),
+            tool_capsules_local=_serialize_capsules_tuple(payload.get("tool_capsules_local")),
+        )
+
+
+@dataclass(frozen=True)
+class ReachCapabilitySpec:
+    """Coarse reach bounds used for soft candidate ranking and drop-slot reach filtering."""
+
+    base_xy_m: tuple[float, float] | None = None
+    r_vertical_max_m: float | None = None
+    preferred_reach_range_m: tuple[float, float] | None = None
+    max_approach_tilt_rad: float = 0.0
+    open_jaw_span_m: float | None = None
+    finger_pad_length_m: float = 0.045
+    wrist_to_tcp_m: float = 0.125
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "base_xy_m": [float(self.base_xy_m[0]), float(self.base_xy_m[1])] if self.base_xy_m is not None else None,
+            "r_vertical_max_m": _opt_float(self.r_vertical_max_m),
+            "preferred_reach_range_m": (
+                [float(self.preferred_reach_range_m[0]), float(self.preferred_reach_range_m[1])]
+                if self.preferred_reach_range_m is not None
+                else None
+            ),
+            "max_approach_tilt_rad": float(self.max_approach_tilt_rad),
+            "open_jaw_span_m": _opt_float(self.open_jaw_span_m),
+            "finger_pad_length_m": float(self.finger_pad_length_m),
+            "wrist_to_tcp_m": float(self.wrist_to_tcp_m),
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> ReachCapabilitySpec:
+        return cls(
+            base_xy_m=_opt_xy(payload.get("base_xy_m")),
+            r_vertical_max_m=_opt_float(payload.get("r_vertical_max_m")),
+            preferred_reach_range_m=_opt_range(payload.get("preferred_reach_range_m")),
+            max_approach_tilt_rad=float(payload.get("max_approach_tilt_rad", 0.0)),
+            open_jaw_span_m=_opt_float(payload.get("open_jaw_span_m")),
+            finger_pad_length_m=float(payload.get("finger_pad_length_m", 0.045)),
+            wrist_to_tcp_m=float(payload.get("wrist_to_tcp_m", 0.125)),
+        )
+
+
+@dataclass(frozen=True)
+class EffectorSpec:
+    """Static geometric profile for one end-effector on a ``RobotSpec``."""
+
+    tool_capsules_local: tuple[Any, ...] = ()
+    max_jaw_width_m: float | None = None
+    open_jaw_span_m: float | None = None
+    finger_thickness_m: float = 0.015
+    finger_pad_length_m: float = 0.045
+    min_grasp_depth_m: float = 0.012
+    wrist_to_tcp_m: float = 0.125
+    r_vertical_max_m: float | None = None
+    preferred_reach_range_m: tuple[float, float] | None = None
+    max_approach_tilt_rad: float = 0.0
+    reachable_radius_m: float | None = None
+    min_reach_radius_m: float | None = None
+    reachable_xy_bounds_local_m: tuple[float, float, float, float] | None = None
+
+    def __post_init__(self) -> None:
+        if self.tool_capsules_local:
+            object.__setattr__(self, "tool_capsules_local", _serialize_capsules_tuple(self.tool_capsules_local))
+        if self.preferred_reach_range_m is not None:
+            object.__setattr__(self, "preferred_reach_range_m", _opt_range(self.preferred_reach_range_m))
+        if self.reachable_xy_bounds_local_m is not None:
+            object.__setattr__(self, "reachable_xy_bounds_local_m", _opt_bounds4(self.reachable_xy_bounds_local_m))
+
+    def to_gripper_spec(self) -> GripperSpec:
+        return GripperSpec(
+            max_jaw_width_m=self.max_jaw_width_m,
+            open_jaw_span_m=self.open_jaw_span_m,
+            finger_thickness_m=self.finger_thickness_m,
+            finger_pad_length_m=self.finger_pad_length_m,
+            min_grasp_depth_m=self.min_grasp_depth_m,
+            wrist_to_tcp_m=self.wrist_to_tcp_m,
+            tool_capsules_local=self.tool_capsules_local,
+        )
+
+    def to_reach_spec(self, *, base_xy_m: tuple[float, float] | None = None) -> ReachCapabilitySpec:
+        return ReachCapabilitySpec(
+            base_xy_m=base_xy_m,
+            r_vertical_max_m=self.r_vertical_max_m,
+            preferred_reach_range_m=self.preferred_reach_range_m,
+            max_approach_tilt_rad=self.max_approach_tilt_rad,
+            open_jaw_span_m=self.open_jaw_span_m,
+            finger_pad_length_m=self.finger_pad_length_m,
+            wrist_to_tcp_m=self.wrist_to_tcp_m,
+        )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "tool_capsules_local": [dict(c) for c in self.tool_capsules_local],
+            "max_jaw_width_m": _opt_float(self.max_jaw_width_m),
+            "open_jaw_span_m": _opt_float(self.open_jaw_span_m),
+            "finger_thickness_m": float(self.finger_thickness_m),
+            "finger_pad_length_m": float(self.finger_pad_length_m),
+            "min_grasp_depth_m": float(self.min_grasp_depth_m),
+            "wrist_to_tcp_m": float(self.wrist_to_tcp_m),
+            "r_vertical_max_m": _opt_float(self.r_vertical_max_m),
+            "preferred_reach_range_m": list(self.preferred_reach_range_m) if self.preferred_reach_range_m is not None else None,
+            "max_approach_tilt_rad": float(self.max_approach_tilt_rad),
+            "reachable_radius_m": _opt_float(self.reachable_radius_m),
+            "min_reach_radius_m": _opt_float(self.min_reach_radius_m),
+            "reachable_xy_bounds_local_m": (
+                list(self.reachable_xy_bounds_local_m) if self.reachable_xy_bounds_local_m is not None else None
+            ),
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> EffectorSpec:
+        return cls(
+            tool_capsules_local=_serialize_capsules_tuple(payload.get("tool_capsules_local")),
+            max_jaw_width_m=_opt_float(payload.get("max_jaw_width_m")),
+            open_jaw_span_m=_opt_float(payload.get("open_jaw_span_m")),
+            finger_thickness_m=float(payload.get("finger_thickness_m", 0.015)),
+            finger_pad_length_m=float(payload.get("finger_pad_length_m", 0.045)),
+            min_grasp_depth_m=float(payload.get("min_grasp_depth_m", 0.012)),
+            wrist_to_tcp_m=float(payload.get("wrist_to_tcp_m", 0.125)),
+            r_vertical_max_m=_opt_float(payload.get("r_vertical_max_m")),
+            preferred_reach_range_m=_opt_range(payload.get("preferred_reach_range_m")),
+            max_approach_tilt_rad=float(payload.get("max_approach_tilt_rad", 0.0)),
+            reachable_radius_m=_opt_float(payload.get("reachable_radius_m")),
+            min_reach_radius_m=_opt_float(payload.get("min_reach_radius_m")),
+            reachable_xy_bounds_local_m=_opt_bounds4(payload.get("reachable_xy_bounds_local_m")),
+        )
+
+
+@dataclass(frozen=True)
+class RobotSpec:
+    """Static Cartesian morphology profile for an operating robot registered in ``SceneStore``."""
+
+    robot_id: str = "default"
+    effectors: Mapping[str, EffectorSpec] = field(default_factory=lambda: {"default": EffectorSpec()})
+
+    def __post_init__(self) -> None:
+        rid = str(self.robot_id).strip()
+        if not rid:
+            raise ValueError("robot_id must be a non-empty string")
+        object.__setattr__(self, "robot_id", rid)
+        norm: dict[str, EffectorSpec] = {}
+        for eid, es in (self.effectors or {}).items():
+            if isinstance(es, EffectorSpec):
+                norm[str(eid)] = es
+            elif isinstance(es, Mapping):
+                norm[str(eid)] = EffectorSpec.from_payload(es)
+            else:
+                raise TypeError(f"Unsupported effector spec for {eid!r}: {type(es).__name__}")
+        if not norm:
+            norm["default"] = EffectorSpec()
+        object.__setattr__(self, "effectors", norm)
+
+    def effector(self, effector_id: str = "default") -> EffectorSpec | None:
+        if effector_id in self.effectors:
+            return self.effectors[effector_id]
+        if len(self.effectors) == 1:
+            return next(iter(self.effectors.values()))
+        return None
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "robot_id": self.robot_id,
+            "effectors": {eid: es.to_payload() for eid, es in self.effectors.items()},
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> RobotSpec:
+        raw_eff = payload.get("effectors") or {}
+        effs = {str(k): EffectorSpec.from_payload(v) for k, v in raw_eff.items()}
+        return cls(robot_id=str(payload.get("robot_id", "default")), effectors=effs)
+
+
+@dataclass(frozen=True)
+class EffectorState:
+    """Dynamic world-frame state of one robot end-effector pinned at a ``SceneCursor``."""
+
+    pose_se3: tuple[tuple[float, float, float, float], ...] | None = None
+    jaw_width_m: float | None = None
+    held_entity_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.pose_se3 is not None:
+            object.__setattr__(self, "pose_se3", _normalize_se3_opt(self.pose_se3))
+        if self.jaw_width_m is not None:
+            object.__setattr__(self, "jaw_width_m", float(self.jaw_width_m))
+        if self.held_entity_id is not None:
+            hid = str(self.held_entity_id).strip()
+            object.__setattr__(self, "held_entity_id", hid or None)
+
+    @property
+    def position_xyz_m(self) -> tuple[float, float, float] | None:
+        if self.pose_se3 is None:
+            return None
+        return (float(self.pose_se3[0][3]), float(self.pose_se3[1][3]), float(self.pose_se3[2][3]))
+
+    @property
+    def jaw_axis_world(self) -> tuple[float, float, float] | None:
+        if self.pose_se3 is None:
+            return None
+        return (float(self.pose_se3[0][0]), float(self.pose_se3[1][0]), float(self.pose_se3[2][0]))
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "pose_se3": [list(row) for row in self.pose_se3] if self.pose_se3 is not None else None,
+            "jaw_width_m": _opt_float(self.jaw_width_m),
+            "held_entity_id": self.held_entity_id,
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> EffectorState:
+        return cls(
+            pose_se3=_normalize_se3_opt(payload.get("pose_se3")),
+            jaw_width_m=_opt_float(payload.get("jaw_width_m")),
+            held_entity_id=_opt_str(payload.get("held_entity_id")),
+        )
+
+
+@dataclass(frozen=True)
+class RobotState:
+    """Dynamic world-frame Cartesian kinematics of an operating robot pinned at a ``SceneCursor``."""
+
+    robot_id: str = "default"
+    base_pose_xyyaw: tuple[float, float, float] | None = None
+    link_capsules_world: tuple[Any, ...] = ()
+    effectors: Mapping[str, EffectorState] = field(default_factory=dict)
+    timestamp_ns: int | None = None
+    clock_id: str | None = None
+
+    def __post_init__(self) -> None:
+        rid = str(self.robot_id).strip()
+        if not rid:
+            raise ValueError("robot_id must be a non-empty string")
+        object.__setattr__(self, "robot_id", rid)
+        if self.base_pose_xyyaw is not None:
+            object.__setattr__(self, "base_pose_xyyaw", _opt_xyz(self.base_pose_xyyaw))
+        if self.link_capsules_world:
+            object.__setattr__(self, "link_capsules_world", _serialize_capsules_tuple(self.link_capsules_world))
+        norm: dict[str, EffectorState] = {}
+        for eid, st in (self.effectors or {}).items():
+            if isinstance(st, EffectorState):
+                norm[str(eid)] = st
+            elif isinstance(st, Mapping):
+                norm[str(eid)] = EffectorState.from_payload(st)
+            else:
+                raise TypeError(f"Unsupported effector state for {eid!r}: {type(st).__name__}")
+        object.__setattr__(self, "effectors", norm)
+
+    def effector(self, effector_id: str = "default") -> EffectorState | None:
+        if effector_id in self.effectors:
+            return self.effectors[effector_id]
+        if len(self.effectors) == 1:
+            return next(iter(self.effectors.values()))
+        return None
+
+    @property
+    def held_entity_ids(self) -> tuple[str, ...]:
+        return tuple(sorted({st.held_entity_id for st in self.effectors.values() if st.held_entity_id}))
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "robot_id": self.robot_id,
+            "base_pose_xyyaw": list(self.base_pose_xyyaw) if self.base_pose_xyyaw is not None else None,
+            "link_capsules_world": [dict(c) for c in self.link_capsules_world],
+            "effectors": {eid: st.to_payload() for eid, st in self.effectors.items()},
+            "timestamp_ns": _opt_int(self.timestamp_ns),
+            "clock_id": _opt_str(self.clock_id),
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> RobotState:
+        raw_eff = payload.get("effectors") or {}
+        effs = {str(k): EffectorState.from_payload(v) for k, v in raw_eff.items()}
+        return cls(
+            robot_id=str(payload.get("robot_id", "default")),
+            base_pose_xyyaw=_opt_xyz(payload.get("base_pose_xyyaw")),
+            link_capsules_world=_serialize_capsules_tuple(payload.get("link_capsules_world")),
+            effectors=effs,
+            timestamp_ns=_opt_int(payload.get("timestamp_ns")),
+            clock_id=_opt_str(payload.get("clock_id")),
+        )
+
+
+__all__ = [
+    "EffectorSpec",
+    "EffectorState",
+    "GripperSpec",
+    "ReachCapabilitySpec",
+    "RobotSpec",
+    "RobotState",
+]

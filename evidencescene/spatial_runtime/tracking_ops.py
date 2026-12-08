@@ -210,134 +210,41 @@ class TrackingVoMixin:
         self,
         entity_id: str,
         *,
-        effector_id: str = "default_effector",
+        effector_id: str = "default",
+        robot_id: str = "default",
         effector_pose_se3: np.ndarray | Sequence[Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> EntityLifecycleRecord:
-        """Atomically record ``entity_id`` as ``held_by_effector`` in ``SceneStore``.
-
-        When ``effector_pose_se3`` (4x4 world-from-effector SE(3)) is provided and the
-        entity has a known 3D OBB in ``SceneStore``, computes and persists the rigid
-        tool-local ``held_obb_tool_local`` so subsequent ``check_swept_clearance(..., held_obb="auto")``
-        calls protect the carried object's full lever arm automatically.
-        """
+        """Atomically record ``entity_id`` as ``held_by_effector`` and sync MVCC ``robot_states``."""
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eid = str(entity_id)
         with self._tracking_lock, self._lock:
             head = self._store.snapshot()
             self._require_cursor(head, req_cursor)
-            prev = head.entity_lifecycles.get(eid)
-            prev_st = head.entity_states_3d.get(eid)
-            prev_xyz = (
-                prev.world_xyz_m
-                if prev is not None and prev.world_xyz_m is not None
-                else (tuple(float(v) for v in prev_st.obb.center_xyz_m) if prev_st is not None and hasattr(prev_st, "obb") else None)
+            eff_pose = effector_pose_se3
+            if eff_pose is None:
+                eff_pose = self._snapshot_effector_pose_locked(head, robot_id=robot_id, effector_id=effector_id)
+            rec = self._build_held_lifecycle_locked(
+                head,
+                eid,
+                effector_id=effector_id,
+                effector_pose_se3=eff_pose,
             )
-            if prev_st is None and prev_xyz is not None and head.entity_states_3d:
-                # Fallback: match nearest Pillar 1 verified entity OBB enclosing prev_xyz within 6 cm
-                p_arr = np.asarray(prev_xyz, dtype=np.float64)
-                best_d = 0.06
-                for cand_st in head.entity_states_3d.values():
-                    if getattr(cand_st, "visibility", "unknown") not in ("verified", "partial"):
-                        continue
-                    c_w = np.asarray(cand_st.obb.center_xyz_m, dtype=np.float64)
-                    d_c = float(np.linalg.norm(p_arr - c_w))
-                    if d_c <= best_d:
-                        best_d = d_c
-                        prev_st = cand_st
-
-            rec_metrics: dict[str, Any] = {}
-            eff_world_xyz = prev_xyz
-            if effector_pose_se3 is not None:
-                T_eff = _normalize_se3(effector_pose_se3)
-                rec_metrics["effector_pose_se3"] = T_eff.tolist()
-                R_eff = T_eff[:3, :3]
-                t_eff = T_eff[:3, 3]
-                # Fallback: if prev_st is missing, try nearest compact verified entity within 9 cm of TCP
-                if prev_st is None and head.entity_states_3d:
-                    best_d_tcp = 0.09
-                    for cand_eid, cand_st in head.entity_states_3d.items():
-                        if getattr(cand_st, "visibility", "unknown") not in ("verified", "partial"):
-                            continue
-                        if not hasattr(cand_st, "obb") or float(np.max(cand_st.obb.extents_xyz_m)) > 0.35:
-                            continue
-                        c_w = np.asarray(cand_st.obb.center_xyz_m, dtype=np.float64)
-                        d_c = float(np.linalg.norm(t_eff - c_w))
-                        if d_c <= best_d_tcp:
-                            best_d_tcp = d_c
-                            prev_st = cand_st
-                            rec_metrics["held_obb_rematched_entity_id"] = str(cand_eid)
-
-                if prev_st is not None and hasattr(prev_st, "obb"):
-                    obb_w = prev_st.obb
-                    raw_offset = float(np.linalg.norm(np.asarray(obb_w.center_xyz_m, dtype=np.float64) - t_eff))
-                    max_reasonable_offset = max(0.14, 0.75 * max(float(e) for e in obb_w.extents_xyz_m))
-                    offset_clamped = False
-                    if raw_offset > max_reasonable_offset:
-                        # Stale/drifted entity OBB far from gripper TCP: first try rematching a compact verified
-                        # entity right at t_eff; otherwise zero c_local so no phantom lever arm is persisted (es-2r7).
-                        rematched = None
-                        rematched_eid: str | None = None
-                        best_d_rematch = 0.09
-                        for cand_eid, cand_st in head.entity_states_3d.items():
-                            if getattr(cand_st, "visibility", "unknown") not in ("verified", "partial"):
-                                continue
-                            if not hasattr(cand_st, "obb") or float(np.max(cand_st.obb.extents_xyz_m)) > 0.35:
-                                continue
-                            c_w = np.asarray(cand_st.obb.center_xyz_m, dtype=np.float64)
-                            d_c = float(np.linalg.norm(t_eff - c_w))
-                            if d_c <= best_d_rematch:
-                                best_d_rematch = d_c
-                                rematched = cand_st.obb
-                                rematched_eid = str(cand_eid)
-                        if rematched is not None:
-                            obb_w = rematched
-                            rec_metrics["held_obb_rematched_entity_id"] = rematched_eid
-                            rec_metrics["held_obb_stale_offset_m"] = round(raw_offset, 5)
-                            eff_world_xyz = tuple(float(v) for v in obb_w.center_xyz_m)
-                        else:
-                            offset_clamped = True
-                            rec_metrics["held_obb_offset_clamped"] = True
-                            rec_metrics["held_obb_raw_offset_m"] = round(raw_offset, 5)
-                            eff_world_xyz = (float(t_eff[0]), float(t_eff[1]), float(t_eff[2]))
-                    c_local = (
-                        np.zeros((3,), dtype=np.float64)
-                        if offset_clamped
-                        else (R_eff.T @ (np.asarray(obb_w.center_xyz_m, dtype=np.float64) - t_eff))
-                    )
-                    ext_eff = (
-                        tuple(min(0.30, float(v)) for v in obb_w.extents_xyz_m)
-                        if offset_clamped
-                        else tuple(float(v) for v in obb_w.extents_xyz_m)
-                    )
-                    R_local = R_eff.T @ np.asarray(obb_w.rotation_3x3, dtype=np.float64).reshape(3, 3)
-                    pa_local = R_eff.T @ np.asarray(obb_w.principal_axis_xyz, dtype=np.float64).reshape(3)
-                    pa_norm = float(np.linalg.norm(pa_local))
-                    if pa_norm > 1e-9:
-                        pa_local = pa_local / pa_norm
-                    rec_metrics["held_obb_tool_local"] = {
-                        "center_xyz_m": [float(v) for v in c_local],
-                        "extents_xyz_m": [float(v) for v in ext_eff],
-                        "rotation_3x3": [[float(v) for v in row] for row in R_local],
-                        "principal_axis_xyz": [float(v) for v in pa_local],
-                        "up_alignment_cos": float(abs(pa_local[2])),
-                    }
-
-            rec = EntityLifecycleRecord(
-                entity_id=eid,
-                state="held_by_effector",
-                world_xyz_m=eff_world_xyz,
-                last_verified_cursor=prev.last_verified_cursor if prev is not None else head.cursor,
-                last_station_xyyaw=head.station_xyyaw,
-                age_revisions=0,
-                fov_status="in_fov",
-                observing_camera_id=None,
-                effector_id=str(effector_id),
-                reason="entity_marked_held_by_effector",
-                metrics=rec_metrics,
+            robot_states_upd = self._sync_held_into_robot_states_locked(
+                head,
+                eid,
+                held=True,
+                effector_id=effector_id,
+                robot_id=robot_id,
+                effector_pose_se3=eff_pose,
             )
-            self._store.commit_bundle(head.cursor, entity_lifecycles={eid: rec}, cause="physical_motion")
+            self._store.commit_bundle(
+                head.cursor,
+                entity_lifecycles={eid: rec},
+                robot_states=robot_states_upd,
+                cause="physical_motion",
+            )
             return rec
 
 
@@ -395,10 +302,12 @@ class TrackingVoMixin:
                         metrics=prev_tr.metrics,
                     )
                 }
+            robot_states_upd = self._sync_held_into_robot_states_locked(head, eid, held=False)
             self._store.commit_bundle(
                 head.cursor,
                 entity_lifecycles={eid: rec},
                 entity_tracks_4d=tracks_upd,
+                robot_states=robot_states_upd,
                 cause="physical_motion",
             )
             return rec
@@ -519,6 +428,7 @@ class TrackingVoMixin:
         entity_ids: Sequence[str] | None = None,
         effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        robot_state: Any | None = None,
         detect_intruders: bool = True,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -533,7 +443,9 @@ class TrackingVoMixin:
         if not frames:
             raise ValueError("track_step requires at least one RGBDFrameInput")
         frames = [_coerce_rectified_frame(fr) for fr in frames]
-        norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
+        norm_robot_capsules, effector_poses_world, _ = self._resolve_ingest_robot_inputs(
+            robot_state, robot_link_capsules_world, effector_poses_world, None
+        )
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eff_ns = int(observation_ns) if observation_ns is not None else None
 
@@ -764,6 +676,15 @@ class TrackingVoMixin:
                             if ceid not in base_head.entity_states_3d and ceid not in states_commit and ceid not in lc_commit:
                                 states_commit[ceid] = cst
 
+                rs_delta_t = None
+                rs_station_t: tuple[float, float, float] | object = _UNSET
+                if robot_state is not None:
+                    rs_delta_t, rs_lc_t, rs_tr_t, rs_station_t, _, _ = self._prepare_robot_state_commit_locked(cur_head, robot_state)
+                    if rs_lc_t:
+                        lc_commit.update(rs_lc_t)
+                    if rs_tr_t:
+                        tracks_commit = {**(tracks_commit or {}), **rs_tr_t}
+
                 (
                     states_for_commit,
                     replace_states_for_commit,
@@ -789,8 +710,12 @@ class TrackingVoMixin:
                     entity_tracks_4d=tracks_for_commit,
                     replace_entity_tracks_4d=replace_tracks_for_commit,
                     vo_alignments=vo_commit,
+                    station_xyyaw=rs_station_t,
+                    robot_states=rs_delta_t,
                     cause=cause,
                 )
+                if norm_robot_capsules:
+                    self._last_robot_link_capsules_world = norm_robot_capsules
                 self._last_volumetric_views = list(vol_views)
                 if eff_ns is not None:
                     self._last_track_obs_ns_by_clock[eff_clock] = eff_ns
@@ -824,6 +749,7 @@ class TrackingVoMixin:
         entity_ids: Sequence[str] | None = None,
         effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        robot_state: Any | None = None,
         roi_radius_m: float = 0.18,
         stride: int = 4,
         retain_frames: bool = False,
@@ -844,7 +770,9 @@ class TrackingVoMixin:
         if not frames:
             raise ValueError("track_step_fast requires at least one calibrated RGB-D frame")
         frames = [_coerce_rectified_frame(fr) for fr in frames]
-        norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
+        norm_robot_capsules, effector_poses_world, _ = self._resolve_ingest_robot_inputs(
+            robot_state, robot_link_capsules_world, effector_poses_world, None
+        )
         req_cursor = expected_cursor if expected_cursor is not None else cursor
         eff_ns = int(observation_ns) if observation_ns is not None else None
 
@@ -928,7 +856,15 @@ class TrackingVoMixin:
                 if step_res["states_3d"]:
                     states_commit = dict(cur_head.entity_states_3d)
                     states_commit.update(step_res["states_3d"])
-                has_mutation = bool(lc_commit) or (states_commit is not None) or (tracks_commit is not None)
+                rs_delta_f = None
+                rs_station_f: tuple[float, float, float] | object = _UNSET
+                if robot_state is not None:
+                    rs_delta_f, rs_lc_f, rs_tr_f, rs_station_f, _, _ = self._prepare_robot_state_commit_locked(cur_head, robot_state)
+                    if rs_lc_f:
+                        lc_commit.update(rs_lc_f)
+                    if rs_tr_f:
+                        tracks_commit = {**(tracks_commit or {}), **rs_tr_f}
+                has_mutation = bool(lc_commit) or (states_commit is not None) or (tracks_commit is not None) or (rs_delta_f is not None)
                 evicted_fast_ids: tuple[str, ...] = ()
                 if has_mutation:
                     (
@@ -955,9 +891,13 @@ class TrackingVoMixin:
                         replace_entity_states_3d=replace_states_f,
                         entity_tracks_4d=tracks_for_commit_f,
                         replace_entity_tracks_4d=replace_tracks_f,
+                        station_xyyaw=rs_station_f,
+                        robot_states=rs_delta_f,
                         cursor_kind="full_observation" if bool(retain_frames) else "ephemeral_substep",
                         cause=cause,
                     )
+                    if norm_robot_capsules:
+                        self._last_robot_link_capsules_world = norm_robot_capsules
                     self._concurrency_counters["track_commits"] += 1
                     if not retain_frames:
                         self._ephemeral_cursor_keys.add((int(snap.cursor.epoch), int(snap.cursor.revision)))

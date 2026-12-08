@@ -267,27 +267,44 @@ def run_experiment_a_and_c(stereo_est: FastFoundationStereoEstimator, sam3_seg: 
     def _eval_in_es(frame: CalibratedRGBDFrame, box_mask: np.ndarray, cyl_mask: np.ndarray, scene_name: str) -> dict[str, Any]:
         client = SceneClient.in_process(SceneService())
         try:
-            sc = client.open_scene(scene_name)
-            sc.writer.ingest_frames([frame], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True)
-            reg = sc.writer.register_receptacle(
-                "cardboard_box",
-                mode="container",
-                mask_bool_hw=box_mask,
-                camera_id="stereo_head",
+            from evidencescene.protocol import (
+                GripperSpec,
+                IngestConfig,
+                ReachCapabilitySpec,
+                ReceptacleSpec,
+                SweptPathQuery,
             )
-            aff = sc.queries.entity_affordances(
+
+            sc = client.open_scene(scene_name)
+            sc.writer.ingest_frames(
+                [frame],
+                config=IngestConfig(enable_entity_graph=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+            reg = sc.writer.upsert_receptacle(
+                ReceptacleSpec(
+                    receptacle_id="cardboard_box",
+                    mode="container",
+                    camera_id="stereo_head",
+                ),
+                mask_bool_hw=box_mask,
+            )
+            aff = sc.queries.propose_contacts(
                 "black_bottle",
                 seed_world_xyz_m=(sc_data["cyl_gt_xy"][0], sc_data["cyl_gt_xy"][1], 0.12),
                 support_plane_z_m=0.0,
                 entity_mask_by_camera={"stereo_head": cyl_mask},
-                max_jaw_width_m=0.085,
-                open_jaw_span_m=0.085,
-                finger_thickness_m=0.015,
-                base_xy_m=(0.0, -0.45),
-                r_vertical_max_m=0.65,
-                parallax_correction=True,
+                gripper_override=GripperSpec(
+                    max_jaw_width_m=0.085,
+                    open_jaw_span_m=0.085,
+                    finger_thickness_m=0.015,
+                ),
+                reach_override=ReachCapabilitySpec(
+                    base_xy_m=(0.0, -0.45),
+                    r_vertical_max_m=0.65,
+                ),
             )
-            top = aff["proposals"][0] if aff.get("proposals") else None
+            top = aff.best_candidate
             grasp_err_mm = (
                 round(
                     math.hypot(
@@ -307,9 +324,13 @@ def run_experiment_a_and_c(stereo_est: FastFoundationStereoEstimator, sam3_seg: 
                 return T
 
             cap = Capsule3D(p0_local_m=(0.0, 0.0, -0.015), p1_local_m=(0.0, 0.0, 0.015), radius_m=0.020)
-            clr_high = sc.queries.swept_clearance([_wp(-0.15, 0.0, 0.25), _wp(0.15, 0.0, 0.25)], cap)
-            clr_hit = sc.queries.swept_clearance([_wp(0.02, -0.01, 0.09), _wp(0.20, -0.01, 0.09)], cap)
-            rec_d = reg["receptacle"]
+            clr_high = sc.queries.check_clearance(
+                SweptPathQuery(waypoints=(_wp(-0.15, 0.0, 0.25), _wp(0.15, 0.0, 0.25)), tool_capsule=cap)
+            )
+            clr_hit = sc.queries.check_clearance(
+                SweptPathQuery(waypoints=(_wp(0.02, -0.01, 0.09), _wp(0.20, -0.01, 0.09)), tool_capsule=cap)
+            )
+            rec_d = reg.receptacle
             b = rec_d["outer_bounds_xy_m"]
             bx0_gt, bx1_gt, by0_gt, by1_gt = sc_data["box_gt_bounds"]
             span_x_err_mm = round(abs((b[1] - b[0]) - (bx1_gt - bx0_gt)) * 1000.0, 2)
@@ -318,12 +339,12 @@ def run_experiment_a_and_c(stereo_est: FastFoundationStereoEstimator, sam3_seg: 
                 "receptacle_span_xy_m": [round(b[1] - b[0], 4), round(b[3] - b[2], 4)],
                 "receptacle_span_err_mm": [span_x_err_mm, span_y_err_mm],
                 "receptacle_rim_z_m": round(float(rec_d["rim_z_m"]), 4) if rec_d.get("rim_z_m") is not None else None,
-                "affordance_decision": aff["decision"],
-                "affordance_reason": top["reason"] if top is not None else aff.get("reason"),
+                "affordance_decision": aff.status,
+                "affordance_reason": top["reason"] if top is not None else aff.reason,
                 "affordance_parallax_corrected": top["parallax_corrected"] if top is not None else None,
                 "affordance_grasp_xy_err_mm": grasp_err_mm,
-                "swept_clear_above": clr_high["decision"],
-                "swept_blocked_through_bottle": clr_hit["decision"],
+                "swept_clear_above": clr_high.status,
+                "swept_blocked_through_bottle": clr_hit.status,
             }
         finally:
             client.close()

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evidencescene"
-version = "4.13.0"
-description = "EvidenceScene: A stateful 4D spatial state engine for Code-as-Policies robot agents and operators"
+version = "0.13.0"
+description = "EvidenceScene: A shared stateful 4D spatial state engine for robot operators and agents"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "AGPL-3.0-only" }

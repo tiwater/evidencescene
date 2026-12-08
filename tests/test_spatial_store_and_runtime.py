@@ -49,7 +49,14 @@ from evidencescene.spatial_state import (
 from evidencescene.volumetric import EntityMaskHint2D
 import math
 from typing import Sequence
-from evidencescene.affordance import AffordanceAnalyzer, canonicalize_affordance_intent
+from evidencescene import (
+    IngestConfig,
+    ReceptacleSpec,
+    RelocateEntity,
+    RelocationCheck,
+    RoiChangeQuery,
+)
+from evidencescene.affordance import AffordanceAnalyzer
 from evidencescene.client import SceneClient
 from evidencescene.primitives import CalibratedRGBDFrame
 from evidencescene.service import SceneHTTPServer, SceneService
@@ -603,12 +610,13 @@ def test_es_z8u_single_write_ingest_frames_serves_evaluator_affordance_and_proje
     reset_depth_verification_count()
     aff = analyzer.query_entity_affordances(
         "red_block",
-        intent="grasp",
+        contact_mode="auto",
         decision_ns=110_000_000,
         decision_clock_id="sim-clk",
         maximum_age_ns=50_000_000,
     )
     assert aff.decision == "ready", aff
+    assert aff.contact_mode == "auto"
     assert aff.best_proposal is not None
 
     cont = ev.assess_surface_continuity("red_block")
@@ -1376,16 +1384,20 @@ def test_v48_es_wk8_byte_eviction_archived_baselines_fail_closed_and_no_pin_alia
             return [f_h, f_w], m_h
 
         # Step 1: initial empty slot + coin outside; pin rev 1 to also test non-aliasing of later evicted cursors!
+        ingest_cfg = IngestConfig(stride=2, enable_clearance_field=False)
+        plane_h = PlaneHint.horizontal(0.0)
         fr1, m1 = _two_cam(slot_walls + [coin_outside], 1_000_000, salt=1)
-        r1 = sc.writer.ingest_frames(fr1, plane_hint=PlaneHint.horizontal(0.0), stride=2, enable_clearance_field=False)
-        sc.pin_cursor(r1["cursor"], label="pin_rev1")
-        sc.writer.register_receptacle(
-            "coin_slot",
-            mode="container",
-            bounds_xy_m=(bx0, bx1, by0, by1),
-            floor_z_m=0.0,
-            rim_z_m=0.075,
-            wall_peel_m=0.016,
+        r1 = sc.writer.ingest_frames(fr1, config=ingest_cfg, plane_hint=plane_h)
+        sc.pin_cursor(r1.cursor, label="pin_rev1")
+        sc.writer.upsert_receptacle(
+            ReceptacleSpec(
+                receptacle_id="coin_slot",
+                mode="container",
+                bounds_xy_m=(bx0, bx1, by0, by1),
+                floor_z_m=0.0,
+                rim_z_m=0.075,
+                wall_peel_m=0.016,
+            )
         )
 
         # Step 5: pre-place baseline cursor (rev 5) + metadata-only bind cursor sharing step 5's observations!
@@ -1393,18 +1405,18 @@ def test_v48_es_wk8_byte_eviction_archived_baselines_fail_closed_and_no_pin_alia
         pre_place_meta_cur = None
         for step in range(2, 6):
             frs, ms = _two_cam(slot_walls + [coin_outside], step * 1_000_000, salt=step)
-            res = sc.writer.ingest_frames(frs, plane_hint=PlaneHint.horizontal(0.0), stride=2, enable_clearance_field=False)
+            res = sc.writer.ingest_frames(frs, config=ingest_cfg, plane_hint=plane_h)
             if step == 5:
-                pre_place_cur = res["cursor"]
+                pre_place_cur = res.cursor
                 ys_c, xs_c = np.nonzero(ms["coin"])
-                bind_res = sc.writer.bind_entity("coin", camera_id="head", pixel_uv=(int(np.median(xs_c)), int(np.median(ys_c))))
-                pre_place_meta_cur = bind_res["cursor"]
+                bind_res = sc.writer.bind_entity("coin", "head", (int(np.median(xs_c)), int(np.median(ys_c))))
+                pre_place_meta_cur = bind_res.cursor
         assert pre_place_cur is not None and pre_place_meta_cur is not None
 
         # Steps 6..20: 15 more multi-camera ingests -> byte-evicts step 5 well before max_retained_rgbd_revisions=32!
         for step in range(6, 21):
             frs, _ = _two_cam(slot_walls + [coin_outside], step * 1_000_000, salt=step)
-            sc.writer.ingest_frames(frs, plane_hint=PlaneHint.horizontal(0.0), stride=2, enable_clearance_field=False)
+            sc.writer.ingest_frames(frs, config=ingest_cfg, plane_hint=plane_h)
 
         rt = svc._scenes["v48_wk8_byte_evict"].runtime
         ev = svc._scenes["v48_wk8_byte_evict"].evaluator
@@ -1415,63 +1427,84 @@ def test_v48_es_wk8_byte_eviction_archived_baselines_fail_closed_and_no_pin_alia
         # Confirm step 5 raw RGB-D was truly evicted (and NOT aliased to pinned rev 1!)
         assert ev._resolve_record(pre_place_cur) is None
 
-        # (a1) Before placing coin: verify_relocation against evicted pre_place_cur returns honest `not_present` (zero crash!)
-        v_empty = sc.queries.verify_relocation("coin", region_id="coin_slot", before_cursor=pre_place_cur)
-        assert v_empty["decision"] == "not_present", v_empty
-        assert v_empty["metrics"]["before_cursor_rgbd_evicted"] is True
-        assert v_empty["metrics"]["before_cursor_baseline_source"] == "archived_region_heightfield"
-
-        # (a2) Place coin into `coin_slot`: verify_relocation with evicted pre_place_cur & metadata cursor BOTH verify!
-        fr_placed, _ = _two_cam(slot_walls + [coin_inside], 25_000_000, salt=25)
-        sc.writer.ingest_frames(fr_placed, plane_hint=PlaneHint.horizontal(0.0), stride=2, enable_clearance_field=False)
-
-        v_ok = sc.queries.verify_relocation("coin", region_id="coin_slot", before_cursor=pre_place_cur)
-        assert v_ok["decision"] == "verified", v_ok
-        assert v_ok["added_volume_cm3"] >= 12.0, v_ok
-        assert v_ok["metrics"]["before_cursor_rgbd_evicted"] is True
-        assert v_ok["metrics"]["before_cursor_baseline_source"] == "archived_region_heightfield"
-
-        v_meta = sc.queries.verify_relocation("coin", region_id="coin_slot", before_cursor=pre_place_meta_cur)
-        assert v_meta["decision"] == "verified", v_meta
-        assert v_meta["metrics"]["before_cursor_rgbd_evicted"] is True
-        assert v_meta["metrics"]["before_cursor_baseline_source"] == "archived_region_heightfield"
-
-        lc_res = sc.writer.mark_entity_relocated(
-            "coin",
-            region_id="coin_slot",
-            before_cursor=pre_place_cur,
-            whole_cavity_verify=True,
+        # (a1) Before placing coin: verify(RelocationCheck) against evicted pre_place_cur returns honest `not_present` (zero crash!)
+        v_empty = sc.queries.verify(
+            RelocationCheck(entity_id="coin", region_id="coin_slot", before_cursor=pre_place_cur)
         )
-        assert lc_res["lifecycle"]["state"] == "relocated_verified", lc_res
+        assert v_empty.status == "not_present", v_empty
+        assert v_empty.passed is False
+        assert v_empty.metrics["before_cursor_rgbd_evicted"] is True
+        assert v_empty.metrics["before_cursor_baseline_source"] == "archived_region_heightfield"
+
+        # (a2) Place coin into `coin_slot`: verify(RelocationCheck) with evicted pre_place_cur & metadata cursor BOTH verify!
+        fr_placed, _ = _two_cam(slot_walls + [coin_inside], 25_000_000, salt=25)
+        sc.writer.ingest_frames(fr_placed, config=ingest_cfg, plane_hint=plane_h)
+
+        v_ok = sc.queries.verify(
+            RelocationCheck(entity_id="coin", region_id="coin_slot", before_cursor=pre_place_cur)
+        )
+        assert v_ok.status == "verified", v_ok
+        assert v_ok.passed is True
+        assert v_ok.details["added_volume_cm3"] >= 12.0, v_ok
+        assert v_ok.metrics["before_cursor_rgbd_evicted"] is True
+        assert v_ok.metrics["before_cursor_baseline_source"] == "archived_region_heightfield"
+
+        v_meta = sc.queries.verify(
+            RelocationCheck(entity_id="coin", region_id="coin_slot", before_cursor=pre_place_meta_cur)
+        )
+        assert v_meta.status == "verified", v_meta
+        assert v_meta.passed is True
+        assert v_meta.metrics["before_cursor_rgbd_evicted"] is True
+        assert v_meta.metrics["before_cursor_baseline_source"] == "archived_region_heightfield"
+
+        lc_res = sc.writer.update_entity(
+            "coin",
+            RelocateEntity(
+                region_id="coin_slot",
+                whole_cavity_verify=True,
+            ),
+            before_cursor=pre_place_cur,
+        )
+        assert lc_res.data["lifecycle"]["state"] == "relocated_verified", lc_res
 
         # (b1) Unregistered target_xyz_m with evicted before_cursor -> fail closed `unknown` (NEVER unhandled RevisionConflict!)
-        v_unreg = sc.queries.verify_relocation("coin", target_xyz_m=(0.24, 0.0, 0.02), before_cursor=pre_place_cur)
-        assert v_unreg["decision"] == "unknown", v_unreg
-        assert v_unreg["reason"] == "before_cursor_evicted"
-        assert "before_cursor_rgbd" in v_unreg["missing_evidence"]
-        assert v_unreg["reobservation_hint"] is not None
-        assert v_unreg["metrics"]["before_cursor_evicted"] is True
+        v_unreg = sc.queries.verify(
+            RelocationCheck(entity_id="coin", target_xyz_m=(0.24, 0.0, 0.02), before_cursor=pre_place_cur)
+        )
+        assert v_unreg.status == "unknown", v_unreg
+        assert v_unreg.reason == "before_cursor_evicted"
+        assert "before_cursor_rgbd" in v_unreg.details["missing_evidence"]
+        assert v_unreg.reobservation_hint is not None
+        assert v_unreg.metrics["before_cursor_evicted"] is True
 
         # (b2) Late-registered receptacle AFTER pre_place_cur was already evicted -> fail closed `unknown` (no wrong baseline!)
-        sc.writer.register_receptacle(
-            "late_slot",
-            mode="container",
-            bounds_xy_m=(bx0, bx1, by0, by1),
-            floor_z_m=0.0,
-            rim_z_m=0.075,
-            wall_peel_m=0.016,
+        sc.writer.upsert_receptacle(
+            ReceptacleSpec(
+                receptacle_id="late_slot",
+                mode="container",
+                bounds_xy_m=(bx0, bx1, by0, by1),
+                floor_z_m=0.0,
+                rim_z_m=0.075,
+                wall_peel_m=0.016,
+            )
         )
-        v_late = sc.queries.verify_relocation("coin", region_id="late_slot", before_cursor=pre_place_cur)
-        assert v_late["decision"] == "unknown", v_late
-        assert v_late["reason"] == "before_cursor_evicted"
-        assert "before_cursor_rgbd" in v_late["missing_evidence"]
+        v_late = sc.queries.verify(
+            RelocationCheck(entity_id="coin", region_id="late_slot", before_cursor=pre_place_cur)
+        )
+        assert v_late.status == "unknown", v_late
+        assert v_late.reason == "before_cursor_evicted"
+        assert "before_cursor_rgbd" in v_late.details["missing_evidence"]
 
-        # (c) assess_local_roi_change on evicted pre_place_cur MUST fail closed & NOT alias pinned rev 1!
-        roi_rt = sc.queries.local_roi_change((0.24, 0.0, 0.02), 0.04, before_cursor=pre_place_cur)
-        assert roi_rt["decision"] == "unavailable", roi_rt
-        assert roi_rt["reason"] == "evicted_rgbd_views_for_cursor"
-        assert "before_cursor_rgbd" in roi_rt["missing_evidence"]
-        assert roi_rt["metrics"]["before_cursor_evicted"] is True
+        # (c) assess_local_roi_change via changes(..., roi=RoiChangeQuery) on evicted pre_place_cur MUST fail closed & NOT alias pinned rev 1!
+        roi_rt = sc.queries.changes(
+            before_cursor=pre_place_cur,
+            roi=RoiChangeQuery(center_xyz_m=(0.24, 0.0, 0.02), radius_m=0.04),
+        )
+        assert roi_rt.roi_change is not None, roi_rt
+        assert roi_rt.roi_change["status"] == "unavailable", roi_rt
+        assert roi_rt.roi_change["reason"] == "evicted_rgbd_views_for_cursor"
+        assert "before_cursor_rgbd" in roi_rt.roi_change["missing_evidence"]
+        assert roi_rt.roi_change["metrics"]["before_cursor_evicted"] is True
 
         roi_ev = ev.assess_local_roi_change((0.24, 0.0, 0.02), 0.04, before_cursor=ev._coerce_cursor(pre_place_cur))
         assert roi_ev.decision == "unknown", roi_ev
@@ -1481,11 +1514,16 @@ def test_v48_es_wk8_byte_eviction_archived_baselines_fail_closed_and_no_pin_alia
         # (d) Cross-epoch reset cursor STILL enforces RevisionConflict once the new epoch has live observations
         sc.reset(reason="v48_epoch_boundary")
         fr_new, _ = _two_cam(slot_walls + [coin_inside], 30_000_000, salt=30)
-        sc.writer.ingest_frames(fr_new, plane_hint=PlaneHint.horizontal(0.0), stride=2, enable_clearance_field=False)
+        sc.writer.ingest_frames(fr_new, config=ingest_cfg, plane_hint=plane_h)
         with pytest.raises(RevisionConflict):
-            sc.queries.verify_relocation("coin", target_xyz_m=(0.24, 0.0, 0.02), before_cursor=pre_place_cur)
+            sc.queries.verify(
+                RelocationCheck(entity_id="coin", target_xyz_m=(0.24, 0.0, 0.02), before_cursor=pre_place_cur)
+            )
         with pytest.raises(RevisionConflict):
-            sc.queries.local_roi_change((0.24, 0.0, 0.02), 0.04, before_cursor=pre_place_cur)
+            sc.queries.changes(
+                before_cursor=pre_place_cur,
+                roi=RoiChangeQuery(center_xyz_m=(0.24, 0.0, 0.02), radius_m=0.04),
+            )
     finally:
         client.close()
 
@@ -1547,7 +1585,11 @@ def test_audit_p0_nonconvex_inset_clock_switch_and_outlier_resilience():
     d_far[2, 2] = 9.5
     f_out = replace(f_out, depth_m=d_far, max_depth_m=12.0)
     _, _, scene_o = open_in_process_scene("outlier_scene")
-    scene_o.writer.ingest_frames([f_out], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True, enable_tracking=True)
+    scene_o.writer.ingest_frames(
+        [f_out],
+        config=IngestConfig(enable_entity_graph=True, enable_tracking=True),
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
     vol_views = svc._scenes["clock_switch_scene"].runtime._to_volumetric_views({"cam0": f_out})
     clusters = _scan_workspace_clusters(vol_views, support_z_m=0.0)
     assert len(clusters) >= 1

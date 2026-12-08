@@ -248,6 +248,7 @@ class IngestPipelineMixin:
         enable_tracking: bool = False,
         effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        robot_state: Any | None = None,
         detect_intruders: bool = True,
         tracking_entity_ids: Sequence[str] | None = None,
         entity_graph_voxel_size_m: float = 0.008,
@@ -292,6 +293,7 @@ class IngestPipelineMixin:
             enable_tracking=enable_tracking,
             effector_poses_world=effector_poses_world,
             robot_link_capsules_world=robot_link_capsules_world,
+            robot_state=robot_state,
             detect_intruders=detect_intruders,
             tracking_entity_ids=tracking_entity_ids,
             entity_graph_voxel_size_m=entity_graph_voxel_size_m,
@@ -327,6 +329,7 @@ class IngestPipelineMixin:
         enable_tracking: bool = False,
         effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
+        robot_state: Any | None = None,
         detect_intruders: bool = True,
         tracking_entity_ids: Sequence[str] | None = None,
         entity_graph_voxel_size_m: float = 0.008,
@@ -353,7 +356,9 @@ class IngestPipelineMixin:
         if far_plane_is_free_space is not None:
             fp_flag = bool(far_plane_is_free_space)
             frames = [_dc_replace(fr, far_plane_is_free_space=fp_flag) for fr in frames]
-        norm_robot_capsules = normalize_world_capsules(robot_link_capsules_world)
+        norm_robot_capsules, effector_poses_world, station_xyyaw = self._resolve_ingest_robot_inputs(
+            robot_state, robot_link_capsules_world, effector_poses_world, station_xyyaw
+        )
 
         if len({frame.camera_id for frame in frames}) != len(frames):
             raise ValueError("Each RGB-D frame in a bundle must have a distinct camera ID")
@@ -1372,6 +1377,14 @@ class IngestPipelineMixin:
                         )
                     )
 
+                rs_delta = None
+                if robot_state is not None:
+                    rs_delta, rs_lc, rs_tr, _, _, _ = self._prepare_robot_state_commit_locked(cur_head, robot_state)
+                    if rs_lc:
+                        lc_commit = {**(lc_commit or {}), **rs_lc}
+                    if rs_tr:
+                        tracks_commit = {**(tracks_commit or {}), **rs_tr}
+
                 (
                     states_for_commit,
                     replace_states_for_commit,
@@ -1406,6 +1419,7 @@ class IngestPipelineMixin:
                     clearance_field_ref=clearance_ref,
                     vo_alignments=vo_alignments_commit,
                     station_xyyaw=norm_station,
+                    robot_states=rs_delta,
                     cause=commit_cause,
                 )
                 if self._store.baseline_cursor() is None:

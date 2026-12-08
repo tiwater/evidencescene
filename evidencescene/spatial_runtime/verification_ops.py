@@ -360,7 +360,21 @@ class VerificationLifecycleMixin:
                 reason=str(reason),
                 metrics=dict(metrics) if metrics else {},
             )
-            new_snap = self._store.publish_entity_lifecycle(snap.cursor, record, cause=cause)
+            robot_states_upd = self._sync_held_into_robot_states_locked(
+                snap,
+                str(entity_id),
+                held=(str(state) == "held_by_effector"),
+                effector_id=str(effector_id or "default"),
+            )
+            if robot_states_upd is not None:
+                new_snap = self._store.commit_bundle(
+                    snap.cursor,
+                    entity_lifecycles={str(entity_id): record},
+                    robot_states=robot_states_upd,
+                    cause=cause,
+                )
+            else:
+                new_snap = self._store.publish_entity_lifecycle(snap.cursor, record, cause=cause)
             self._advance_entity_seq_locked((str(entity_id),))
             return {
                 "cursor": self._cursor_dict(new_snap.cursor),

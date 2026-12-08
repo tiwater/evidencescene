@@ -25,8 +25,9 @@ from evidencescene.affordance.grasp_6dof import (
     _synthesize_rim_pinch_proposals,
 )
 from evidencescene.affordance.grasp_pipeline import (
-    canonicalize_affordance_intent,
+    CONTACT_MODES,
     run_entity_affordance_query,
+    validate_contact_mode,
 )
 from evidencescene.affordance.parts import (
     detect_hollow_rim_geometry,
@@ -63,6 +64,7 @@ __all__ = [
     "AffordanceProposal",
     "AffordanceQueryVerdict",
     "AffordanceSpec",
+    "CONTACT_MODES",
     "GRASP_FRAME_CONVENTION",
     "GraspRejectionTracker",
     "HollowRimGeometry3D",
@@ -74,8 +76,8 @@ __all__ = [
     "ProtrudingHandleGeometry3D",
     "RevoluteArticulationVerdict",
     "TaperedNeckGeometry3D",
-    "canonicalize_affordance_intent",
     "check_prior_consistency",
+    "validate_contact_mode",
     "default_catalog_path",
     "detect_hollow_rim_geometry",
     "detect_protruding_handle_geometry",

@@ -20,6 +20,19 @@ from evidencescene.volumetric import (
 )
 from typing import Any
 from evidencescene.client import SceneClient
+from evidencescene.protocol import (
+    EffectorState,
+    GripperSpec,
+    HoldEntity,
+    IngestConfig,
+    ReceptacleSpec,
+    ReleaseEntity,
+    RelocationCheck,
+    RobotState,
+    RoiChangeQuery,
+    SweptPathQuery,
+    TrackConfig,
+)
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.service import SceneHTTPServer, SceneService
 from evidencescene.spatial_runtime import PlaneHint
@@ -537,7 +550,7 @@ def test_vo_textured_structured_alignment_and_rank_deficient_wall_abstention() -
 
 def test_ga_v400_rfc_section9_mandatory_matrix_and_latency_budget() -> None:
     """Verify v4.x GA version, atomic SceneStore history, cross-domain AST purity, and M4 CPU latency budgets."""
-    assert evidencescene.__version__ == "4.13.0"
+    assert evidencescene.__version__ == "0.13.0"
 
     # 1. Cross-Domain Purity Audit (RFC §9 #5): zero benchmark/simulator/VLM imports across evidencescene!
     pkg_root = Path(__file__).resolve().parents[1] / "evidencescene"
@@ -792,28 +805,32 @@ def test_p0_3_track_step_fast_events_latency_and_snapshot_preservation() -> None
     mask_cube = EntityMaskHint2D(camera_id="overhead", mask_bool_hw=masks0[0], entity_id_hint="red_cube")
     r0 = scene.writer.ingest_frames(
         [f0],
+        config=IngestConfig(
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            enable_tracking=True,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[mask_cube],
-        entity_graph_mode="hybrid",
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-        enable_tracking=True,
     )
-    c0 = r0["cursor"]
+    c0 = r0.cursor
     surf_before = scene.viewer.surfels()
-    assert len(surf_before["surfels"]) > 50
+    assert len(surf_before.data["surfels"]) > 50
 
-    # Register a first-class receptacle so we verify Tweak #5 preservation after track_step_fast!
-    rec_reg = scene.writer.register_receptacle(
-        "bin_target",
-        mode="container",
-        bounds_xy_m=(0.10, 0.28, -0.09, 0.09),
-        floor_z_m=0.0,
-        rim_z_m=0.085,
-        wall_peel_m=0.020,
+    # Register a first-class receptacle so we verify Tweak #5 preservation after track_step(fast=True)!
+    rec_reg = scene.writer.upsert_receptacle(
+        ReceptacleSpec(
+            receptacle_id="bin_target",
+            mode="container",
+            bounds_xy_m=(0.10, 0.28, -0.09, 0.09),
+            floor_z_m=0.0,
+            rim_z_m=0.085,
+            wall_peel_m=0.020,
+        )
     )
-    assert rec_reg["receptacle"]["mode"] == "container"
-    cur_pre_track = rec_reg["cursor"]
+    assert rec_reg.receptacle["mode"] == "container"
+    cur_pre_track = rec_reg.cursor
 
     # 1. Planar lateral displacement (+26 mm in X on tabletop) -> `planar_displacement` event!
     cube_box_slide = ((cube_x0 + 0.026, cube_x0 + 0.086, -0.03, 0.03, 0.0, 0.06), (225, 45, 40))
@@ -828,65 +845,80 @@ def test_p0_3_track_step_fast_events_latency_and_snapshot_preservation() -> None
         fy=260.0,
         observation_ns=43_000_000,
     )
-    res_slide = scene.writer.track_step_fast(
+    res_slide = scene.writer.track_step(
         [f_slide],
-        entity_ids=["red_cube"],
-        observation_ns=43_000_000,
-        roi_radius_m=0.18,
-        stride=4,
-        retain_frames=False,
+        config=TrackConfig(
+            fast=True,
+            entity_ids=("red_cube",),
+            observation_ns=43_000_000,
+            roi_radius_m=0.18,
+            stride=4,
+            retain_frames=False,
+        ),
     )
-    ev_kinds_slide = [e["kind"] for e in res_slide["events"]]
+    ev_kinds_slide = [e["kind"] for e in res_slide.events]
     assert "planar_displacement" in ev_kinds_slide, res_slide
-    assert res_slide["tracked_entities"]["red_cube"]["displacement_m"] >= 0.015
-    assert res_slide["metrics"]["fast_path"] is True
-    assert res_slide["metrics"]["preserved_clearance_field"] is True
-    assert res_slide["metrics"]["preserved_surface_count"] >= 1
+    slide_ev = next(e for e in res_slide.events if e["kind"] == "planar_displacement")
+    assert float(slide_ev["displacement_m"]) >= 0.015, slide_ev
+    assert "red_cube" in res_slide.entity_tracks
+    assert res_slide.metrics["fast_path"] is True
+    assert res_slide.metrics["preserved_clearance_field"] is True
+    assert res_slide.metrics["preserved_surface_count"] >= 1
 
-    # 2. Tweak #5 verification: immediately after `track_step_fast(retain_frames=False)`, ALL heavy
-    # scene state (surfels, ClearanceField, ReceptacleModel3D, entity affordances, watcher) remains 100% intact!
+    # 2. Tweak #5 verification: immediately after `track_step(fast=True, retain_frames=False)`, ALL heavy
+    # scene state (surfels, ClearanceField, ReceptacleModel3D, contact proposals, watcher) remains 100% intact!
     surf_after = scene.viewer.surfels()
-    assert len(surf_after["surfels"]) == len(surf_before["surfels"])
+    assert len(surf_after.data["surfels"]) == len(surf_before.data["surfels"])
 
-    clr = scene.queries.swept_clearance(
-        [(-0.20, 0.0, 0.16), (0.0, 0.0, 0.16)],
-        Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.04), 0.018),
-        exclude_entity_ids=["red_cube"],
-        exclude_support_plane_m=0.015,
+    clr = scene.queries.check_clearance(
+        SweptPathQuery(
+            waypoints=[(-0.20, 0.0, 0.16), (0.0, 0.0, 0.16)],
+            tool_capsule=Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.04), 0.018),
+            held_obb=None,
+            exclude_entity_ids=("red_cube",),
+            exclude_support_plane_m=0.015,
+        )
     )
-    assert clr["decision"] == "clear", clr
+    assert clr.status == "clear", clr
 
-    aff = scene.queries.entity_affordances("red_cube", max_jaw_width_m=0.085)
-    assert aff["best_proposal"] is not None, aff
-    assert aff["metrics"]["neighbor_clearance_checked"] is True, aff
+    aff = scene.queries.propose_contacts("red_cube", gripper_override=GripperSpec(max_jaw_width_m=0.085))
+    assert aff.best_candidate is not None, aff
+    assert aff.metrics["neighbor_clearance_checked"] is True, aff
 
-    slots = scene.queries.propose_drop_slots("bin_target", item_footprint_xy_m=(0.05, 0.05))
-    assert slots["decision"] == "ok" and len(slots["slots"]) >= 1, slots
+    slots = scene.queries.propose_drop_slots("bin_target", item=(0.05, 0.05))
+    assert slots.status == "ok" and len(slots.slots) >= 1, slots
 
     changes = scene.watcher.changes_since(cur_pre_track)
     assert len(changes.changes) >= 1, changes
     assert any(e.get("kind") == "planar_displacement" for e in changes.dynamic_events), changes
 
     # 3. Post-release settling -> `post_release_settled` after 2 still frames
-    scene.writer.mark_entity_held("red_cube", effector_id="arm")
-    scene.writer.mark_entity_released(
+    scene.writer.update_entity("red_cube", HoldEntity(effector_id="arm"))
+    scene.writer.update_entity(
         "red_cube",
-        release_xyz_m=(cube_x0 + 0.056, 0.0, 0.03),
-        settling=True,
+        ReleaseEntity(
+            effector_id="arm",
+            release_xyz_m=(cube_x0 + 0.056, 0.0, 0.03),
+            settling=True,
+        ),
     )
-    r_s1 = scene.writer.track_step_fast(
-        [f_slide], entity_ids=["red_cube"], observation_ns=76_000_000, stride=4
+    r_s1 = scene.writer.track_step(
+        [f_slide],
+        config=TrackConfig(fast=True, entity_ids=("red_cube",), observation_ns=76_000_000, stride=4),
     )
-    assert "post_release_settled" not in [e["kind"] for e in r_s1["events"]]
-    r_s2 = scene.writer.track_step_fast(
-        [f_slide], entity_ids=["red_cube"], observation_ns=109_000_000, stride=4
+    assert "post_release_settled" not in [e["kind"] for e in r_s1.events]
+    r_s2 = scene.writer.track_step(
+        [f_slide],
+        config=TrackConfig(fast=True, entity_ids=("red_cube",), observation_ns=109_000_000, stride=4),
     )
-    assert "post_release_settled" in [e["kind"] for e in r_s2["events"]], r_s2
-    lc_after_settle = scene.queries.entity_lifecycles(entity_id="red_cube")["lifecycle"]
+    assert "post_release_settled" in [e["kind"] for e in r_s2.events], r_s2
+    lc_after_settle = scene.queries.entities(entity_id="red_cube").entity_lifecycles["red_cube"]
     assert lc_after_settle["state"] == "relocated_verified", lc_after_settle
 
     # 4. Mid-flight drop detection while `held_by_effector`
     eff_pos = (0.0, 0.0, 0.24)
+    T_eff = np.eye(4, dtype=np.float64)
+    T_eff[:3, 3] = eff_pos
     cube_in_hand = ((-0.03, 0.03, -0.03, 0.03, 0.21, 0.27), (225, 45, 40))
     f_held = _render_frame(
         "overhead",
@@ -899,15 +931,13 @@ def test_p0_3_track_step_fast_events_latency_and_snapshot_preservation() -> None
         fy=260.0,
         observation_ns=142_000_000,
     )
-    scene.writer.mark_entity_held("red_cube", effector_id="arm")
-    r_held = scene.writer.track_step_fast(
+    scene.writer.update_entity("red_cube", HoldEntity(effector_id="arm"))
+    r_held = scene.writer.track_step(
         [f_held],
-        entity_ids=["red_cube"],
-        effector_poses_world={"arm": list(eff_pos)},
-        observation_ns=142_000_000,
-        stride=4,
+        config=TrackConfig(fast=True, entity_ids=("red_cube",), observation_ns=142_000_000, stride=4),
+        robot_state=RobotState(effectors={"arm": EffectorState(pose_se3=T_eff, held_entity_id="red_cube")}),
     )
-    assert "mid_flight_drop" not in [e["kind"] for e in r_held["events"]], r_held
+    assert "mid_flight_drop" not in [e["kind"] for e in r_held.events], r_held
 
     # Cube slips out of effector and drops onto tabletop right below!
     cube_dropped = ((-0.03, 0.03, -0.03, 0.03, 0.0, 0.06), (225, 45, 40))
@@ -922,14 +952,12 @@ def test_p0_3_track_step_fast_events_latency_and_snapshot_preservation() -> None
         fy=260.0,
         observation_ns=175_000_000,
     )
-    r_drop = scene.writer.track_step_fast(
+    r_drop = scene.writer.track_step(
         [f_drop],
-        entity_ids=["red_cube"],
-        effector_poses_world={"arm": list(eff_pos)},
-        observation_ns=175_000_000,
-        stride=4,
+        config=TrackConfig(fast=True, entity_ids=("red_cube",), observation_ns=175_000_000, stride=4),
+        robot_state=RobotState(effectors={"arm": EffectorState(pose_se3=T_eff, held_entity_id="red_cube")}),
     )
-    assert "mid_flight_drop" in [e["kind"] for e in r_drop["events"]], r_drop
+    assert "mid_flight_drop" in [e["kind"] for e in r_drop.events], r_drop
 
     # 5. Latency budget verification over 25 sub-step ticks (240x180, stride=4)
     latencies_ms: list[float] = []
@@ -937,16 +965,19 @@ def test_p0_3_track_step_fast_events_latency_and_snapshot_preservation() -> None
     for _ in range(25):
         t_ns += 33_000_000
         t0_p = time.perf_counter()
-        out_k = scene.writer.track_step_fast(
+        out_k = scene.writer.track_step(
             [f_drop],
-            entity_ids=["red_cube"],
-            observation_ns=t_ns,
-            roi_radius_m=0.18,
-            stride=4,
-            retain_frames=False,
+            config=TrackConfig(
+                fast=True,
+                entity_ids=("red_cube",),
+                observation_ns=t_ns,
+                roi_radius_m=0.18,
+                stride=4,
+                retain_frames=False,
+            ),
         )
         latencies_ms.append((time.perf_counter() - t0_p) * 1000.0)
-        assert out_k["cursor"]["revision"] > c0["revision"]
+        assert out_k.cursor.revision > c0.revision
     p95_ms = float(np.percentile(latencies_ms, 95))
     p50_ms = float(np.percentile(latencies_ms, 50))
     print(f"[track_step_fast latency] p50={p50_ms:.3f} ms, p95={p95_ms:.3f} ms")
@@ -1000,23 +1031,26 @@ def test_p0_3_fixed_overhead_plus_near_field_wrist_fusion() -> None:
     )
     r_before = scene.writer.ingest_frames(
         [f_ov_0, f_wr_0],
-        camera_fusion_policy="auto",
-        robot_link_capsules_world=robot_capsules,
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-        stride=2,
+        config=IngestConfig(
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=2,
+        ),
+        robot_state=RobotState(link_capsules_world=tuple(robot_capsules)),
     )
-    c_before = r_before["cursor"]
+    c_before = r_before.cursor
     # Global support plane MUST remain anchored on the fixed overhead tabletop (z=0.0)!
-    assert abs(float(r_before["support_plane_z_m"]) - 0.0) <= 0.025, r_before["support_plane_z_m"]
+    assert abs(float(r_before.support_plane_z_m) - 0.0) <= 0.025, r_before.support_plane_z_m
 
-    scene.writer.register_receptacle(
-        "deep_bin",
-        mode="container",
-        bounds_xy_m=(bin_x0, bin_x1, bin_y0, bin_y1),
-        floor_z_m=0.0,
-        rim_z_m=0.13,
-        wall_peel_m=0.020,
+    scene.writer.upsert_receptacle(
+        ReceptacleSpec(
+            receptacle_id="deep_bin",
+            mode="container",
+            bounds_xy_m=(bin_x0, bin_x1, bin_y0, bin_y1),
+            floor_z_m=0.0,
+            rim_z_m=0.13,
+            wall_peel_m=0.020,
+        )
     )
 
     # Step 2: Overhead-only sees NO interior green cube (roof blocks it!)
@@ -1046,15 +1080,16 @@ def test_p0_3_fixed_overhead_plus_near_field_wrist_fusion() -> None:
 
     r_after = scene.writer.ingest_frames(
         [f_ov_1, f_wr_1],
-        camera_fusion_policy="auto",
-        robot_link_capsules_world=robot_capsules,
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-        stride=2,
+        config=IngestConfig(
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            stride=2,
+        ),
+        robot_state=RobotState(link_capsules_world=tuple(robot_capsules)),
     )
-    assert abs(float(r_after["support_plane_z_m"]) - 0.0) <= 0.025, r_after["support_plane_z_m"]
+    assert abs(float(r_after.support_plane_z_m) - 0.0) <= 0.025, r_after.support_plane_z_m
 
-    ents = scene.queries.entity_states()["entity_states_3d"]
+    ents = scene.queries.entities().entity_states_3d
     # 1. Green interior cube MUST be fused into entity_states_3d via the near-field wrist view!
     wrist_interior_hits = [
         st
@@ -1077,23 +1112,27 @@ def test_p0_3_fixed_overhead_plus_near_field_wrist_fusion() -> None:
     assert len(phantom_robot_hits) == 0, f"Robot gripper capsule leaked as phantom entity: {phantom_robot_hits}"
 
     # 3. ClearanceField MUST reflect the wrist-only interior cube (swept path through cube center is blocked)!
-    clr_hit = scene.queries.swept_clearance(
-        [(0.12, 0.0, 0.03), (0.21, 0.0, 0.03)],
-        Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.02), 0.015),
-        robot_link_capsules_world=robot_capsules,
+    clr_hit = scene.queries.check_clearance(
+        SweptPathQuery(
+            waypoints=[(0.12, 0.0, 0.03), (0.21, 0.0, 0.03)],
+            tool_capsule=Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, 0.02), 0.015),
+            held_obb=None,
+        )
     )
-    assert clr_hit["decision"] == "blocked", clr_hit
+    assert clr_hit.status == "blocked", clr_hit
 
-    # 4. Whole-cavity verify_relocation succeeds using the fused wrist + overhead cavity volume!
-    reloc = scene.queries.verify_relocation(
-        "green_cube",
-        region_id="deep_bin",
-        before_cursor=c_before,
-        at_cursor=r_after["cursor"],
-        robot_link_capsules_world=robot_capsules,
+    # 4. Whole-cavity verify(RelocationCheck(...)) succeeds using the fused wrist + overhead cavity volume!
+    reloc = scene.queries.verify(
+        RelocationCheck(
+            entity_id="green_cube",
+            region_id="deep_bin",
+            before_cursor=c_before,
+        ),
+        at_cursor=r_after.cursor,
     )
-    assert reloc["decision"] == "verified", reloc
-    assert float(reloc["added_volume_cm3"]) >= 20.0, reloc
+    assert reloc.status == "verified", reloc
+    assert reloc.passed is True, reloc
+    assert float(reloc.details["added_volume_cm3"]) >= 20.0, reloc
 
 
 
@@ -1210,12 +1249,14 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
     )
     scene.writer.ingest_frames(
         [f0],
+        config=IngestConfig(
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            enable_clearance_field=False,
+            enable_tracking=True,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[EntityMaskHint2D(camera_id="wrist", mask_bool_hw=masks0[0], entity_id_hint="red_cup")],
-        entity_graph_mode="hybrid",
-        enable_entity_graph=True,
-        enable_clearance_field=False,
-        enable_tracking=True,
     )
 
     # A. Wrist pans slightly so static rack peeks ONLY into the right 12% frustum border (x=0.115..0.165)!
@@ -1240,13 +1281,11 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
 
         rec = scene.writer.track_step(
             [f_bdr],
-            entity_ids=["red_cup"],
-            detect_intruders=True,
-            observation_ns=t_ns,
+            config=TrackConfig(entity_ids=("red_cup",), detect_intruders=True, observation_ns=t_ns),
         )
-        ev_kinds = [e["kind"] for e in rec["events"]]
+        ev_kinds = [e["kind"] for e in rec.events]
         assert "intruder_interference" not in ev_kinds, f"Border-only rack triggered false intruder: {rec}"
-        assert rec["intruder_verdict"]["detected"] is False, rec["intruder_verdict"]
+        assert rec.intruder_verdict is not None and rec.intruder_verdict["detected"] is False, rec.intruder_verdict
         assert "planar_displacement" not in ev_kinds, f"Static cup triggered false planar_displacement: {rec}"
 
     # B. Wrist pans completely away (`out_of_fov`), then peeks back with red_cup ONLY touching the left border!
@@ -1262,7 +1301,10 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
         mount="wrist",
         observation_ns=150_000_000,
     )
-    scene.writer.track_step([f_oof], entity_ids=["red_cup"], detect_intruders=False, observation_ns=150_000_000)
+    scene.writer.track_step(
+        [f_oof],
+        config=TrackConfig(entity_ids=("red_cup",), detect_intruders=False, observation_ns=150_000_000),
+    )
 
     # Peek back: cup clipped at the left 12% frustum border -> MUST suppress `occlusion_reentry` & `planar_displacement`!
     f_cup_border = _v411_wrist_guard_render_frame(
@@ -1280,10 +1322,11 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
     cup_u = np.nonzero((f_cup_border.rgb_u8[:, :, 0] == 225) & (f_cup_border.rgb_u8[:, :, 1] == 45))[1]
     assert len(cup_u) >= 15 and float(np.min(cup_u)) < 24.0, "Test geometry check: cup should touch left border"
     rec_bdr_re = scene.writer.track_step(
-        [f_cup_border], entity_ids=["red_cup"], detect_intruders=False, observation_ns=183_000_000
+        [f_cup_border],
+        config=TrackConfig(entity_ids=("red_cup",), detect_intruders=False, observation_ns=183_000_000),
     )
-    assert "occlusion_reentry" not in [e["kind"] for e in rec_bdr_re["events"]], rec_bdr_re
-    assert "planar_displacement" not in [e["kind"] for e in rec_bdr_re["events"]], rec_bdr_re
+    assert "occlusion_reentry" not in [e["kind"] for e in rec_bdr_re.events], rec_bdr_re
+    assert "planar_displacement" not in [e["kind"] for e in rec_bdr_re.events], rec_bdr_re
 
     # C. Wrist centers cleanly on cup (interior FOV): tick 1 buffers, tick 2 emits `occlusion_reentry`!
     f_cup_int_1 = _v411_wrist_guard_render_frame(
@@ -1299,9 +1342,10 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
         observation_ns=216_000_000,
     )
     rec_int_1 = scene.writer.track_step(
-        [f_cup_int_1], entity_ids=["red_cup"], detect_intruders=False, observation_ns=216_000_000
+        [f_cup_int_1],
+        config=TrackConfig(entity_ids=("red_cup",), detect_intruders=False, observation_ns=216_000_000),
     )
-    assert "occlusion_reentry" not in [e["kind"] for e in rec_int_1["events"]], "Tick 1 wrist-only should wait for persistence"
+    assert "occlusion_reentry" not in [e["kind"] for e in rec_int_1.events], "Tick 1 wrist-only should wait for persistence"
 
     f_cup_int_2 = _v411_wrist_guard_render_frame(
         "wrist",
@@ -1316,9 +1360,10 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
         observation_ns=249_000_000,
     )
     rec_int_2 = scene.writer.track_step(
-        [f_cup_int_2], entity_ids=["red_cup"], detect_intruders=False, observation_ns=249_000_000
+        [f_cup_int_2],
+        config=TrackConfig(entity_ids=("red_cup",), detect_intruders=False, observation_ns=249_000_000),
     )
-    assert "occlusion_reentry" in [e["kind"] for e in rec_int_2["events"]], rec_int_2
+    assert "occlusion_reentry" in [e["kind"] for e in rec_int_2.events], rec_int_2
 
     # D. Real lateral displacement (+26 mm) in wrist-only interior FOV: tick 1 buffers, tick 2 emits `planar_displacement`!
     cup_slid = ((-0.004, 0.056, -0.03, 0.03, 0.0, 0.07), (225, 45, 40))
@@ -1334,10 +1379,11 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
         mount="wrist",
         observation_ns=282_000_000,
     )
-    rec_slid_1 = scene.writer.track_step_fast(
-        [f_slid_1], entity_ids=["red_cup"], observation_ns=282_000_000, stride=2
+    rec_slid_1 = scene.writer.track_step(
+        [f_slid_1],
+        config=TrackConfig(fast=True, entity_ids=("red_cup",), observation_ns=282_000_000, stride=2),
     )
-    assert "planar_displacement" not in [e["kind"] for e in rec_slid_1["events"]], rec_slid_1
+    assert "planar_displacement" not in [e["kind"] for e in rec_slid_1.events], rec_slid_1
 
     f_slid_2 = _v411_wrist_guard_render_frame(
         "wrist",
@@ -1351,10 +1397,11 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
         mount="wrist",
         observation_ns=315_000_000,
     )
-    rec_slid_2 = scene.writer.track_step_fast(
-        [f_slid_2], entity_ids=["red_cup"], observation_ns=315_000_000, stride=2
+    rec_slid_2 = scene.writer.track_step(
+        [f_slid_2],
+        config=TrackConfig(fast=True, entity_ids=("red_cup",), observation_ns=315_000_000, stride=2),
     )
-    assert "planar_displacement" in [e["kind"] for e in rec_slid_2["events"]], rec_slid_2
+    assert "planar_displacement" in [e["kind"] for e in rec_slid_2.events], rec_slid_2
 
     # E. Real intruder cleanly inside wrist interior FOV: tick 1 buffers, tick 2 emits `intruder_interference`!
     real_intruder = ((-0.10, -0.05, -0.025, 0.025, 0.0, 0.08), (45, 200, 75))
@@ -1371,9 +1418,10 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
         observation_ns=348_000_000,
     )
     rec_intr_1 = scene.writer.track_step(
-        [f_intr_1], entity_ids=["red_cup"], detect_intruders=True, observation_ns=348_000_000
+        [f_intr_1],
+        config=TrackConfig(entity_ids=("red_cup",), detect_intruders=True, observation_ns=348_000_000),
     )
-    assert rec_intr_1["intruder_verdict"]["detected"] is False, rec_intr_1
+    assert rec_intr_1.intruder_verdict is not None and rec_intr_1.intruder_verdict["detected"] is False, rec_intr_1
 
     f_intr_2 = _v411_wrist_guard_render_frame(
         "wrist",
@@ -1388,10 +1436,11 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
         observation_ns=381_000_000,
     )
     rec_intr_2 = scene.writer.track_step(
-        [f_intr_2], entity_ids=["red_cup"], detect_intruders=True, observation_ns=381_000_000
+        [f_intr_2],
+        config=TrackConfig(entity_ids=("red_cup",), detect_intruders=True, observation_ns=381_000_000),
     )
-    assert rec_intr_2["intruder_verdict"]["detected"] is True, rec_intr_2
-    assert "intruder_interference" in [e["kind"] for e in rec_intr_2["events"]], rec_intr_2
+    assert rec_intr_2.intruder_verdict is not None and rec_intr_2.intruder_verdict["detected"] is True, rec_intr_2
+    assert "intruder_interference" in [e["kind"] for e in rec_intr_2.events], rec_intr_2
 
     # F. Fixed-camera-corroborated intruder STILL fires IMMEDIATELY on tick 1!
     svc_fix = SceneService()
@@ -1411,11 +1460,13 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
     )
     scene_fix.writer.ingest_frames(
         [f_fix_0],
+        config=IngestConfig(
+            enable_entity_graph=True,
+            enable_clearance_field=False,
+            enable_tracking=True,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[EntityMaskHint2D(camera_id="overhead", mask_bool_hw=masks_f0[0], entity_id_hint="red_cup")],
-        enable_entity_graph=True,
-        enable_clearance_field=False,
-        enable_tracking=True,
     )
     fixed_intruder = ((-0.14, -0.09, -0.025, 0.025, 0.0, 0.08), (45, 200, 75))
     f_fix_1 = _v411_wrist_guard_render_frame(
@@ -1431,10 +1482,11 @@ def test_v411_moving_wrist_frustum_border_suppresses_false_events() -> None:
         observation_ns=43_000_000,
     )
     rec_fix_1 = scene_fix.writer.track_step(
-        [f_fix_1], entity_ids=["red_cup"], detect_intruders=True, observation_ns=43_000_000
+        [f_fix_1],
+        config=TrackConfig(entity_ids=("red_cup",), detect_intruders=True, observation_ns=43_000_000),
     )
-    assert rec_fix_1["intruder_verdict"]["detected"] is True, rec_fix_1
-    assert "intruder_interference" in [e["kind"] for e in rec_fix_1["events"]], rec_fix_1
+    assert rec_fix_1.intruder_verdict is not None and rec_fix_1.intruder_verdict["detected"] is True, rec_fix_1
+    assert "intruder_interference" in [e["kind"] for e in rec_fix_1.events], rec_fix_1
 
 
 
@@ -1533,25 +1585,26 @@ def test_v42_track_step_fast_empty_scene_returns_clean_ok_receipt() -> None:
     )
     r0 = scene.writer.ingest_frames(
         [f_empty],
+        config=IngestConfig(
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            enable_tracking=True,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-        enable_tracking=True,
     )
-    assert scene.queries.entity_states()["entity_states_3d"] == {}
+    assert scene.queries.entities().entity_states_3d == {}
 
-    # Calling track_step_fast on empty scene (0 entities!) must NOT raise ValueError!
-    tf = scene.writer.track_step_fast(
+    # Calling track_step(fast=True) on empty scene (0 entities!) must NOT raise ValueError!
+    tf = scene.writer.track_step(
         [f_empty],
-        observation_ns=43_000_000,
-        stride=4,
+        config=TrackConfig(fast=True, observation_ns=43_000_000, stride=4),
     )
-    assert tf["events"] == []
-    assert tf["tracked_entities"] == {}
-    assert tf["tracks"] == {}
-    assert tf["cursor"]["revision"] == r0["cursor"]["revision"]
-    assert tf["metrics"]["fast_path"] is True
-    assert tf["metrics"]["empty_scene_noop"] is True
+    assert tf.events == ()
+    assert tf.entity_tracks == {}
+    assert tf.cursor.revision == r0.cursor.revision
+    assert tf.metrics["fast_path"] is True
+    assert tf.metrics["empty_scene_noop"] is True
+    assert tf.metrics["tracked_entity_count"] == 0
 
 
 
@@ -1731,50 +1784,57 @@ def test_v42_p0_tracking_4d_frame0_flat_topped_and_thin_objects() -> None:
     # Frame 0: ingest_frames(..., enable_tracking=True) must seed BOTH entities cleanly into entity_tracks_4d!
     r0 = scene.writer.ingest_frames(
         [_ov_frame([tall_flat_box, thin_board], obs_ns=10_000_000)],
+        config=IngestConfig(
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            enable_tracking=True,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-        enable_tracking=True,
     )
-    states0 = scene.queries.entity_states()["entity_states_3d"]
-    lcs0 = scene.queries.entity_lifecycles()["lifecycles"]
+    ent_res0 = scene.queries.entities()
+    states0 = ent_res0.entity_states_3d
+    lcs0 = ent_res0.entity_lifecycles
     assert len(states0) == 2, states0.keys()
     for eid in states0:
         assert lcs0[eid]["state"] == "in_fov_verified", (eid, lcs0[eid])
         assert lcs0[eid]["reason"] != "occlusion_reentry_rejected_foreign_object", (eid, lcs0[eid])
-        tr0 = scene.queries.entity_track(eid)
-        assert tr0 is not None and tr0.get("track") is not None and len(tr0["track"]["samples"]) >= 1, (eid, tr0)
+        tr0 = scene.queries.entities(entity_id=eid).entity_tracks.get(eid)
+        assert tr0 is not None and len(tr0["samples"]) >= 1, (eid, tr0)
 
-    # Frame 1: track_step_fast stationary -> BOTH remain in_fov_verified & tracked with high geometry similarity!
-    tf1 = scene.writer.track_step_fast(
+    # Frame 1: track_step(fast=True) stationary -> BOTH remain in_fov_verified & tracked with high geometry similarity!
+    tf1 = scene.writer.track_step(
         [_ov_frame([tall_flat_box, thin_board], obs_ns=43_000_000)],
-        observation_ns=43_000_000,
-        stride=2,
+        config=TrackConfig(fast=True, observation_ns=43_000_000, stride=2),
     )
-    assert len(tf1["tracked_entities"]) == 2, tf1
-    lcs1 = scene.queries.entity_lifecycles()["lifecycles"]
+    assert len(tf1.entity_tracks) == 2, tf1
+    lcs1 = scene.queries.entities().entity_lifecycles
     for eid in states0:
         assert lcs1[eid]["state"] == "in_fov_verified", (eid, lcs1[eid])
         assert lcs1[eid]["metrics"]["geometry_similarity"] >= 0.70, (eid, lcs1[eid])
 
-    # Frame 2: track_step_fast with tall_flat_box displaced +3.5 cm in Y -> emits planar_displacement!
+    # Frame 2: track_step(fast=True) with tall_flat_box displaced +3.5 cm in Y -> emits planar_displacement!
     tall_moved = ((-0.16, -0.10, 0.005, 0.065, 0.0, 0.085), (45, 190, 70))
-    tf2 = scene.writer.track_step_fast(
+    tf2 = scene.writer.track_step(
         [_ov_frame([tall_moved, thin_board], obs_ns=76_000_000)],
-        observation_ns=76_000_000,
-        stride=2,
+        config=TrackConfig(fast=True, observation_ns=76_000_000, stride=2),
     )
     tall_eid = next(eid for eid, st in states0.items() if float(st["obb"]["center_xyz_m"][0]) < 0.0)
-    assert any(ev["kind"] == "planar_displacement" and ev["entity_id"] == tall_eid for ev in tf2["events"]), tf2["events"]
+    assert any(ev["kind"] == "planar_displacement" and ev["entity_id"] == tall_eid for ev in tf2.events), tf2.events
 
     # Frame 3 & 4: Real occlusion followed by foreign blue box swap -> STILL strictly rejects!
     blocker = ((-0.26, 0.02, -0.12, 0.15, 0.30, 0.36), (90, 90, 95))
-    scene.writer.track_step_fast([_ov_frame([tall_moved, thin_board, blocker], obs_ns=109_000_000)], observation_ns=109_000_000, stride=2)
-    assert scene.queries.entity_lifecycles()["lifecycles"][tall_eid]["fov_status"] == "occluded"
+    scene.writer.track_step(
+        [_ov_frame([tall_moved, thin_board, blocker], obs_ns=109_000_000)],
+        config=TrackConfig(fast=True, observation_ns=109_000_000, stride=2),
+    )
+    assert scene.queries.entities().entity_lifecycles[tall_eid]["fov_status"] == "occluded"
 
     foreign_blue = ((-0.16, -0.10, 0.005, 0.065, 0.0, 0.085), (30, 55, 225))
-    scene.writer.track_step_fast([_ov_frame([foreign_blue, thin_board], obs_ns=142_000_000)], observation_ns=142_000_000, stride=2)
-    lc_after_swap = scene.queries.entity_lifecycles()["lifecycles"][tall_eid]
+    scene.writer.track_step(
+        [_ov_frame([foreign_blue, thin_board], obs_ns=142_000_000)],
+        config=TrackConfig(fast=True, observation_ns=142_000_000, stride=2),
+    )
+    lc_after_swap = scene.queries.entities().entity_lifecycles[tall_eid]
     assert lc_after_swap["state"] == "unknown" and lc_after_swap["reason"] == "occlusion_reentry_rejected_foreign_object", lc_after_swap
 
 
@@ -1903,66 +1963,110 @@ def test_v44_es_dqy_ephemeral_track_step_fast_cursor_isolation() -> None:
     client = SceneClient.in_process(SceneService())
     scene = client.open_scene("v44_dqy_ephemeral")
     try:
-        r0 = scene.writer.ingest_frames([f0], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True, enable_tracking=True)
-        c0 = r0["cursor"]
-        scene.writer.register_receptacle("drop_bin", mode="container", bounds_xy_m=(0.12, 0.30, -0.09, 0.09), floor_z_m=0.0, rim_z_m=0.075, wall_peel_m=0.018)
+        r0 = scene.writer.ingest_frames(
+            [f0],
+            config=IngestConfig(enable_entity_graph=True, enable_tracking=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        c0 = r0.cursor
+        scene.writer.upsert_receptacle(
+            ReceptacleSpec(
+                receptacle_id="drop_bin",
+                mode="container",
+                bounds_xy_m=(0.12, 0.30, -0.09, 0.09),
+                floor_z_m=0.0,
+                rim_z_m=0.075,
+                wall_peel_m=0.018,
+            )
+        )
 
         # Full observation cursor is pinnable
-        pin_ok = scene.writer.pin_cursor(c0, label="pre_pick")
-        assert pin_ok["pinned"] is True
-        assert pin_ok["cursor_kind"] == "full_observation"
-        assert pin_ok["pinnable"] is True
+        pin_ok = scene.pin_cursor(c0, label="pre_pick")
+        assert pin_ok.data["pinned"] is True
+        assert pin_ok.data["cursor_kind"] == "full_observation"
+        assert pin_ok.data["pinnable"] is True
 
-        # track_step_fast(retain_frames=False) -> ephemeral_substep, pinnable=False
-        tf_eph = scene.writer.track_step_fast([f1], observation_ns=43_000_000, stride=4, retain_frames=False)
-        assert tf_eph["cursor_kind"] == "ephemeral_substep"
-        assert tf_eph["pinnable"] is False
-        assert tf_eph["metrics"]["cursor_kind"] == "ephemeral_substep"
-        assert tf_eph["metrics"]["pinnable"] is False
-        assert tf_eph["cursor"]["revision"] > c0["revision"]
+        # track_step(fast=True, retain_frames=False) -> ephemeral_substep, pinnable=False
+        tf_eph = scene.writer.track_step(
+            [f1],
+            config=TrackConfig(fast=True, observation_ns=43_000_000, stride=4, retain_frames=False),
+        )
+        assert tf_eph.cursor_kind == "ephemeral_substep"
+        assert tf_eph.pinnable is False
+        assert tf_eph.metrics["cursor_kind"] == "ephemeral_substep"
+        assert tf_eph.metrics["pinnable"] is False
+        assert tf_eph.cursor.revision > c0.revision
 
         # pin_cursor MUST refuse ephemeral_substep cursor cleanly
-        pin_ref = scene.writer.pin_cursor(tf_eph["cursor"], label="bad_pin")
-        assert pin_ref["pinned"] is False
-        assert pin_ref["cursor_kind"] == "ephemeral_substep"
-        assert pin_ref["pinnable"] is False
-        assert pin_ref["reason"] == "ephemeral_substep_cursor_not_pinnable"
+        pin_ref = scene.pin_cursor(tf_eph.cursor, label="bad_pin")
+        assert pin_ref.data["pinned"] is False
+        assert pin_ref.data["cursor_kind"] == "ephemeral_substep"
+        assert pin_ref.data["pinnable"] is False
+        assert pin_ref.data["reason"] == "ephemeral_substep_cursor_not_pinnable"
 
         # Ingest post-place full observation
-        r2 = scene.writer.ingest_frames([f2], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True, enable_tracking=True)
-        c2 = r2["cursor"]
+        r2 = scene.writer.ingest_frames(
+            [f2],
+            config=IngestConfig(enable_entity_graph=True, enable_tracking=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        c2 = r2.cursor
 
-        # compute_scene_delta warns explicitly when passed an ephemeral cursor
-        delta_eph = scene.queries.scene_delta(tf_eph["cursor"], c2)
-        assert delta_eph["ephemeral_cursor_used"] is True
-        assert delta_eph["reason"] == "ephemeral_substep_cursor_warning"
-        assert "before_cursor_is_ephemeral_substep" in delta_eph["warnings"]
+        # changes (entity delta) warns explicitly when passed an ephemeral cursor
+        delta_eph = scene.queries.changes(tf_eph.cursor, c2)
+        assert delta_eph.ephemeral_cursor_used is True
+        assert delta_eph.reason == "ephemeral_substep_cursor_warning"
+        assert "before_cursor_is_ephemeral_substep" in delta_eph.warnings
 
-        # local_roi_change fails closed when passed an ephemeral cursor
-        roi_eph = scene.queries.local_roi_change((0.21, 0.0, 0.03), 0.05, before_cursor=tf_eph["cursor"], after_cursor=c2)
-        assert roi_eph["decision"] == "unknown"
-        assert roi_eph["reason"] == "ephemeral_substep_cursor_frames_not_retained"
-        assert roi_eph["metrics"]["ephemeral_cursor_used"] is True
+        # changes (local ROI change) fails closed when passed an ephemeral cursor
+        roi_eph = scene.queries.changes(
+            before_cursor=tf_eph.cursor,
+            after_cursor=c2,
+            roi=RoiChangeQuery(center_xyz_m=(0.21, 0.0, 0.03), radius_m=0.05),
+        )
+        assert roi_eph.roi_change is not None
+        assert roi_eph.roi_change["status"] == "unknown"
+        assert roi_eph.roi_change["reason"] == "ephemeral_substep_cursor_frames_not_retained"
+        assert roi_eph.roi_change["metrics"]["ephemeral_cursor_used"] is True
 
-        # verify_relocation fails closed when passed an ephemeral cursor
-        ver_eph = scene.queries.verify_relocation("cube", region_id="drop_bin", before_cursor=tf_eph["cursor"], at_cursor=c2)
-        assert ver_eph["decision"] == "unavailable"
-        assert ver_eph["reason"] == "ephemeral_substep_cursor_frames_not_retained"
-        assert ver_eph["metrics"]["ephemeral_cursor_used"] is True
+        # verify(RelocationCheck(...)) fails closed when passed an ephemeral cursor
+        ver_eph = scene.queries.verify(
+            RelocationCheck(
+                entity_id="cube",
+                region_id="drop_bin",
+                before_cursor=tf_eph.cursor,
+            ),
+            at_cursor=c2,
+        )
+        assert ver_eph.status == "unavailable"
+        assert ver_eph.passed is False
+        assert ver_eph.reason == "ephemeral_substep_cursor_frames_not_retained"
+        assert ver_eph.metrics["ephemeral_cursor_used"] is True
 
         # Real full observation cursors still succeed cleanly
-        delta_ok = scene.queries.scene_delta(c0, c2)
-        assert delta_ok["ephemeral_cursor_used"] is False
-        assert delta_ok["warnings"] == []
-        ver_ok = scene.queries.verify_relocation("cube", region_id="drop_bin", before_cursor=c0, at_cursor=c2)
-        assert ver_ok["decision"] == "verified"
+        delta_ok = scene.queries.changes(c0, c2)
+        assert delta_ok.ephemeral_cursor_used is False
+        assert delta_ok.warnings == ()
+        ver_ok = scene.queries.verify(
+            RelocationCheck(
+                entity_id="cube",
+                region_id="drop_bin",
+                before_cursor=c0,
+            ),
+            at_cursor=c2,
+        )
+        assert ver_ok.status == "verified"
+        assert ver_ok.passed is True
 
-        # track_step_fast(retain_frames=True) -> full_observation, pinnable=True
-        tf_full = scene.writer.track_step_fast([f2], observation_ns=110_000_000, stride=4, retain_frames=True)
-        assert tf_full["cursor_kind"] == "full_observation"
-        assert tf_full["pinnable"] is True
-        pin_full = scene.writer.pin_cursor(tf_full["cursor"], label="retained_substep")
-        assert pin_full["pinned"] is True
+        # track_step(fast=True, retain_frames=True) -> full_observation, pinnable=True
+        tf_full = scene.writer.track_step(
+            [f2],
+            config=TrackConfig(fast=True, observation_ns=110_000_000, stride=4, retain_frames=True),
+        )
+        assert tf_full.cursor_kind == "full_observation"
+        assert tf_full.pinnable is True
+        pin_full = scene.pin_cursor(tf_full.cursor, label="retained_substep")
+        assert pin_full.data["pinned"] is True
     finally:
         client.close()
 
@@ -2050,8 +2154,7 @@ def test_wide_baseline_vo_cursor_refresh_and_blank_wall_abstention() -> None:
     T_rev1 = _v4_phase2_quality_look_at_opencv((-1.5, -1.2, 1.3), (-0.8, 1.2, 0.6))
     sc.writer.ingest_frames(
         [_render_textured_room_corner(T_rev1, obs_ns=10_000_000)],
-        enable_entity_graph=False,
-        enable_clearance_field=False,
+        config=IngestConfig(enable_entity_graph=False, enable_clearance_field=False),
     )
     # Trigger VO once so _vo_adapter populates with Rev 1 first!
     sc.queries.align_vo_frame(_render_textured_room_corner(T_rev1, obs_ns=15_000_000, pose_source="calibrated_known"))
@@ -2060,8 +2163,7 @@ def test_wide_baseline_vo_cursor_refresh_and_blank_wall_abstention() -> None:
     T_rev2 = _v4_phase2_quality_look_at_opencv((0.4, 0.3, 1.2), (1.7, 2.2, 0.5))
     sc.writer.ingest_frames(
         [_render_textured_room_corner(T_rev2, obs_ns=30_000_000)],
-        enable_entity_graph=False,
-        enable_clearance_field=False,
+        config=IngestConfig(enable_entity_graph=False, enable_clearance_field=False),
     )
 
     # Rev 3 query: camera moves +12 cm, +4 deg AND odometry prior has +15 cm translation + 10 deg yaw error!
@@ -2073,9 +2175,11 @@ def test_wide_baseline_vo_cursor_refresh_and_blank_wall_abstention() -> None:
     f_q = _render_textured_room_corner(T_true, obs_ns=50_000_000, pose_source="noisy_odometry", reported_T=T_noisy)
 
     al = sc.queries.align_vo_frame(f_q)
-    assert al["method"] == "rgbd_icp_sift", al
-    assert al["observability_rank"] == 6, al
-    T_est = np.asarray(al["world_from_camera_4x4"], dtype=np.float64)
+    assert al.method == "rgbd_icp_sift", al
+    assert al.accepted is True, al
+    assert al.observability_rank == 6, al
+    assert al.aligned_world_from_camera_4x4 is not None, al
+    T_est = np.asarray(al.aligned_world_from_camera_4x4, dtype=np.float64)
     pos_err = float(np.linalg.norm(T_est[:3, 3] - T_true[:3, 3]))
     rot_err = float(np.degrees(np.arccos(np.clip(0.5 * (np.trace(T_est[:3, :3].T @ T_true[:3, :3]) - 1.0), -1.0, 1.0))))
     assert pos_err < 0.04 and rot_err < 2.5, f"VO alignment error too high: {pos_err:.4f}m, {rot_err:.2f}deg"
@@ -2083,6 +2187,7 @@ def test_wide_baseline_vo_cursor_refresh_and_blank_wall_abstention() -> None:
     # Anti-spoof: blank featureless single wall MUST STILL abstain (Schur rank < 6)!
     f_blank = _render_textured_room_corner(T_true, blank=True, obs_ns=60_000_000, pose_source="noisy_odometry", reported_T=T_noisy)
     al_blank = sc.queries.align_vo_frame(f_blank)
-    assert al_blank["method"] == "abstained", al_blank
-    assert int(al_blank["observability_rank"] or 0) < 6, al_blank
+    assert al_blank.method == "abstained", al_blank
+    assert al_blank.accepted is False, al_blank
+    assert int(al_blank.observability_rank or 0) < 6, al_blank
 

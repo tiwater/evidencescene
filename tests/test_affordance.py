@@ -320,7 +320,8 @@ def test_protruding_handle_water_filled_mug_and_advisory_prior():
     # Water-filled mug: caller forbids rim & interior -> MUST select protruding 3D handle!
     res = analyzer.query_entity_affordances(
         "coffee mug",
-        intent="transport_liquid",
+        contact_mode="auto",
+        keep_upright=True,
         avoid_parts=("rim", "interior"),
         cursor=r0,
         decision_ns=110,
@@ -524,12 +525,12 @@ def test_auto_3d_plane_normal_part_projection_and_candidate_discovery():
     assert "button" in parts_3d and len(parts_3d["button"]) >= 5
 
     knob_v = analyzer.query_entity_affordances(
-        "tomato sauce", intent="turn", part_regions_3d={"knob": parts_3d["knob"]}, cursor=r0
+        "tomato sauce", contact_mode="antipodal", part_regions_3d={"knob": parts_3d["knob"]}, cursor=r0
     )
     assert knob_v.decision == "ready" and knob_v.best_proposal.affordance_type == "rotate_control", knob_v
 
     btn_v = analyzer.query_entity_affordances(
-        "tomato sauce", intent="press", part_regions_3d={"button": parts_3d["button"]}, cursor=r0
+        "tomato sauce", contact_mode="normal_press", part_regions_3d={"button": parts_3d["button"]}, cursor=r0
     )
     assert btn_v.decision == "ready" and btn_v.best_proposal.affordance_type == "press_control", btn_v
 
@@ -570,7 +571,7 @@ def test_height_continuity_splits_touching_shorter_bowl_from_taller_drawer_wall(
     ev = SpatialRelationEvaluator("touch-split", workspace_bounds_xy_m=(-0.25, 0.25, -0.25, 0.25), patch_radius=1)
     r0 = ev.register_baseline({"top": v0}, entity_bindings={"akita black bowl": ("top", (int(round(u)), int(round(v))))})
     analyzer = AffordanceAnalyzer(ev)
-    aff = analyzer.query_entity_affordances("akita black bowl", intent="grasp", cursor=r0)
+    aff = analyzer.query_entity_affordances("akita black bowl", contact_mode="auto", cursor=r0)
     assert aff.decision == "ready", aff
     assert aff.best_proposal is not None and aff.best_proposal.affordance_type == "grasp_rim", aff
     assert 0.045 <= aff.metrics["measured_height_m"] <= 0.068, aff.metrics
@@ -713,7 +714,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
 
     res_p1 = analyzer.query_entity_affordances(
         "red mug",
-        intent="grasp",
+        contact_mode="auto",
         prior_label_or_spec_id="red mug",
         cursor=c0,
         seed_world_xyz_m=mug_seed,
@@ -757,7 +758,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
     _attach_lower_counter_region(ev2, c2)
     res_prox = analyzer2.query_entity_affordances(
         "coffee mug",
-        intent="grasp",
+        contact_mode="auto",
         prior_label_or_spec_id="coffee mug",
         cursor=c2,
         seed_world_xyz_m=mug_seed,
@@ -777,7 +778,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
 
     res_mask = an_plain.query_entity_affordances(
         "red mug",
-        intent="grasp",
+        contact_mode="auto",
         prior_label_or_spec_id="red mug",
         cursor=c_plain,
         seed_world_xyz_m=mug_seed,
@@ -793,7 +794,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
 
     res_obb = an_plain.query_entity_affordances(
         "red mug",
-        intent="grasp",
+        contact_mode="auto",
         prior_label_or_spec_id="red mug",
         cursor=c_plain,
         seed_world_xyz_m=mug_seed,
@@ -842,7 +843,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
 
     res_conflict_p1 = an_pot.query_entity_affordances(
         "red mug",
-        intent="grasp",
+        contact_mode="auto",
         prior_label_or_spec_id="red mug",
         cursor=c_pot,
         seed_world_xyz_m=pot_seed,
@@ -857,7 +858,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
 
     res_conflict_mask = an_pot.query_entity_affordances(
         "red mug",
-        intent="grasp",
+        contact_mode="auto",
         prior_label_or_spec_id="red mug",
         cursor=c_pot,
         seed_world_xyz_m=pot_seed,
@@ -881,7 +882,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
     an_unm = AffordanceAnalyzer(ev_unmasked)
     res_unm = an_unm.query_entity_affordances(
         "red mug",
-        intent="grasp",
+        contact_mode="auto",
         prior_label_or_spec_id="red mug",
         cursor=c_unm,
         seed_world_xyz_m=mug_seed,
@@ -898,7 +899,7 @@ def test_pillar1_obb_and_local_support_isolate_elevated_cabinet_mug_and_preserve
     # Same flush-divider frame WITH entity_mask_by_camera isolates the true mug and certifies grasp_rim!
     res_touch_masked = an_unm.query_entity_affordances(
         "red mug",
-        intent="grasp",
+        contact_mode="auto",
         prior_label_or_spec_id="red mug",
         cursor=c_unm,
         seed_world_xyz_m=mug_seed,

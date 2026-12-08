@@ -22,12 +22,23 @@ from evidencescene.tracking.object_centric_observation_session import (
 
 
 def test_package_exports_and_version() -> None:
-    assert evidencescene.__version__ == "4.13.0"
-    assert tuple(int(p) for p in evidencescene.__version__.split(".")[:2]) == (4, 13)
-    assert evidencescene.volumetric is not None
-    assert evidencescene.spatial_relations is not None
-    assert evidencescene.affordance is not None
-    assert evidencescene.contact_verification is not None
+    assert evidencescene.__version__ == "0.13.0"
+    assert tuple(int(p) for p in evidencescene.__version__.split(".")[:2]) == (0, 13)
+    # Public SDK & geometric value types are directly importable from top-level evidencescene
+    assert evidencescene.SceneClient is not None
+    assert evidencescene.SceneService is not None
+    assert evidencescene.CalibratedRGBDFrame is not None
+    assert evidencescene.Capsule3D is not None
+    assert evidencescene.EntityMaskHint2D is not None
+    assert evidencescene.OrientedBox3D is not None
+    assert evidencescene.PlaneHint is not None
+    assert evidencescene.IngestConfig is not None
+    assert evidencescene.GripperSpec is not None
+    assert evidencescene.IngestReceipt is not None
+    assert evidencescene.ContactProposalsReceipt is not None
+    # Internal packages are NOT polluted into top-level __all__
+    for internal_pkg in ("observability", "teleop", "datasets", "metrics", "spatial_runtime", "spatial_state"):
+        assert internal_pkg not in evidencescene.__all__
     assert CausalObjectSurface is not None
     assert RevisableSurfelMap is not None
     assert ObjectCentricObservationSession is not None

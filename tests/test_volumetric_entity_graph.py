@@ -4,58 +4,36 @@ from __future__ import annotations
 
 import math
 import os
+from typing import Any
+
 import numpy as np
 import pytest
-from evidencescene.spatial_runtime import EvidenceSceneRuntime, PlaneHint, RGBDFrameInput
-from evidencescene.spatial_state import RevisionConflict
+from scipy import ndimage
+
+from evidencescene import (
+    CalibratedRGBDFrame,
+    Capsule3D,
+    EntityMaskHint2D,
+    GripperSpec,
+    IngestConfig,
+    LifecycleUpdate,
+    PlaneHint,
+    ReceptacleSpec,
+    RegionMergeParams,
+    RevisionConflict,
+    RobotState,
+    SceneCapacityError,
+    SceneClient,
+    SceneService,
+    TrackConfig,
+)
+from evidencescene.spatial_runtime import EvidenceSceneRuntime, RGBDFrameInput
+from evidencescene.spatial_state import EntityLifecycleRecord, SceneStore
 from evidencescene.volumetric import (
     CalibratedViewAdapter,
-    EntityMaskHint2D,
     build_volumetric_entity_graph,
     compute_scene_delta,
 )
-import time
-from typing import Any
-from evidencescene.client import SceneClient
-from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
-from evidencescene.service import SceneHTTPServer, SceneService
-from evidencescene.spatial_runtime import PlaneHint
-from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
-from evidencescene.volumetric.clearance_field import Capsule3D
-from evidencescene.volumetric.entity_graph import EntityMaskHint2D
-from evidencescene.spatial_runtime import Capsule3D, OrientedBox3D, PlaneHint
-from evidencescene.spatial_state import EntityLifecycleRecord, SceneCapacityError, SceneStore
-from pathlib import Path
-from evidencescene import (
-    CalibratedRGBDFrame,
-    EvidenceSceneRuntime,
-    PlaneHint,
-    SceneClient,
-    SceneService,
-)
-from evidencescene.volumetric import EntityMaskHint2D
-from evidencescene.perception.sam3_segmenter import (
-    ConceptDetection,
-    ExternalBoxProposal,
-    SAM3ConceptSegmenter,
-    suppress_cross_concept_splits,
-)
-from evidencescene.protocol.requests import ReachCapabilitySpec
-from evidencescene.affordance import AffordanceAnalyzer
-from evidencescene.service import SceneService
-from evidencescene.spatial_relations import (
-    CalibratedCameraObservation,
-    SpatialRelationEvaluator,
-    SupportingObservation,
-    quat_wxyz_to_rotation_matrix,
-    reconstruct_region_from_rgbd,
-)
-from dataclasses import replace
-from scipy import ndimage
-from evidencescene.spatial_relations.geometry import _inward_inset_polygon_xy
-from evidencescene.spatial_runtime import EntityMaskHint2D, PlaneHint
-from evidencescene.volumetric import Capsule3D
-from evidencescene.volumetric.tracking_4d import _scan_workspace_clusters
 from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 
 
@@ -948,15 +926,17 @@ def test_p1_4_hybrid_residual_stable_ids_projected_bboxes_and_bind_promotion() -
     mask_red_main = EntityMaskHint2D(camera_id="main", mask_bool_hw=m_main_0[0], entity_id_hint="red_box")
     scene.writer.ingest_frames(
         [f_main_0, f_side_0],
+        config=IngestConfig(
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            enable_clearance_field=False,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[mask_red_main],
-        entity_graph_mode="hybrid",
-        enable_entity_graph=True,
-        enable_clearance_field=False,
     )
 
     # Default include_projected_bboxes=True populates clamped boxes on BOTH labeled & residual entities across BOTH cameras!
-    st0 = scene.queries.entity_states()["entity_states_3d"]
+    st0 = scene.queries.entities().entity_states_3d
     assert "red_box" in st0 and "res_0000" in st0, st0.keys()
     red_st = st0["red_box"]
     res_st = st0["res_0000"]
@@ -979,20 +959,27 @@ def test_p1_4_hybrid_residual_stable_ids_projected_bboxes_and_bind_promotion() -
             iou = _box_iou_xyxy([x0, y0, x1, y1], gt_box)
             assert iou >= 0.45, f"Projected bbox {[x0, y0, x1, y1]} misaligned with GT {gt_box} (IoU={iou:.3f})"
 
-    # Direct one-call entity_affordances & grasp_geometry on unbound residual `res_0000` (auto-seed from Pillar 1!)
-    aff_res = scene.queries.entity_affordances("res_0000", max_jaw_width_m=0.085)
-    assert aff_res["best_proposal"] is not None, aff_res
-    assert aff_res["metrics"]["obb_source"] == "pillar1_entity_id", aff_res
-    gg_res = scene.queries.grasp_geometry("res_0000", max_jaw_width_m=0.085)
-    assert gg_res["grasp_xyz_m"] is not None, gg_res
+    # Direct one-call propose_contacts (+ embedded grasp_geometry) on unbound residual `res_0000` (auto-seed from Pillar 1!)
+    aff_res = scene.queries.propose_contacts(
+        "res_0000",
+        gripper_override=GripperSpec(max_jaw_width_m=0.085),
+        include_grasp_geometry=True,
+    )
+    assert aff_res.best_candidate is not None, aff_res
+    assert aff_res.metrics["obb_source"] == "pillar1_entity_id", aff_res
+    gg_res = aff_res.grasp_geometry
+    assert gg_res is not None and gg_res["grasp_xyz_m"] is not None, gg_res
 
     # Unknown / absent entity STILL fails closed with `entity_not_bound_and_no_seed_provided`!
-    aff_missing = scene.queries.entity_affordances("does_not_exist", max_jaw_width_m=0.085)
-    assert aff_missing["decision"] == "unknown"
-    assert aff_missing["reason"] == "entity_not_bound_and_no_seed_provided"
+    aff_missing = scene.queries.propose_contacts(
+        "does_not_exist",
+        gripper_override=GripperSpec(max_jaw_width_m=0.085),
+    )
+    assert aff_missing.status == "unknown"
+    assert aff_missing.reason == "entity_not_bound_and_no_seed_provided"
 
     # include_projected_bboxes=False omits projected_bboxes_by_cam cleanly
-    st_no_bbox = scene.queries.entity_states(include_projected_bboxes=False)["entity_states_3d"]
+    st_no_bbox = scene.queries.entities(include_projected_bboxes=False).entity_states_3d
     assert "projected_bboxes_by_cam" not in st_no_bbox["red_box"]
     assert "projected_bboxes_by_cam" not in st_no_bbox["res_0000"]
 
@@ -1019,13 +1006,15 @@ def test_p1_4_hybrid_residual_stable_ids_projected_bboxes_and_bind_promotion() -
     )
     scene.writer.ingest_frames(
         [f_main_1, f_side_1],
+        config=IngestConfig(
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            enable_clearance_field=False,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[EntityMaskHint2D(camera_id="main", mask_bool_hw=m_main_1[0], entity_id_hint="red_box")],
-        entity_graph_mode="hybrid",
-        enable_entity_graph=True,
-        enable_clearance_field=False,
     )
-    st1 = scene.queries.entity_states()["entity_states_3d"]
+    st1 = scene.queries.entities().entity_states_3d
     assert set(st1.keys()) == {"red_box", "res_0000"}, f"Residual ID drifted across frames: {st1.keys()}"
     assert st1["res_0000"]["is_residual"] is True
 
@@ -1033,9 +1022,10 @@ def test_p1_4_hybrid_residual_stable_ids_projected_bboxes_and_bind_promotion() -
     bx0, by0, bx1, by1 = st1["res_0000"]["projected_bboxes_by_cam"]["main"]
     u_pick, v_pick = (bx0 + bx1) // 2, (by0 + by1) // 2
     bind_res = scene.writer.bind_entity("yellow_mug", "main", (u_pick, v_pick))
-    assert bind_res["bound"] is not None
+    assert bind_res.status == "ok"
+    assert bind_res.data["bound"] is not None
 
-    st_promoted = scene.queries.entity_states()["entity_states_3d"]
+    st_promoted = scene.queries.entities().entity_states_3d
     assert "res_0000" not in st_promoted
     assert "yellow_mug" in st_promoted
     assert st_promoted["yellow_mug"]["is_residual"] is False
@@ -1064,13 +1054,15 @@ def test_p1_4_hybrid_residual_stable_ids_projected_bboxes_and_bind_promotion() -
     )
     scene.writer.ingest_frames(
         [f_main_2, f_side_2],
+        config=IngestConfig(
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            enable_clearance_field=False,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[EntityMaskHint2D(camera_id="main", mask_bool_hw=m_main_2[0], entity_id_hint="red_box")],
-        entity_graph_mode="hybrid",
-        enable_entity_graph=True,
-        enable_clearance_field=False,
     )
-    st2 = scene.queries.entity_states()["entity_states_3d"]
+    st2 = scene.queries.entities().entity_states_3d
     assert set(st2.keys()) == {"red_box", "yellow_mug"}, st2.keys()
     assert st2["yellow_mug"]["is_residual"] is False
     assert st2["yellow_mug"]["promoted_from_residual_id"] == "res_0000"
@@ -1270,52 +1262,71 @@ def test_v42_p0_2_crowded_pile_unmerging_color_height_and_dome_valleys() -> None
         mount="wrist",
         observation_ns=10_000_000,
     )
-    scene_bin.writer.ingest_frames(
+    svc.get_runtime(scene_bin.scene_id).ingest_frames(
         [f_wr],
         plane_hint=PlaneHint.horizontal(0.0),
         enable_entity_graph=True,
         enable_clearance_field=True,
         unmerge_crowded_clusters="off",
     )
-    scene_bin.writer.register_receptacle(
-        "pile_bin",
-        mode="container",
-        bounds_xy_m=(bx0, bx1, by0, by1),
-        floor_z_m=0.0,
-        rim_z_m=0.130,
-        wall_peel_m=0.018,
+    scene_bin.writer.upsert_receptacle(
+        ReceptacleSpec(
+            "pile_bin",
+            mode="container",
+            bounds_xy_m=(bx0, bx1, by0, by1),
+            floor_z_m=0.0,
+            rim_z_m=0.130,
+            wall_peel_m=0.018,
+        )
     )
 
-    # With unmerge_crowded_clusters=False -> naive 2D CC merges all 3 touching cubes into 1 blob!
-    m_off = scene_bin.writer.merge_region_observation(
+    # With unmerge_crowded_clusters=False (internal knob ablation) -> naive 2D CC merges all 3 touching cubes into 1 blob!
+    m_off = svc.get_runtime(scene_bin.scene_id).merge_region_observation(
         "pile_bin",
         [f_wr],
+        evaluator=svc._scenes["pile_bin_color"].evaluator,
         replace=True,
         unmerge_crowded_clusters=False,
         observation_ns=20_000_000,
     )
     assert len(m_off["interior_entity_ids"]) == 1, f"Expected 1 merged blob when unmerging off, got {m_off}"
 
-    # With unmerge_crowded_clusters=True (default!) -> cleanly unmerges into 3 distinct graspable entities!
-    m_on = scene_bin.writer.merge_region_observation(
-        "pile_bin",
+    # Default public update_region_memory (unmerge enabled) -> cleanly unmerges into 3 distinct graspable entities!
+    m_on = scene_bin.writer.update_region_memory(
+        RegionMergeParams(
+            "pile_bin",
+            replace=True,
+            observation_ns=30_000_000,
+        ),
         [f_wr],
-        replace=True,
-        unmerge_crowded_clusters=True,
-        observation_ns=30_000_000,
     )
-    assert len(m_on["interior_entity_ids"]) == 3, f"Expected 3 unmerged cubes, got {m_on}"
-    states = scene_bin.queries.entity_states()["entity_states_3d"]
-    xs = sorted(float(states[eid]["obb"]["center_xyz_m"][0]) for eid in m_on["interior_entity_ids"])
+    assert len(m_on.data["interior_entity_ids"]) == 3, f"Expected 3 unmerged cubes, got {m_on}"
+    states = scene_bin.queries.entities().entity_states_3d
+    xs = sorted(float(states[eid]["obb"]["center_xyz_m"][0]) for eid in m_on.data["interior_entity_ids"])
     for got_x, exp_x in zip(xs, (0.0575, 0.1025, 0.1475)):
         assert abs(got_x - exp_x) <= 0.014, (xs, (0.0575, 0.1025, 0.1475))
-    for eid in m_on["interior_entity_ids"]:
+    aff_analyzer = svc._scenes["pile_bin_color"].affordance
+    for eid in m_on.data["interior_entity_ids"]:
         assert "rgbd_pile_unmerged" in states[eid]["provenance_sources"], states[eid]["provenance_sources"]
-        aff = scene_bin.queries.entity_affordances(eid, max_jaw_width_m=0.085, check_neighbor_clearance=False)
-        assert aff["decision"] == "ready" and aff["best_proposal"] is not None, (eid, aff)
-        _assert_explicit_grasp_z_fields(aff["best_proposal"], expected_top_z=0.050, tol_top=0.010)
+        aff = aff_analyzer.query_entity_affordances(
+            eid,
+            max_jaw_width_m=0.085,
+            check_neighbor_clearance=False,
+        )
+        assert aff.decision == "ready" and aff.best_proposal is not None, (eid, aff)
+        bp = aff.best_proposal
+        _assert_explicit_grasp_z_fields(
+            {
+                "top_surface_z_m": bp.top_surface_z_m,
+                "pinch_z_m": bp.pinch_z_m,
+                "grasp_depth_below_top_m": bp.grasp_depth_below_top_m,
+                "grasp_xyz_m": bp.grasp_xyz_m,
+            },
+            expected_top_z=0.050,
+            tol_top=0.010,
+        )
 
-    # Also verify ingest_frames(..., unmerge_crowded_clusters="auto") unmerges touching tabletop cubes
+    # Also verify default ingest_frames (unmerge_crowded_clusters="auto") unmerges touching tabletop cubes
     scene_tbl = client.open_scene("pile_table_auto")
     f_tbl = _render_scene(
         "overhead",
@@ -1328,12 +1339,19 @@ def test_v42_p0_2_crowded_pile_unmerging_color_height_and_dome_valleys() -> None
         fy=300.0,
         observation_ns=10_000_000,
     )
-    scene_tbl.writer.ingest_frames([f_tbl], plane_hint=PlaneHint.horizontal(0.0), unmerge_crowded_clusters="off")
-    assert len(scene_tbl.queries.entity_states()["entity_states_3d"]) == 1
+    svc.get_runtime(scene_tbl.scene_id).ingest_frames(
+        [f_tbl],
+        plane_hint=PlaneHint.horizontal(0.0),
+        unmerge_crowded_clusters="off",
+    )
+    assert len(scene_tbl.queries.entities().entity_states_3d) == 1
 
     scene_tbl.reset(reason="check_auto_unmerge")
-    scene_tbl.writer.ingest_frames([f_tbl], plane_hint=PlaneHint.horizontal(0.0), unmerge_crowded_clusters="auto")
-    tbl_states = scene_tbl.queries.entity_states()["entity_states_3d"]
+    scene_tbl.writer.ingest_frames(
+        [f_tbl],
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
+    tbl_states = scene_tbl.queries.entities().entity_states_3d
     assert len(tbl_states) == 3, list(tbl_states.keys())
     assert all("rgbd_pile_unmerged" in st["provenance_sources"] for st in tbl_states.values())
 
@@ -1353,8 +1371,11 @@ def test_v42_p0_2_crowded_pile_unmerging_color_height_and_dome_valleys() -> None
         fy=300.0,
         observation_ns=10_000_000,
     )
-    scene_h.writer.ingest_frames([f_h], plane_hint=PlaneHint.horizontal(0.0), unmerge_crowded_clusters="auto")
-    h_states = scene_h.queries.entity_states()["entity_states_3d"]
+    scene_h.writer.ingest_frames(
+        [f_h],
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
+    h_states = scene_h.queries.entities().entity_states_3d
     assert len(h_states) == 2, f"Expected 2 height-step unmerged same-color blocks, got {len(h_states)}"
     assert all("rgbd_pile_unmerged" in st["provenance_sources"] for st in h_states.values())
 
@@ -1373,8 +1394,11 @@ def test_v42_p0_2_crowded_pile_unmerging_color_height_and_dome_valleys() -> None
         fy=310.0,
         observation_ns=10_000_000,
     )
-    scene_d.writer.ingest_frames([f_d], plane_hint=PlaneHint.horizontal(0.0), unmerge_crowded_clusters="auto")
-    d_states = scene_d.queries.entity_states()["entity_states_3d"]
+    scene_d.writer.ingest_frames(
+        [f_d],
+        plane_hint=PlaneHint.horizontal(0.0),
+    )
+    d_states = scene_d.queries.entities().entity_states_3d
     assert len(d_states) == 2, f"Expected 2 valley-unmerged same-color spheres, got {len(d_states)}"
     assert all("rgbd_pile_unmerged" in st["provenance_sources"] for st in d_states.values())
 
@@ -1394,8 +1418,12 @@ def test_v42_p0_2_crowded_pile_unmerging_color_height_and_dome_valleys() -> None
         fy=300.0,
         observation_ns=10_000_000,
     )
-    scene_single.writer.ingest_frames([f_s], plane_hint=PlaneHint.horizontal(0.0), unmerge_crowded_clusters="always")
-    s_states = scene_single.queries.entity_states()["entity_states_3d"]
+    svc.get_runtime(scene_single.scene_id).ingest_frames(
+        [f_s],
+        plane_hint=PlaneHint.horizontal(0.0),
+        unmerge_crowded_clusters="always",
+    )
+    s_states = scene_single.queries.entities().entity_states_3d
     assert len(s_states) == 2, f"Single box + single bowl must stay 2 entities (zero over-splitting), got {len(s_states)}"
     assert all("rgbd_pile_unmerged" not in st["provenance_sources"] for st in s_states.values())
 
@@ -1555,14 +1583,29 @@ def test_v44_es_d2w_calibrated_rgb_only_ray_plane_and_cavity_dedup() -> None:
         observation_ns=3_000_000,
     )
 
-    client = SceneClient.in_process(SceneService())
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
     scene = client.open_scene("v44_d2w_rgb_plane")
     try:
-        scene.writer.ingest_frames([f_ov_rgbd], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=True, enable_clearance_field=True)
-        scene.writer.register_receptacle("lab_bin", mode="container", bounds_xy_m=(0.14, 0.44, -0.14, 0.14), floor_z_m=0.0, rim_z_m=0.080, wall_peel_m=0.018)
+        scene.writer.ingest_frames(
+            [f_ov_rgbd],
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        scene.writer.upsert_receptacle(
+            ReceptacleSpec(
+                "lab_bin",
+                mode="container",
+                bounds_xy_m=(0.14, 0.44, -0.14, 0.14),
+                floor_z_m=0.0,
+                rim_z_m=0.080,
+                wall_peel_m=0.018,
+            )
+        )
+        rt = svc.get_runtime(scene.scene_id)
 
-        # 1. Pure read-only overhead RGB ray-plane projection: <= 3 mm XY accuracy & zero fabricated depth
-        ref_single = scene.queries.refine_entity_xy_from_overhead_rgb(
+        # 1. Pure read-only overhead RGB ray-plane projection helper: <= 3 mm XY accuracy & zero fabricated depth
+        ref_single = rt.refine_entity_xy_from_overhead_rgb(
             [f_wrist_1],
             mask_hints=[{"camera_id": "wrist_rgb_1", "mask_bool_hw": m_w1["part_a"], "entity_id_hint": "widget_red"}],
             plane_z_m=0.025,
@@ -1575,7 +1618,7 @@ def test_v44_es_d2w_calibrated_rgb_only_ray_plane_and_cavity_dedup() -> None:
         assert err_a <= 0.003, f"Expected <= 3 mm RGB ray-plane XY accuracy, got {err_a * 1000:.2f} mm"
 
         # 2. Grazing / upward camera fails closed cleanly (zero depth fabrication)
-        ref_bad = scene.queries.refine_entity_xy_from_overhead_rgb(
+        ref_bad = rt.refine_entity_xy_from_overhead_rgb(
             [f_upward],
             mask_hints=[{"camera_id": "bad_cam", "mask_bool_hw": m_w1["part_a"]}],
             plane_z_m=0.025,
@@ -1584,7 +1627,7 @@ def test_v44_es_d2w_calibrated_rgb_only_ray_plane_and_cavity_dedup() -> None:
         assert ref_bad["fabricated_depth"] is False
 
         # 3. Label-agnostic cross-camera 3D cavity deduplication (<= 4.5 cm) across 2 RGB-only views with DIFFERENT labels
-        ref_multi = scene.queries.refine_entity_xy_from_overhead_rgb(
+        ref_multi = rt.refine_entity_xy_from_overhead_rgb(
             [f_wrist_1, f_wrist_2],
             mask_hints=[
                 {"camera_id": "wrist_rgb_1", "mask_bool_hw": m_w1["part_a"], "entity_id_hint": "label_alpha"},
@@ -1602,39 +1645,38 @@ def test_v44_es_d2w_calibrated_rgb_only_ray_plane_and_cavity_dedup() -> None:
         assert len(merged_det) == 1
         assert set(merged_det[0]["source_labels"]) == {"label_alpha", "label_beta"}
 
-        # 4. merge_region_observation with RGB-only frames:
+        # 4. update_region_memory with RGB-only frames:
         #    - deduplicates wrist_rgb_1/wrist_rgb_2 `part_a` against EXISTING RGB-D cavity entity (`part_a`) regardless of label!
         #    - adds `part_b` honestly with depth_source="calibrated_rgb_ray_plane", voxel_count=0, fabricated_depth=False
         #    - writes ZERO fake voxels into ClearanceField (`merged_voxel_count == 0`)
-        m_res = scene.writer.merge_region_observation(
-            "lab_bin",
+        m_res = scene.writer.update_region_memory(
+            RegionMergeParams("lab_bin", plane_z_m=0.025, dedup_radius_m=0.045),
             [f_wrist_1, f_wrist_2],
             mask_hints=[
                 {"camera_id": "wrist_rgb_1", "mask_bool_hw": m_w1["part_a"], "entity_id_hint": "alt_label_a"},
                 {"camera_id": "wrist_rgb_2", "mask_bool_hw": m_w2["part_a"], "entity_id_hint": "other_label_a"},
                 {"camera_id": "wrist_rgb_1", "mask_bool_hw": m_w1["part_b"], "entity_id_hint": "wrist_only_b"},
             ],
-            plane_z_m=0.025,
-            dedup_radius_m=0.045,
         )
-        assert m_res["ok"] is True
-        assert m_res["depth_source"] == "calibrated_rgb_ray_plane"
-        assert m_res["fabricated_depth"] is False
-        assert m_res["merged_voxel_count"] == 0
-        assert len(m_res["interior_entity_ids"]) == 2, f"Expected 2 deduplicated cavity entities, got {m_res}"
-        assert m_res["deduplicated_count"] >= 2
+        assert m_res.status == "merged"
+        assert m_res.data["ok"] is True
+        assert m_res.data["depth_source"] == "calibrated_rgb_ray_plane"
+        assert m_res.data["fabricated_depth"] is False
+        assert m_res.data["merged_voxel_count"] == 0
+        assert len(m_res.data["interior_entity_ids"]) == 2, f"Expected 2 deduplicated cavity entities, got {m_res}"
+        assert m_res.data["deduplicated_count"] >= 2
 
-        states = scene.queries.entity_states()["entity_states_3d"]
+        states = scene.queries.entities().entity_states_3d
         assert "wrist_only_b" in states
         assert states["wrist_only_b"]["voxel_count"] == 0
         assert states["wrist_only_b"]["metrics"]["depth_source"] == "calibrated_rgb_ray_plane"
         assert states["wrist_only_b"]["metrics"]["fabricated_depth"] is False
 
         # 5. RGB-only frame with NO masks fails closed cleanly (zero depth fabrication)
-        m_empty = scene.writer.merge_region_observation("lab_bin", [f_wrist_1], mask_hints=())
-        assert m_empty["ok"] is False
-        assert m_empty["decision"] == "no_valid_observation"
-        assert m_empty["fabricated_depth"] is False
+        m_empty = scene.writer.update_region_memory(RegionMergeParams("lab_bin"), [f_wrist_1], mask_hints=())
+        assert m_empty.status == "no_valid_observation"
+        assert m_empty.data["ok"] is False
+        assert m_empty.data["fabricated_depth"] is False
     finally:
         client.close()
 
@@ -1703,26 +1745,34 @@ def test_v441_es_2zy_zone_tagged_residuals_flat_receptacle_and_walled_container(
     try:
         # Case 1a: Flat cloth/plate with ONLY `cup` masked -> eggplant surfaced with support_zone="blue_towel", 0 table residuals
         sc1 = client.open_scene("es2zy_flat_unmasked_receptacle")
-        sc1.writer.ingest_frames([f_flat], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sc1.writer.register_receptacle(
-            "blue_towel",
-            mode="surface",
-            bounds_xy_m=(0.16, 0.36, -0.10, 0.10),
-            floor_z_m=0.005,
-            rim_z_m=0.005,
-            support_plane_z_m=0.0,
-            wall_peel_m=0.0,
+        sc1.writer.ingest_frames(
+            [f_flat],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc1.writer.upsert_receptacle(
+            ReceptacleSpec(
+                "blue_towel",
+                mode="surface",
+                bounds_xy_m=(0.16, 0.36, -0.10, 0.10),
+                floor_z_m=0.005,
+                rim_z_m=0.005,
+                support_plane_z_m=0.0,
+                wall_peel_m=0.0,
+            )
         )
         sc1.writer.ingest_frames(
             [f_flat],
-            clock_id="evidencescene-clock",
-            observation_ns=1_100_000,
+            config=IngestConfig(
+                clock_id="evidencescene-clock",
+                observation_ns=1_100_000,
+                entity_graph_mode="hybrid",
+                enable_entity_graph=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_flat["cup"], entity_id_hint="cup")],
-            entity_graph_mode="hybrid",
-            enable_entity_graph=True,
         )
-        st1 = sc1.queries.entity_states()["entity_states_3d"]
+        st1 = sc1.queries.entities().entity_states_3d
         res_tbl_1 = [st for st in st1.values() if st["is_residual"] and st["support_zone"] == "table"]
         res_rec_1 = [st for st in st1.values() if st["is_residual"] and st["support_zone"] == "blue_towel"]
         assert len(res_tbl_1) == 0, f"Expected 0 bare-table residuals, got {res_tbl_1}"
@@ -1735,29 +1785,37 @@ def test_v441_es_2zy_zone_tagged_residuals_flat_receptacle_and_walled_container(
 
         # Case 1b: Flat cloth/plate with BOTH `cup` AND `blue_towel` masked -> towel mask MUST NOT erase elevated eggplant!
         sc1b = client.open_scene("es2zy_flat_masked_receptacle")
-        sc1b.writer.ingest_frames([f_flat], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sc1b.writer.register_receptacle(
-            "blue_towel",
-            mode="surface",
-            bounds_xy_m=(0.16, 0.36, -0.10, 0.10),
-            floor_z_m=0.005,
-            rim_z_m=0.005,
-            support_plane_z_m=0.0,
-            wall_peel_m=0.0,
+        sc1b.writer.ingest_frames(
+            [f_flat],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc1b.writer.upsert_receptacle(
+            ReceptacleSpec(
+                "blue_towel",
+                mode="surface",
+                bounds_xy_m=(0.16, 0.36, -0.10, 0.10),
+                floor_z_m=0.005,
+                rim_z_m=0.005,
+                support_plane_z_m=0.0,
+                wall_peel_m=0.0,
+            )
         )
         sc1b.writer.ingest_frames(
             [f_flat],
-            clock_id="evidencescene-clock",
-            observation_ns=1_200_000,
+            config=IngestConfig(
+                clock_id="evidencescene-clock",
+                observation_ns=1_200_000,
+                entity_graph_mode="hybrid",
+                enable_entity_graph=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_flat["cup"], entity_id_hint="cup"),
                 EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_flat["blue_towel"], entity_id_hint="blue_towel"),
             ],
-            entity_graph_mode="hybrid",
-            enable_entity_graph=True,
         )
-        st1b = sc1b.queries.entity_states()["entity_states_3d"]
+        st1b = sc1b.queries.entities().entity_states_3d
         assert [st for st in st1b.values() if st["is_residual"] and st["support_zone"] == "table"] == []
         res_rec_1b = [st for st in st1b.values() if st["is_residual"] and st["support_zone"] == "blue_towel"]
         assert len(res_rec_1b) == 1, st1b
@@ -1765,51 +1823,67 @@ def test_v441_es_2zy_zone_tagged_residuals_flat_receptacle_and_walled_container(
 
         # Case 2: Empty walled container -> container walls (within wall_peel_m) are NEVER emitted as residuals!
         sc2 = client.open_scene("es2zy_empty_walled_bin")
-        sc2.writer.ingest_frames([f_bin_empty], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sc2.writer.register_receptacle(
-            "blue_bin",
-            mode="container",
-            bounds_xy_m=(b_x0, b_x1, b_y0, b_y1),
-            floor_z_m=0.003,
-            rim_z_m=0.080,
-            support_plane_z_m=0.0,
-            wall_peel_m=0.022,
+        sc2.writer.ingest_frames(
+            [f_bin_empty],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc2.writer.upsert_receptacle(
+            ReceptacleSpec(
+                "blue_bin",
+                mode="container",
+                bounds_xy_m=(b_x0, b_x1, b_y0, b_y1),
+                floor_z_m=0.003,
+                rim_z_m=0.080,
+                support_plane_z_m=0.0,
+                wall_peel_m=0.022,
+            )
         )
         sc2.writer.ingest_frames(
             [f_bin_empty],
-            clock_id="evidencescene-clock",
-            observation_ns=2_100_000,
+            config=IngestConfig(
+                clock_id="evidencescene-clock",
+                observation_ns=2_100_000,
+                entity_graph_mode="hybrid",
+                enable_entity_graph=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_bin_empty["blue_bin"], entity_id_hint="blue_bin")],
-            entity_graph_mode="hybrid",
-            enable_entity_graph=True,
         )
-        st2 = sc2.queries.entity_states()["entity_states_3d"]
+        st2 = sc2.queries.entities().entity_states_3d
         all_res_2 = [st for st in st2.values() if st["is_residual"]]
         assert len(all_res_2) == 0, f"Container walls must NEVER be emitted as residuals, got {all_res_2}"
 
         # Case 3: Walled bin (masked) containing 1 unmasked interior item + 1 unmasked tabletop item -> both zones tagged cleanly!
         sc3 = client.open_scene("es2zy_bin_and_table_residuals")
-        sc3.writer.ingest_frames([f_bin_both], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sc3.writer.register_receptacle(
-            "blue_bin",
-            mode="container",
-            bounds_xy_m=(b_x0, b_x1, b_y0, b_y1),
-            floor_z_m=0.003,
-            rim_z_m=0.080,
-            support_plane_z_m=0.0,
-            wall_peel_m=0.022,
+        sc3.writer.ingest_frames(
+            [f_bin_both],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc3.writer.upsert_receptacle(
+            ReceptacleSpec(
+                "blue_bin",
+                mode="container",
+                bounds_xy_m=(b_x0, b_x1, b_y0, b_y1),
+                floor_z_m=0.003,
+                rim_z_m=0.080,
+                support_plane_z_m=0.0,
+                wall_peel_m=0.022,
+            )
         )
         sc3.writer.ingest_frames(
             [f_bin_both],
-            clock_id="evidencescene-clock",
-            observation_ns=3_100_000,
+            config=IngestConfig(
+                clock_id="evidencescene-clock",
+                observation_ns=3_100_000,
+                entity_graph_mode="hybrid",
+                enable_entity_graph=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_bin_both["blue_bin"], entity_id_hint="blue_bin")],
-            entity_graph_mode="hybrid",
-            enable_entity_graph=True,
         )
-        st3 = sc3.queries.entity_states()["entity_states_3d"]
+        st3 = sc3.queries.entities().entity_states_3d
         res_tbl_3 = [st for st in st3.values() if st["is_residual"] and st["support_zone"] == "table"]
         res_bin_3 = [st for st in st3.values() if st["is_residual"] and st["support_zone"] == "blue_bin"]
         assert len(res_tbl_3) == 1, f"Expected 1 bare-table residual, got {res_tbl_3}"
@@ -1969,34 +2043,43 @@ def test_v46_es_a7c_thin_zone_b_residuals_and_kdtree_diagonal_neighbor_subtracti
         observation_ns=2_000_000,
     )
 
-    client = SceneClient.in_process(SceneService())
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
     try:
         sc = client.open_scene("v46_a7c_diagonal_spoon")
-        sc.writer.ingest_frames([f_plate_items], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sc.writer.register_receptacle(
-            "plate",
-            mode="surface",
-            bounds_xy_m=(0.12, 0.36, -0.12, 0.12),
-            floor_z_m=0.015,
-            rim_z_m=0.015,
-            support_plane_z_m=0.0,
-            wall_peel_m=0.0,
+        sc.writer.ingest_frames(
+            [f_plate_items],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc.writer.upsert_receptacle(
+            ReceptacleSpec(
+                "plate",
+                mode="surface",
+                bounds_xy_m=(0.12, 0.36, -0.12, 0.12),
+                floor_z_m=0.015,
+                rim_z_m=0.015,
+                support_plane_z_m=0.0,
+                wall_peel_m=0.0,
+            )
         )
         # Mask ONLY the diagonal carrot + plate (spoon is completely unmasked!)
         sc.writer.ingest_frames(
             [f_plate_items],
-            clock_id="evidencescene-clock",
-            observation_ns=1_100_000,
-            stride=1,
+            config=IngestConfig(
+                clock_id="evidencescene-clock",
+                observation_ns=1_100_000,
+                stride=1,
+                entity_graph_mode="hybrid",
+                enable_entity_graph=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_items["carrot"], entity_id_hint="carrot"),
                 EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_items["plate"], entity_id_hint="plate"),
             ],
-            entity_graph_mode="hybrid",
-            enable_entity_graph=True,
         )
-        states = sc.queries.entity_states()["entity_states_3d"]
+        states = sc.queries.entities().entity_states_3d
         assert "carrot" in states
         plate_residuals = [st for st in states.values() if st["is_residual"] and st["support_zone"] == "plate"]
         assert len(plate_residuals) == 1, f"Expected thin 5.5 mm spoon residual on plate beside diagonal carrot, got {states}"
@@ -2007,58 +2090,72 @@ def test_v46_es_a7c_thin_zone_b_residuals_and_kdtree_diagonal_neighbor_subtracti
         assert "rgbd_residual_unmasked" in sp_st["provenance_sources"]
         assert sp_st["metrics"]["support_zone"] == "plate"
 
-        # Explicit receptacle_residual_min_height_m=0.010 filters out the 5.5 mm spoon cleanly
+        # Explicit internal knob receptacle_residual_min_height_m=0.010 filters out the 5.5 mm spoon cleanly
         sc_hi = client.open_scene("v46_a7c_high_thr")
-        sc_hi.writer.ingest_frames([f_plate_items], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sc_hi.writer.register_receptacle(
-            "plate",
-            mode="surface",
-            bounds_xy_m=(0.12, 0.36, -0.12, 0.12),
-            floor_z_m=0.015,
-            rim_z_m=0.015,
-            support_plane_z_m=0.0,
-            wall_peel_m=0.0,
-        )
         sc_hi.writer.ingest_frames(
+            [f_plate_items],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc_hi.writer.upsert_receptacle(
+            ReceptacleSpec(
+                "plate",
+                mode="surface",
+                bounds_xy_m=(0.12, 0.36, -0.12, 0.12),
+                floor_z_m=0.015,
+                rim_z_m=0.015,
+                support_plane_z_m=0.0,
+                wall_peel_m=0.0,
+            )
+        )
+        svc.get_runtime(sc_hi.scene_id).ingest_frames(
             [f_plate_items],
             clock_id="evidencescene-clock",
             observation_ns=1_200_000,
             stride=1,
             plane_hint=PlaneHint.horizontal(0.0),
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            receptacle_residual_min_height_m=0.010,
             mask_hints=[
                 EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_items["carrot"], entity_id_hint="carrot"),
                 EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_items["plate"], entity_id_hint="plate"),
             ],
-            entity_graph_mode="hybrid",
-            enable_entity_graph=True,
-            receptacle_residual_min_height_m=0.010,
         )
-        st_hi = sc_hi.queries.entity_states()["entity_states_3d"]
+        st_hi = sc_hi.queries.entities().entity_states_3d
         assert [st for st in st_hi.values() if st["is_residual"] and st["support_zone"] == "plate"] == []
 
         # Negative control: empty plate produces 0 false residuals under default 4.5 mm surface threshold
         sc_e = client.open_scene("v46_a7c_empty_plate")
-        sc_e.writer.ingest_frames([f_plate_empty], plane_hint=PlaneHint.horizontal(0.0), enable_entity_graph=False)
-        sc_e.writer.register_receptacle(
-            "plate",
-            mode="surface",
-            bounds_xy_m=(0.12, 0.36, -0.12, 0.12),
-            floor_z_m=0.015,
-            rim_z_m=0.015,
-            support_plane_z_m=0.0,
-            wall_peel_m=0.0,
+        sc_e.writer.ingest_frames(
+            [f_plate_empty],
+            config=IngestConfig(enable_entity_graph=False),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        sc_e.writer.upsert_receptacle(
+            ReceptacleSpec(
+                "plate",
+                mode="surface",
+                bounds_xy_m=(0.12, 0.36, -0.12, 0.12),
+                floor_z_m=0.015,
+                rim_z_m=0.015,
+                support_plane_z_m=0.0,
+                wall_peel_m=0.0,
+            )
         )
         sc_e.writer.ingest_frames(
             [f_plate_empty],
-            clock_id="evidencescene-clock",
-            observation_ns=2_100_000,
-            stride=1,
+            config=IngestConfig(
+                clock_id="evidencescene-clock",
+                observation_ns=2_100_000,
+                stride=1,
+                entity_graph_mode="hybrid",
+                enable_entity_graph=True,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="overhead", mask_bool_hw=m_empty["plate"], entity_id_hint="plate")],
-            entity_graph_mode="hybrid",
-            enable_entity_graph=True,
         )
-        st_e = sc_e.queries.entity_states()["entity_states_3d"]
+        st_e = sc_e.queries.entities().entity_states_3d
         assert [st for st in st_e.values() if st["is_residual"]] == [], st_e
     finally:
         client.close()
@@ -2197,20 +2294,24 @@ def test_v47_es_c7c_lru_eviction_400_transient_clusters_protects_bound_held_and_
         )
         scene.writer.ingest_frames(
             [f0],
+            config=IngestConfig(
+                stride=2,
+                enable_entity_graph=True,
+                enable_tracking=True,
+                enable_clearance_field=False,
+            ),
             plane_hint=PlaneHint.horizontal(0.0),
-            stride=2,
-            enable_entity_graph=True,
-            enable_tracking=True,
-            enable_clearance_field=False,
         )
         ys_b, xs_b = np.nonzero(m0["bowl"])
         scene.writer.bind_entity("bowl", camera_id="head", pixel_uv=(int(np.median(xs_b)), int(np.median(ys_b))))
-        scene.writer.publish_entity_lifecycle(
+        scene.writer.update_entity(
             "held_mug",
-            (0.20, -0.15, 0.30),
-            state="held_by_effector",
-            effector_id="right_arm",
-            reason="grasped_at_station_0",
+            LifecycleUpdate(
+                world_xyz_m=(0.20, -0.15, 0.30),
+                state="held_by_effector",
+                effector_id="right_arm",
+                reason="grasped_at_station_0",
+            ),
         )
 
         # Drive across 85 mobile stations, 5 distinct transient cubes per station -> 425+ unique transient `obj_*` clusters!
@@ -2235,19 +2336,21 @@ def test_v47_es_c7c_lru_eviction_400_transient_clusters_protects_bound_held_and_
             )
             res = scene.writer.ingest_frames(
                 [f_st],
+                config=IngestConfig(
+                    stride=1,
+                    enable_entity_graph=True,
+                    enable_tracking=True,
+                    enable_clearance_field=False,
+                ),
+                robot_state=RobotState(base_pose_xyyaw=(sx, -0.40, 0.0)),
                 plane_hint=PlaneHint.horizontal(0.0),
-                stride=2,
-                entity_graph_min_points=8,
-                enable_entity_graph=True,
-                enable_tracking=True,
-                enable_clearance_field=False,
-                station_xyyaw=(sx, -0.40, 0.0),
             )
-            ev_cnt = int(res.get("evicted_auto_entity_count", 0))
+            ev_cnt = int(res.evicted_auto_entity_count)
             total_evicted += ev_cnt
-            assert ev_cnt == int(res["volumetric_graph"]["evicted_auto_entity_count"])
+            assert res.volumetric_graph is not None
+            assert ev_cnt == int(res.volumetric_graph["evicted_auto_entity_count"])
             if st_idx == 85:
-                st_map = scene.queries.entity_states()["entity_states_3d"]
+                st_map = scene.queries.entities().entity_states_3d
                 last_station_visible_ids = {
                     eid for eid, st in st_map.items() if st["visibility"] in ("verified", "partial")
                 }
@@ -2267,11 +2370,11 @@ def test_v47_es_c7c_lru_eviction_400_transient_clusters_protects_bound_held_and_
         # Earliest stale transient auto-clusters were deterministically LRU-evicted
         assert "obj_1" not in snap.entity_states_3d and "obj_1" not in snap.entity_lifecycles
 
-        # Also exercise track_step and track_step_fast at full 256-entity capacity (never SceneCapacityError)
-        ts_res = scene.writer.track_step([f_st], observation_ns=90_000_000)
-        assert "evicted_auto_entity_count" in ts_res["metrics"]
-        tsf_res = scene.writer.track_step_fast([f_st], observation_ns=91_000_000)
-        assert "evicted_auto_entity_count" in tsf_res["metrics"]
+        # Also exercise track_step (full and fast=True) at full 256-entity capacity (never SceneCapacityError)
+        ts_res = scene.writer.track_step([f_st], config=TrackConfig(observation_ns=90_000_000))
+        assert "evicted_auto_entity_count" in ts_res.metrics
+        tsf_res = scene.writer.track_step([f_st], config=TrackConfig(fast=True, observation_ns=91_000_000))
+        assert "evicted_auto_entity_count" in tsf_res.metrics
         snap_after_ts = rt.snapshot()
         assert len(snap_after_ts.entity_states_3d) <= 256
         assert len(snap_after_ts.entity_lifecycles) <= 256
@@ -2468,21 +2571,22 @@ def test_v4110_es_86v_two_tone_utensil_anti_split_annotate_merge_off() -> None:
         EntityMaskHint2D("cam0", mask_bool_hw=m0["bowl_head"], entity_id_hint="spoon", source_id="sam3", confidence=0.531),
     ]
 
-    client = SceneClient.in_process(SceneService())
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
     try:
         # 1. Default anti_split_3d="annotate": never silently merges; surfaces honest 3D seam evidence!
         sc_def = client.open_scene("es_86v_default_annotate")
         res_def = sc_def.writer.ingest_frames(
             [f0],
+            config=IngestConfig(stride=1, entity_graph_mode="hybrid"),
             plane_hint=PlaneHint.horizontal(0.0),
-            stride=1,
             mask_hints=hints,
-            entity_graph_mode="hybrid",
         )
-        assert res_def["volumetric_graph"]["anti_split_3d"] == "annotate"
-        assert res_def["volumetric_graph"]["anti_split_merges"] == 0
-        assert res_def["volumetric_graph"]["label_ambiguity_entities"] == 2
-        ents_def = sc_def.queries.snapshot()["entity_states_3d"]
+        assert res_def.volumetric_graph is not None
+        assert res_def.volumetric_graph["anti_split_3d"] == "annotate"
+        assert res_def.volumetric_graph["anti_split_merges"] == 0
+        assert res_def.volumetric_graph["label_ambiguity_entities"] == 2
+        ents_def = sc_def.queries.snapshot().entity_states_3d
         assert set(ents_def.keys()) == {"carrot", "spoon"}
         for eid, peer in (("carrot", "spoon"), ("spoon", "carrot")):
             em = ents_def[eid]["metrics"]
@@ -2493,20 +2597,21 @@ def test_v4110_es_86v_two_tone_utensil_anti_split_annotate_merge_off() -> None:
             assert 0.0 <= em["seam_dz_m"] <= 0.010
             assert "overlap_iomin" in em
 
-        # 2. Explicit opt-in anti_split_3d="merge": fuses pure-3D-continuous body into ONE entity!
+        # 2. Explicit internal knob anti_split_3d="merge": fuses pure-3D-continuous body into ONE entity!
         sc_m = client.open_scene("es_86v_merge")
-        res_m = sc_m.writer.ingest_frames(
+        res_m = svc.get_runtime(sc_m.scene_id).ingest_frames(
             [f0],
             plane_hint=PlaneHint.horizontal(0.0),
             stride=1,
-            mask_hints=hints,
             entity_graph_mode="hybrid",
             anti_split_3d="merge",
+            mask_hints=hints,
         )
+        assert res_m["volumetric_graph"] is not None
         assert res_m["volumetric_graph"]["anti_split_3d"] == "merge"
         assert res_m["volumetric_graph"]["anti_split_merges"] == 1
         assert res_m["volumetric_graph"]["label_ambiguity_entities"] == 1
-        ents_m = sc_m.queries.snapshot()["entity_states_3d"]
+        ents_m = sc_m.queries.snapshot().entity_states_3d
         assert len(ents_m) == 1, ents_m.keys()
         only_ent = next(iter(ents_m.values()))
         assert max(only_ent["obb"]["extents_xyz_m"]) >= 0.115
@@ -2516,16 +2621,16 @@ def test_v4110_es_86v_two_tone_utensil_anti_split_annotate_merge_off() -> None:
         assert "overlap_iomin" in only_ent["metrics"]
         assert "anti_split_3d_merged" in only_ent["provenance_sources"]
 
-        # 3. anti_split_3d="off": keeps 2 entities without label_ambiguity
+        # 3. Internal knob anti_split_3d="off": keeps 2 entities without label_ambiguity
         sc_off = client.open_scene("es_86v_off")
-        sc_off.writer.ingest_frames(
+        svc.get_runtime(sc_off.scene_id).ingest_frames(
             [f0],
             plane_hint=PlaneHint.horizontal(0.0),
             stride=1,
-            mask_hints=hints,
             anti_split_3d="off",
+            mask_hints=hints,
         )
-        ents_off = sc_off.queries.snapshot()["entity_states_3d"]
+        ents_off = sc_off.queries.snapshot().entity_states_3d
         assert set(ents_off.keys()) == {"carrot", "spoon"}
         assert not ents_off["carrot"]["metrics"].get("label_ambiguity", False)
     finally:
@@ -2803,18 +2908,21 @@ def test_wave1a_oblique_240x180_clustering_hybrid_residual_and_roi_clipping() ->
     mask_a = EntityMaskHint2D(camera_id="oblique", mask_bool_hw=masks_two[0], entity_id_hint="cube_a")
     snap_h = scene.writer.ingest_frames(
         [f_two],
-        clock_id="clk",
-        observation_ns=30_000_000,
+        config=IngestConfig(
+            clock_id="clk",
+            observation_ns=30_000_000,
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            enable_clearance_field=False,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         roi_bounds_m=roi,
         mask_hints=[mask_a],
-        entity_graph_mode="hybrid",
-        enable_entity_graph=True,
-        enable_clearance_field=False,
     )
-    assert snap_h["volumetric_graph"]["residual_unmasked_entity_count"] >= 1
-    assert snap_h["volumetric_graph"]["roi_clipped"] is True
-    ents = scene.queries.entity_states()["entity_states_3d"]
+    assert snap_h.volumetric_graph is not None
+    assert snap_h.volumetric_graph["residual_unmasked_entity_count"] >= 1
+    assert snap_h.volumetric_graph["roi_clipped"] is True
+    ents = scene.queries.entities().entity_states_3d
     assert "cube_a" in ents
     assert len(ents) == 2, ents
     residuals = [v for k, v in ents.items() if k != "cube_a"]
@@ -2890,12 +2998,10 @@ def test_mask_hint_dedup_retires_prior_anonymous_ghost_and_preserves_tracking():
     )
     scene.writer.ingest_frames(
         [f0],
+        config=IngestConfig(enable_entity_graph=True, enable_tracking=True, stride=1),
         plane_hint=PlaneHint.horizontal(0.0),
-        enable_entity_graph=True,
-        enable_tracking=True,
-        stride=1,
     )
-    st0 = scene.queries.entity_states()["entity_states_3d"]
+    st0 = scene.queries.entities().entity_states_3d
     assert len(st0) == 2
     assert all(eid.startswith("obj_") for eid in st0)
 
@@ -2916,14 +3022,16 @@ def test_mask_hint_dedup_retires_prior_anonymous_ghost_and_preserves_tracking():
     )
     scene.writer.ingest_frames(
         [f1],
+        config=IngestConfig(
+            entity_graph_mode="hybrid",
+            enable_entity_graph=True,
+            enable_tracking=True,
+            stride=1,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[hint],
-        entity_graph_mode="hybrid",
-        enable_entity_graph=True,
-        enable_tracking=True,
-        stride=1,
     )
-    st1 = scene.queries.entity_states()["entity_states_3d"]
+    st1 = scene.queries.entities().entity_states_3d
     assert "carrot" in st1
     assert st1["carrot"]["visibility"] in ("verified", "partial")
     assert st1["carrot"]["promoted_from_residual_id"] in st0
@@ -2955,13 +3063,12 @@ def test_clustering_mode_auto_with_mask_hints_defaults_to_hybrid_preserving_unpr
     # Default entity_graph_mode="auto" with only a partial mask for "spoon"
     r0 = scene.writer.ingest_frames(
         [f0],
+        config=IngestConfig(enable_entity_graph=True, stride=1),
         plane_hint=PlaneHint.horizontal(0.0),
         mask_hints=[EntityMaskHint2D(camera_id="cam_main", mask_bool_hw=masks0["spoon"], entity_id_hint="spoon")],
-        enable_entity_graph=True,
-        stride=1,
     )
-    assert r0["volumetric_graph"]["mode"] == "hybrid", r0
-    st = scene.queries.entity_states()["entity_states_3d"]
+    assert r0.volumetric_graph is not None and r0.volumetric_graph["mode"] == "hybrid", r0
+    st = scene.queries.entities().entity_states_3d
     assert "spoon" in st
     # Unprompted obstacle MUST be surfaced as a tracked residual entity (not blinded!)
     assert len(st) == 2, st
@@ -3003,40 +3110,40 @@ def test_anti_split_3d_uses_robust_z_quantiles_for_item_on_flat_plate_with_bound
     try:
         sc_a.writer.ingest_frames(
             [f0],
+            config=IngestConfig(enable_entity_graph=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=plate_mask_bleed, entity_id_hint="plate"),
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=spoon_mask, entity_id_hint="spoon"),
             ],
-            anti_split_3d="annotate",
-            enable_entity_graph=True,
-            stride=1,
         )
-        es = sc_a.queries.entity_states()
-        plate_h = es["entity_states_3d"]["plate"]["height"]
+        es = sc_a.queries.entities()
+        plate_h = es.entity_states_3d["plate"]["height"]
         assert plate_h["z_max_m"] >= 0.025 and plate_h["z_p90_m"] <= 0.008, plate_h
-        assert es["ambiguous_entity_ids"] == [], es
-        assert es["entity_states_3d"]["plate"]["label_ambiguity"] is False
-        assert es["entity_states_3d"]["spoon"]["label_ambiguity"] is False
-        assert "plate" in es["entity_states_3d"]["spoon"]["supported_by"]
+        assert es.ambiguous_entity_ids == (), es
+        assert es.entity_states_3d["plate"]["label_ambiguity"] is False
+        assert es.entity_states_3d["spoon"]["label_ambiguity"] is False
+        assert "plate" in es.entity_states_3d["spoon"]["supported_by"]
     finally:
         svc_a.shutdown()
 
-    # 2. Explicit anti_split_3d="merge": plate and spoon MUST still stay 2 distinct entities!
+    # 2. Explicit internal knob anti_split_3d="merge": plate and spoon MUST still stay 2 distinct entities!
     svc_m, _, sc_m = open_in_process_scene("plate_spoon_bleed_merge")
     try:
-        sc_m.writer.ingest_frames(
-            [f0],
+        svc_m.get_runtime(sc_m.scene_id).ingest_frames(
+            [f0.to_calibrated_frame()],
+            clock_id="sim",
+            observation_ns=1_000_000_000,
             plane_hint=PlaneHint.horizontal(0.0),
+            anti_split_3d="merge",
+            enable_entity_graph=True,
+            stride=1,
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=plate_mask_bleed, entity_id_hint="plate"),
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=spoon_mask, entity_id_hint="spoon"),
             ],
-            anti_split_3d="merge",
-            enable_entity_graph=True,
-            stride=1,
         )
-        st_m = sc_m.queries.entity_states()["entity_states_3d"]
+        st_m = sc_m.queries.entities().entity_states_3d
         assert "plate" in st_m and "spoon" in st_m, st_m
     finally:
         svc_m.shutdown()
@@ -3053,21 +3160,19 @@ def test_anti_split_3d_uses_robust_z_quantiles_for_item_on_flat_plate_with_bound
     try:
         sc_c.writer.ingest_frames(
             [f0],
+            config=IngestConfig(enable_entity_graph=True, stride=1),
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=plate_mask_bleed, entity_id_hint="plate"),
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=spoon_left, entity_id_hint="spoon_l"),
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=spoon_right, entity_id_hint="spoon_r"),
             ],
-            anti_split_3d="annotate",
-            enable_entity_graph=True,
-            stride=1,
         )
-        es_c = sc_c.queries.entity_states()
-        assert es_c["entity_states_3d"]["plate"]["label_ambiguity"] is False, es_c["entity_states_3d"]["plate"]
-        assert es_c["entity_states_3d"]["spoon_l"]["label_ambiguity"] is True, es_c["entity_states_3d"]["spoon_l"]
-        assert es_c["entity_states_3d"]["spoon_r"]["label_ambiguity"] is True, es_c["entity_states_3d"]["spoon_r"]
-        assert set(es_c["ambiguous_entity_ids"]) == {"spoon_l", "spoon_r"}
+        es_c = sc_c.queries.entities()
+        assert es_c.entity_states_3d["plate"]["label_ambiguity"] is False, es_c.entity_states_3d["plate"]
+        assert es_c.entity_states_3d["spoon_l"]["label_ambiguity"] is True, es_c.entity_states_3d["spoon_l"]
+        assert es_c.entity_states_3d["spoon_r"]["label_ambiguity"] is True, es_c.entity_states_3d["spoon_r"]
+        assert set(es_c.ambiguous_entity_ids) == {"spoon_l", "spoon_r"}
     finally:
         svc_c.shutdown()
 
@@ -3081,8 +3186,6 @@ def test_open_backdrop_support_plane_fallback_preserves_flat_objects_and_full_de
     # - tall pot at z=0.002..0.110 m
     # - flat spoon at z=0.002..0.029 m
     # - low robot pedestal link at z=-0.12..-0.01 m (must be excluded by robot_link_capsules_world)
-    from evidencescene.volumetric import Capsule3D
-
     fg_boxes = [
         {"id": "cloth", "bounds": (-0.22, -0.04, -0.08, 0.08, 0.002, 0.028), "rgb": (170, 145, 110)},
         {"id": "pot", "bounds": (0.04, 0.14, -0.05, 0.05, 0.002, 0.110), "rgb": (70, 110, 185)},
@@ -3109,20 +3212,19 @@ def test_open_backdrop_support_plane_fallback_preserves_flat_objects_and_full_de
     try:
         r1 = sc1.writer.ingest_frames(
             [f_open],
+            config=IngestConfig(enable_entity_graph=True, stride=1),
+            robot_state=RobotState(link_capsules_world=(robot_base_cap,)),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["cloth"], entity_id_hint="cloth"),
                 EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["pot"], entity_id_hint="pot"),
                 EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["spoon"], entity_id_hint="spoon"),
             ],
-            robot_link_capsules_world=[robot_base_cap],
-            enable_entity_graph=True,
-            stride=1,
         )
-        sup_z = float(r1["support_plane_z_m"])
+        sup_z = float(r1.support_plane_z_m)
         assert -0.002 <= sup_z <= 0.008, f"Expected bottom contact envelope ~0.002 m, got {sup_z:.5f} m"
-        assert r1["volumetric_graph"]["open_backdrop_support_fallback"] is True
+        assert r1.volumetric_graph is not None and r1.volumetric_graph["open_backdrop_support_fallback"] is True
 
-        ents = sc1.queries.entity_states()["entity_states_3d"]
+        ents = sc1.queries.entities().entity_states_3d
         assert {"cloth", "pot", "spoon"}.issubset(ents.keys()), ents.keys()
         assert ents["spoon"]["height"]["clearance_above_support_m"] >= -0.002, ents["spoon"]["height"]
         # Pot bottom must NOT be clipped by 2.8 cm!
@@ -3155,10 +3257,10 @@ def test_open_backdrop_support_plane_fallback_preserves_flat_objects_and_full_de
 
     svc2, _, sc2 = open_in_process_scene("open_backdrop_wide_mat")
     try:
-        r2 = sc2.writer.ingest_frames([f_wm_open], enable_entity_graph=True, stride=1)
-        assert float(r2["support_plane_z_m"]) <= 0.012, r2["support_plane_z_m"]
-        assert r2["volumetric_graph"]["open_backdrop_support_fallback"] is True
-        assert len(sc2.queries.entity_states()["entity_states_3d"]) >= 3
+        r2 = sc2.writer.ingest_frames([f_wm_open], config=IngestConfig(enable_entity_graph=True, stride=1))
+        assert float(r2.support_plane_z_m) <= 0.012, r2.support_plane_z_m
+        assert r2.volumetric_graph is not None and r2.volumetric_graph["open_backdrop_support_fallback"] is True
+        assert len(sc2.queries.entities().entity_states_3d) >= 3
     finally:
         svc2.shutdown()
 
@@ -3183,9 +3285,9 @@ def test_open_backdrop_support_plane_fallback_preserves_flat_objects_and_full_de
         svc_t, _, sc_t = open_in_process_scene(f"full_depth_tbl_{fp_flag}")
         try:
             f_use = _dc_replace(f_tbl, far_plane_is_free_space=fp_flag)
-            rt_tbl = sc_t.writer.ingest_frames([f_use], enable_entity_graph=True, stride=1)
-            assert abs(float(rt_tbl["support_plane_z_m"]) - 0.050) <= 0.008, rt_tbl["support_plane_z_m"]
-            assert rt_tbl["volumetric_graph"]["open_backdrop_support_fallback"] is False
+            rt_tbl = sc_t.writer.ingest_frames([f_use], config=IngestConfig(enable_entity_graph=True, stride=1))
+            assert abs(float(rt_tbl.support_plane_z_m) - 0.050) <= 0.008, rt_tbl.support_plane_z_m
+            assert rt_tbl.volumetric_graph is not None and rt_tbl.volumetric_graph["open_backdrop_support_fallback"] is False
         finally:
             svc_t.shutdown()
 
@@ -3244,14 +3346,13 @@ def test_open_backdrop_underside_gap_carving_and_ray_visibility() -> None:
         try:
             sc.writer.ingest_frames(
                 [f_open],
+                config=IngestConfig(enable_entity_graph=True, stride=1),
                 mask_hints=[
                     EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["cloth"], entity_id_hint="cloth"),
                     EntityMaskHint2D(camera_id="cam_open", mask_bool_hw=m_fg["blue_bowl"], entity_id_hint="blue_bowl"),
                 ],
-                enable_entity_graph=True,
-                stride=1,
             )
-            ents = sc.queries.entity_states()["entity_states_3d"]
+            ents = sc.queries.entities().entity_states_3d
             bowl = ents["blue_bowl"]
             # Must NOT be extruded down to table z=0.002 m as a tall stalactite!
             assert float(bowl["obb"]["extents_xyz_m"][2]) <= 0.042, (tag, bowl["obb"], bowl["height"])
@@ -3289,14 +3390,13 @@ def test_open_backdrop_underside_gap_carving_and_ray_visibility() -> None:
     try:
         sc2.writer.ingest_frames(
             [f_st_open],
+            config=IngestConfig(enable_entity_graph=True, stride=1),
             mask_hints=[
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_st["low_mat"], entity_id_hint="low_mat"),
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m_st["solid_blk"], entity_id_hint="solid_blk"),
             ],
-            enable_entity_graph=True,
-            stride=1,
         )
-        blk = sc2.queries.entity_states()["entity_states_3d"]["solid_blk"]
+        blk = sc2.queries.entities().entity_states_3d["solid_blk"]
         assert "plane:0" in (blk.get("supported_by") or ()), blk
         # Top-down view sees low_mat top at z=0.014 m and solid_blk top at z=0.064 m -> full 0.050 m height!
         assert float(blk["obb"]["extents_xyz_m"][2]) >= 0.048, blk["obb"]

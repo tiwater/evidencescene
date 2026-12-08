@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import re
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -44,158 +43,26 @@ from evidencescene.spatial_relations import (
 from evidencescene.spatial_state import SceneCursor
 
 
-_CANONICAL_INTENTS = frozenset({
-    "grasp",
-    "grasp_rim",
-    "grasp_handle",
-    "pour",
-    "transport",
-    "transport_liquid",
-    "use",
-    "rotate_control",
-    "press_control",
+CONTACT_MODES: frozenset[str] = frozenset({
+    "auto",
+    "antipodal",
+    "rim_pinch",
+    "handle_wrap",
+    "normal_press",
     "planar_push",
 })
 
-_EXACT_INTENT_ALIASES: dict[str, str] = {
-    "turn": "rotate_control",
-    "rotate": "rotate_control",
-    "twist": "rotate_control",
-    "dial": "rotate_control",
-    "knob": "rotate_control",
-    "turn_knob": "rotate_control",
-    "rotate_knob": "rotate_control",
-    "rotate_dial": "rotate_control",
-    "turn_dial": "rotate_control",
-    "press": "press_control",
-    "push": "press_control",
-    "click": "press_control",
-    "tap": "press_control",
-    "toggle": "press_control",
-    "press_button": "press_control",
-    "push_button": "press_control",
-    "toggle_switch": "press_control",
-    "planar_push": "planar_push",
-    "push_object": "planar_push",
-    "slide": "planar_push",
-    "nudge": "planar_push",
-    "shove": "planar_push",
-    "pull": "grasp_handle",
-    "pull_open": "grasp_handle",
-    "pull_drawer": "grasp_handle",
-    "pull_door": "grasp_handle",
-    "rim": "grasp_rim",
-    "rim_pinch": "grasp_rim",
-    "pinch_rim": "grasp_rim",
-    "grab_rim": "grasp_rim",
-    "hold_rim": "grasp_rim",
-    "lip": "grasp_rim",
-    "grasp_lip": "grasp_rim",
-    "handle": "grasp_handle",
-    "handle_radial": "grasp_handle",
-    "handle_grasp": "grasp_handle",
-    "pinch_handle": "grasp_handle",
-    "grab_handle": "grasp_handle",
-    "hold_handle": "grasp_handle",
-    "mug_handle": "grasp_handle",
-    "cup_handle": "grasp_handle",
-    "pick": "grasp",
-    "pick_up": "grasp",
-    "pickup": "grasp",
-    "pinch": "grasp",
-    "grab": "grasp",
-    "hold": "grasp",
-    "lift": "grasp",
-    "carry": "transport",
-    "move": "grasp",
-    "relocate": "grasp",
-    "fetch": "grasp",
-    "take": "grasp",
-    "grip": "grasp",
-    "thin_edge_pinch": "grasp",
-    "edge_pinch": "grasp",
-    "pinch_edge": "grasp",
-    "spherical_deep_wrap": "grasp",
-    "body_grasp": "grasp",
-    "grasp_body": "grasp",
-    "grasp_neck": "grasp",
-    "neck_pinch": "grasp",
-}
 
-
-def canonicalize_affordance_intent(intent: str | None) -> str:
-    """Deterministically canonicalize alias and natural-language affordance intents (es-e1p).
-
-    Preserves all canonical intent tokens (``grasp``, ``grasp_rim``, ``grasp_handle``,
-    ``pour``, ``transport``, ``transport_liquid``, ``use``, ``rotate_control``, ``press_control``)
-    while normalizing common aliases and free-text grasp/control phrases into canonical tokens.
-    """
-    raw_norm = str(intent if intent is not None else "").strip().lower()
-    if not raw_norm:
-        return "grasp"
-    if raw_norm in _CANONICAL_INTENTS:
-        return raw_norm
-    alias = _EXACT_INTENT_ALIASES.get(raw_norm)
-    if alias is not None:
-        return alias
-    tokens = tuple(re.findall(r"[a-z0-9]+", raw_norm))
-    if not tokens:
-        return "grasp"
-    tok_set = set(tokens)
-    has_handle = bool(tok_set & {"handle", "handles"})
-    has_rim = bool(tok_set & {"rim", "rims", "lip", "brim"})
-    has_grasp_verb = bool(
-        tok_set
-        & {
-            "grasp",
-            "pick",
-            "pickup",
-            "pinch",
-            "grab",
-            "hold",
-            "lift",
-            "take",
-            "fetch",
-            "grip",
-            "seize",
-            "catch",
-            "wrap",
-            "straddle",
-            "scoop",
-            "retrieve",
-            "relocate",
-            "carry",
-            "nest",
-            "stack",
-            "hang",
-            "insert",
-        }
-    )
-    if "liquid" in tok_set and bool(tok_set & {"transport", "carry", "move"}):
-        return "transport_liquid"
-    if tok_set & {"pour", "pouring"}:
-        return "pour"
-    if has_handle and not has_rim:
-        return "grasp_handle"
-    if has_rim and not has_handle:
-        return "grasp_rim"
-    if has_handle and has_rim:
-        return "grasp"
-    if (tok_set & {"knob", "dial", "knobs", "dials"}) or (
-        bool(tok_set & {"turn", "rotate", "twist", "unscrew"}) and not has_grasp_verb
-    ):
-        return "rotate_control"
-    if tok_set & {"slide", "nudge", "shove"}:
-        return "planar_push"
-    if tok_set & {"pull", "pulling"} and not has_rim:
-        return "grasp_handle"
-    if (tok_set & {"button", "switch", "buttons", "switches"}) or (
-        bool(tok_set & {"press", "push", "click", "tap", "toggle"}) and not has_grasp_verb
-    ):
-        return "press_control"
-    if tok_set & {"transport", "carry"}:
-        return "transport"
-    return "grasp"
+def validate_contact_mode(contact_mode: str | None) -> str:
+    """Validate a pure geometric 3D contact mode (zero task/NLP verb aliases)."""
+    norm = str(contact_mode if contact_mode is not None else "auto").strip().lower()
+    if not norm:
+        return "auto"
+    if norm not in CONTACT_MODES:
+        raise ValueError(
+            f"Unsupported contact_mode {contact_mode!r}; expected one of {sorted(CONTACT_MODES)}"
+        )
+    return norm
 
 
 def _estimate_mask_base_contact(
@@ -322,7 +189,9 @@ def run_entity_affordance_query(
     self,
     entity_id: str,
     *,
-    intent: str = "grasp",
+    contact_mode: str = "auto",
+    max_tilt_rad: float | None = None,
+    keep_upright: bool = False,
     prior_label_or_spec_id: str | None = None,
     prior_spec: ObjectAffordanceSpec | None = None,
     enforce_prior_consistency: bool = True,
@@ -373,10 +242,12 @@ def run_entity_affordance_query(
        ``grasp_handle``) or supply external 3D part point clouds while preserving
        identical table-clearance & approach-corridor safety guarantees.
     """
-    canonical_intent = canonicalize_affordance_intent(intent)
-    intent_metrics: dict[str, Any] = {
-        "intent": str(intent),
-        "canonical_intent": canonical_intent,
+    mode_norm = validate_contact_mode(contact_mode)
+    eff_max_tilt_rad = float(max_tilt_rad) if max_tilt_rad is not None else None
+    mode_metrics: dict[str, Any] = {
+        "contact_mode": mode_norm,
+        "keep_upright": bool(keep_upright),
+        "max_tilt_rad": eff_max_tilt_rad,
     }
     rec, ephemeral_fallback_metrics = self.evaluator._resolve_depth_aligned_record(cursor)
     empty_prior = PriorConsistencyVerdict(status="no_prior", spec_id=None, inferred_pose_state="unknown")
@@ -385,7 +256,7 @@ def run_entity_affordance_query(
         return AffordanceQueryVerdict(
             decision="unavailable",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=mode_norm,
             entity_geometry=None,
             hollow_rim=None,
             prior_consistency=empty_prior,
@@ -398,7 +269,7 @@ def run_entity_affordance_query(
             freshness_status="unknown",
             reason="no_published_scene_revision",
             missing_evidence=("scene_observation",),
-            metrics=dict(intent_metrics),
+            metrics=dict(mode_metrics),
         )
 
     active_cams = list(rec.views.keys())
@@ -410,7 +281,7 @@ def run_entity_affordance_query(
         return AffordanceQueryVerdict(
             decision="unknown",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=mode_norm,
             entity_geometry=None,
             hollow_rim=None,
             prior_consistency=empty_prior,
@@ -423,7 +294,7 @@ def run_entity_affordance_query(
             freshness_status=fresh_status,
             reason="observation_not_fresh_for_affordance_query",
             missing_evidence=tuple(fresh_missing),
-            metrics={**fresh_metrics, **intent_metrics},
+            metrics={**fresh_metrics, **mode_metrics},
         )
 
     self.evaluator._verify_registered_depths(rec, active_cams)
@@ -461,7 +332,7 @@ def run_entity_affordance_query(
                 return AffordanceQueryVerdict(
                     decision="unknown",
                     entity_id=entity_id,
-                    intent=intent,
+                    contact_mode=mode_norm,
                     entity_geometry=None,
                     hollow_rim=None,
                     prior_consistency=empty_prior,
@@ -474,7 +345,7 @@ def run_entity_affordance_query(
                     freshness_status=fresh_status,
                     reason="entity_not_bound_and_no_seed_provided",
                     missing_evidence=(f"entity_binding:{entity_id}",),
-                    metrics={**fresh_metrics, **intent_metrics},
+                    metrics={**fresh_metrics, **mode_metrics},
                 )
         else:
             b_status, b_reason, _, _, b_xyz, _ = self.evaluator._evaluate_bound_entity(rec, entity_id)
@@ -495,7 +366,7 @@ def run_entity_affordance_query(
                     return AffordanceQueryVerdict(
                         decision="unknown",
                         entity_id=entity_id,
-                        intent=intent,
+                        contact_mode=mode_norm,
                         entity_geometry=None,
                         hollow_rim=None,
                         prior_consistency=empty_prior,
@@ -517,7 +388,7 @@ def run_entity_affordance_query(
                             recommended_viewpoint_xyz_m=(bound.world_xyz_m[0], bound.world_xyz_m[1], bound.world_xyz_m[2] + 0.22),
                             reason="Re-observe target entity surface before synthesizing affordances.",
                         ),
-                        metrics={**fresh_metrics, **intent_metrics},
+                        metrics={**fresh_metrics, **mode_metrics},
                     )
             else:
                 raw_seed = b_xyz
@@ -605,7 +476,7 @@ def run_entity_affordance_query(
         return AffordanceQueryVerdict(
             decision="unknown",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=mode_norm,
             entity_geometry=None,
             hollow_rim=None,
             prior_consistency=empty_prior,
@@ -627,7 +498,7 @@ def run_entity_affordance_query(
                 recommended_viewpoint_xyz_m=hint_xyz,
                 reason="Sparse or missing 3D depth prevented entity geometry reconstruction; move a mobile/wrist camera closer to observe the target object.",
             ),
-            metrics={**fresh_metrics, **isolation_metrics, **intent_metrics},
+            metrics={**fresh_metrics, **isolation_metrics, **mode_metrics},
         )
 
     # Standing-object sparse-stereo parallax cone validation (es-q56):
@@ -641,7 +512,7 @@ def run_entity_affordance_query(
             return AffordanceQueryVerdict(
                 decision="unknown",
                 entity_id=entity_id,
-                intent=intent,
+                contact_mode=mode_norm,
                 entity_geometry=geom,
                 hollow_rim=None,
                 prior_consistency=empty_prior,
@@ -670,7 +541,7 @@ def run_entity_affordance_query(
                 metrics={
                     **fresh_metrics,
                     **isolation_metrics,
-                    **intent_metrics,
+                    **mode_metrics,
                     "parallax_mask_cone_consistent": False,
                     "mask_base_contact_xy_m": [round(float(b_xy[0]), 5), round(float(b_xy[1]), 5)],
                     "mask_base_to_cluster_gap_m": round(float(cone_mismatch["min_gap_m"]), 5),
@@ -699,7 +570,7 @@ def run_entity_affordance_query(
         return AffordanceQueryVerdict(
             decision="unknown",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=mode_norm,
             entity_geometry=geom,
             hollow_rim=hollow,
             prior_consistency=prior_verdict,
@@ -725,7 +596,7 @@ def run_entity_affordance_query(
                 ),
                 reason="Measured 3D dimensions contradict claimed object category; inspect close-up to re-verify identity before grasping.",
             ),
-            metrics={**fresh_metrics, **prior_verdict.metrics, **isolation_metrics, **intent_metrics},
+            metrics={**fresh_metrics, **prior_verdict.metrics, **isolation_metrics, **mode_metrics},
             protruding_handle=handle,
             tapered_neck=neck,
         )
@@ -768,10 +639,9 @@ def run_entity_affordance_query(
 
     proposals: list[AffordanceProposal] = []
     best_approach: ApproachClearanceVerdict | None = None
-    intent_norm = canonical_intent
 
-    # 0a. Pure-3D planar push back-face contact (when intent="planar_push" or push_target_xy_m supplied)
-    if intent_norm == "planar_push" or (push_target_xy_m is not None and intent_norm in ("press_control", "grasp", "use")):
+    # 0a. Pure-3D planar push back-face contact (when contact_mode="planar_push" or push_target_xy_m supplied in "auto")
+    if mode_norm == "planar_push" or (push_target_xy_m is not None and mode_norm == "auto"):
         push_prop, push_app = _synthesize_planar_push_proposal(
             evaluator=self.evaluator,
             rec=rec,
@@ -797,7 +667,7 @@ def run_entity_affordance_query(
 
     # 0. Precision functional controls from Route-B part_regions_3d (knobs/dials & buttons/switches)
     knob_key = next((k for k in ("knob", "dial") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
-    if knob_key is not None and intent_norm in ("rotate_control", "use", "grasp"):
+    if knob_key is not None and mode_norm in ("auto", "antipodal", "handle_wrap"):
         k_pts = ext_regions[knob_key].reshape(-1, 3)
         kx, ky, kz = float(np.median(k_pts[:, 0])), float(np.median(k_pts[:, 1])), float(np.percentile(k_pts[:, 2], 80))
         if not _near_forbidden((kx, ky, kz)):
@@ -844,7 +714,7 @@ def run_entity_affordance_query(
                 )
 
     btn_key = next((k for k in ("button", "switch") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
-    if btn_key is not None and intent_norm in ("press_control", "use"):
+    if btn_key is not None and mode_norm in ("normal_press", "auto"):
         b_pts = ext_regions[btn_key].reshape(-1, 3)
         bx, by, bz = float(np.median(b_pts[:, 0])), float(np.median(b_pts[:, 1])), float(np.median(b_pts[:, 2]))
         if not _near_forbidden((bx, by, bz)):
@@ -883,7 +753,7 @@ def run_entity_affordance_query(
                         clearance_m=0.05,
                         table_clearance_m=float(bz - support_z),
                         score=float(0.40 + ext_scores.get(btn_key, 0.0) * 0.20),
-                        reason="external_part_region_push_button_certified",
+                        reason="external_part_region_normal_press_certified",
                         entity_center_xy_m=(bx, by),
                         grasp_offset_from_center_xy_m=(0.0, 0.0),
                         grasp_mode="control",
@@ -895,7 +765,7 @@ def run_entity_affordance_query(
                 )
 
     # 1. Protruding handle grasp (class-agnostic 3D geometry OR Route-B "handle" region)
-    if "handle" not in blocked_parts and intent_norm in ("grasp", "grasp_handle", "pour", "transport", "transport_liquid", "use"):
+    if "handle" not in blocked_parts and mode_norm in ("auto", "handle_wrap"):
         h_xyz: tuple[float, float, float] | None = None
         h_dir: tuple[float, float] = (1.0, 0.0)
         h_width = 0.020
@@ -948,12 +818,12 @@ def run_entity_affordance_query(
                     )
                     base_score = max(0.01, float(out_clr))
                     ext_handle = "handle" in ext_regions and ext_regions["handle"].size >= 3
-                    if intent_norm in ("pour", "transport_liquid", "grasp_handle", "use") or "rim" in blocked_parts or ext_handle:
-                        intent_boost = 0.25
+                    if mode_norm == "handle_wrap" or bool(keep_upright) or "rim" in blocked_parts or ext_handle:
+                        mode_boost = 0.25
                     elif spec is not None and not spec.has_handle:
-                        intent_boost = -0.05
+                        mode_boost = -0.05
                     else:
-                        intent_boost = 0.05
+                        mode_boost = 0.05
                     ext_boost = ext_scores.get("handle", 0.0) * 0.20
                     proposals.append(
                         AffordanceProposal(
@@ -967,7 +837,7 @@ def run_entity_affordance_query(
                             required_jaw_width_m=float(min(eff_max_jaw_m, h_width + 0.022)),
                             clearance_m=float(out_clr),
                             table_clearance_m=float(t_clr),
-                            score=float(base_score + intent_boost + ext_boost),
+                            score=float(base_score + mode_boost + ext_boost),
                             reason=h_reason,
                             entity_center_xy_m=h_center_xy,
                             grasp_offset_from_center_xy_m=(float(h_xyz[0] - h_center_xy[0]), float(h_xyz[1] - h_center_xy[1])),
@@ -981,7 +851,7 @@ def run_entity_affordance_query(
 
     # 2. Hollow-vessel thin-wall rim-pinch 6-DoF grasps (class-agnostic 3D hollow detection, es-s9w)
     use_rim = bool((spec is not None and spec.is_hollow) or (hollow is not None and hollow.is_hollow))
-    if use_rim and hollow is not None and "rim" not in blocked_parts and intent_norm in ("grasp", "grasp_rim", "transport"):
+    if use_rim and hollow is not None and "rim" not in blocked_parts and mode_norm in ("auto", "rim_pinch"):
         rim_props, best_approach, rim_jaw_overflow = _synthesize_rim_pinch_proposals(
             evaluator=self.evaluator,
             rec=rec,
@@ -1061,7 +931,7 @@ def run_entity_affordance_query(
             is_spherical_convex = domed or (0.62 <= hw_ratio <= 1.38 and aspect_xy <= 1.30)
 
     # 3a. Thin-edge pinch synthesis (forks, knives, thin ~80 mm boards)
-    if is_thin_or_flat and "body" not in blocked_parts and intent_norm in ("grasp", "transport", "use"):
+    if is_thin_or_flat and "body" not in blocked_parts and mode_norm in ("auto", "antipodal"):
         req_thin_w = float(geom.minor_width_m + 0.006)
         if strict_jaw_gate and req_thin_w > eff_max_jaw_m:
             # Check if thin board is elevated above support plane enough for a side-edge vertical straddle
@@ -1167,7 +1037,7 @@ def run_entity_affordance_query(
                         )
 
     # 3b. Spherical deep wrap synthesis (fruits, balls, compact convex objects)
-    if is_spherical_convex and "body" not in blocked_parts and intent_norm in ("grasp", "transport", "use"):
+    if is_spherical_convex and "body" not in blocked_parts and mode_norm in ("auto", "antipodal"):
         req_sph_w = float(geom.minor_width_m + 0.006)
         if strict_jaw_gate and req_sph_w > eff_max_jaw_m:
             saw_jaw_width_overflow = True
@@ -1248,7 +1118,7 @@ def run_entity_affordance_query(
     part_name = "neck" if is_tapered else "body"
     allow_body_candidate = (
         part_name not in blocked_parts
-        and intent_norm != "planar_push"
+        and mode_norm in ("auto", "antipodal")
         and not (hollow is not None and hollow.is_hollow and "rim" not in blocked_parts and proposals)
     )
     g_verdict = None
@@ -1393,11 +1263,15 @@ def run_entity_affordance_query(
             approach_height_m=approach_height_m,
             base_xy_m=base_xy_m,  # type: ignore[arg-type]
             r_vertical_max_m=r_vertical_max_m,  # type: ignore[arg-type]
-            max_approach_tilt_rad=max_approach_tilt_rad,
+            max_approach_tilt_rad=(
+                min(float(max_approach_tilt_rad), eff_max_tilt_rad)
+                if eff_max_tilt_rad is not None
+                else float(max_approach_tilt_rad)
+            ),
             parallax_correction=parallax_correction,
             is_thin_or_flat=is_thin_or_flat,
             blocked_parts=blocked_parts,
-            intent_norm=intent_norm,
+            contact_mode=mode_norm,
             ext_scores=ext_scores,
             near_forbidden=_near_forbidden,
             decision_ns=decision_ns,
@@ -1432,6 +1306,12 @@ def run_entity_affordance_query(
         reach_constrained=reach_constrained,
         rejections=rejections,
     )
+    if eff_max_tilt_rad is not None and mode_norm not in ("normal_press", "planar_push") and proposals:
+        proposals = [
+            p
+            for p in proposals
+            if math.acos(max(-1.0, min(1.0, -float(p.approach_axis_xyz[2])))) <= (eff_max_tilt_rad + 1e-4)
+        ]
     if proposals:
         top_prop = proposals[0]
         if publish_anchors:
@@ -1459,7 +1339,7 @@ def run_entity_affordance_query(
         return AffordanceQueryVerdict(
             decision="ready",
             entity_id=entity_id,
-            intent=intent,
+            contact_mode=mode_norm,
             entity_geometry=geom,
             hollow_rim=hollow,
             prior_consistency=prior_verdict,
@@ -1475,7 +1355,7 @@ def run_entity_affordance_query(
                 **fresh_metrics,
                 **prior_verdict.metrics,
                 **(g_verdict.metrics if g_verdict is not None else {}),
-                **intent_metrics,
+                **mode_metrics,
                 "rim_radius_m": hollow.rim_radius_m if hollow is not None else None,
                 "handle_detected": bool(handle is not None and handle.is_detected),
                 "tapered_neck_detected": bool(neck is not None and neck.is_tapered),
@@ -1511,7 +1391,7 @@ def run_entity_affordance_query(
         evaluator=self.evaluator,
         rec=rec,
         entity_id=entity_id,
-        intent=intent,
+        contact_mode=mode_norm,
         geom=geom,
         hollow=hollow,
         handle=handle,
@@ -1535,7 +1415,7 @@ def run_entity_affordance_query(
         r_vmax=r_vmax if reach_constrained else float("inf"),
         clearance_checked=clearance_checked,
         rejections=rejections,
-        intent_metrics=intent_metrics,
+        mode_metrics=mode_metrics,
         entity_mask=entity_mask,
         gx0=gx0,
         gy0=gy0,

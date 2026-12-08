@@ -863,19 +863,23 @@ def test_wide_room_adaptive_surfel_no_crash_and_timing() -> None:
         _wide_room_frame("left_wrist", 1280, 1056, (-0.35, -0.4, 0.95), (-0.1, 0.7, 0.3), "wrist"),
         _wide_room_frame("right_wrist", 1280, 1056, (0.35, -0.4, 0.95), (0.1, 0.7, 0.3), "wrist"),
     ]
+    from evidencescene.protocol import IngestConfig
+
     svc = SceneService()
     client = SceneClient.in_process(svc)
     sc = client.open_scene("g2_wide_room")
     res = sc.writer.ingest_frames(
         frames,
-        stride=3,
+        config=IngestConfig(
+            stride=3,
+            enable_entity_graph=True,
+            enable_clearance_field=True,
+            enable_tracking=True,
+        ),
         plane_hint=PlaneHint.horizontal(0.0),
-        enable_entity_graph=True,
-        enable_clearance_field=True,
-        enable_tracking=True,
     )
-    assert res["cursor"]["revision"] == 1
-    timing = res.get("ingest_timing_ms")
+    assert res.cursor.revision == 1
+    timing = res.ingest_timing_ms
     assert isinstance(timing, dict), res
     for key in (
         "backproject_ms",
