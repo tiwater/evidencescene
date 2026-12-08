@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+import math
 import time
 from typing import Any
 
@@ -64,6 +65,7 @@ class MultiConceptSegmentationResult:
     suppressed_detections: tuple[ConceptDetection, ...]
     latency_ms: float
     model_id: str
+    subthreshold_detections: tuple[ConceptDetection, ...] = ()
 
     def detections_for_label(self, label: str) -> tuple[ConceptDetection, ...]:
         key = str(label).strip().casefold()
@@ -909,20 +911,35 @@ class SAM3ConceptSegmenter:
             kept_dets, suppressed_dets = suppress_cross_concept_splits(
                 raw_candidates,
                 primary_threshold=float(threshold),
-                min_whole_score=float(text_post_thresh),
+                min_whole_score=min(0.18, float(threshold)),
                 containment_threshold=float(containment_threshold),
                 whole_tile_coverage_min=float(whole_tile_coverage_min),
                 nms_iou_threshold=float(nms_iou_threshold),
                 nms_iomin_threshold=float(nms_iomin_threshold),
                 max_seam_gap_px=int(max_seam_gap_px),
             )
+            kept_ids = {id(d) for d in kept_dets}
+            sup_keys = {(d.label, round(float(d.score), 6), d.bbox_xyxy) for d in suppressed_dets}
+            kept_keys = {(d.label, round(float(d.score), 6), d.bbox_xyxy) for d in kept_dets}
+            sub_dets = tuple(
+                d
+                for d in raw_candidates
+                if float(d.score) < float(threshold)
+                and float(d.score) >= float(text_post_thresh)
+                and id(d) not in kept_ids
+                and (d.label, round(float(d.score), 6), d.bbox_xyxy) not in kept_keys
+                and (d.label, round(float(d.score), 6), d.bbox_xyxy) not in sup_keys
+            )
         else:
-            surviving = [d for d in raw_candidates if d.score >= float(text_post_thresh)]
+            surviving = [d for d in raw_candidates if d.score >= float(threshold)]
             kept_dets = _annotate_geometric_overlaps(
                 surviving,
                 containment_threshold=float(containment_threshold),
             )
             suppressed_dets = ()
+            sub_dets = tuple(
+                d for d in raw_candidates if float(text_post_thresh) <= float(d.score) < float(threshold)
+            )
         return MultiConceptSegmentationResult(
             prompts=tuple(clean_prompts),
             image_width=int(width),
@@ -931,7 +948,199 @@ class SAM3ConceptSegmenter:
             suppressed_detections=suppressed_dets,
             latency_ms=round(latency_ms, 3),
             model_id=self.model_id,
+            subthreshold_detections=sub_dets,
         )
+
+
+def _backproject_mask_centroid_world(
+    frame: Any,
+    mask_bool_hw: np.ndarray,
+    *,
+    min_valid_pixels: int = 8,
+    min_depth_m: float = 0.05,
+    max_depth_m: float = 5.0,
+) -> tuple[float, float, float] | None:
+    """Backproject valid calibrated depth pixels inside a 2D mask into world 3D median centroid (zero fabricated depth)."""
+    depth = getattr(frame, "depth_m", None)
+    K = getattr(frame, "intrinsics_3x3", None)
+    if K is None:
+        K = getattr(frame, "intrinsics_matrix", None)
+    T = getattr(frame, "world_from_camera_4x4", None)
+    if T is None:
+        T = getattr(frame, "T_world_cam_4x4", None)
+    if T is None and getattr(frame, "camera_position_m", None) is not None and getattr(frame, "camera_quaternion_wxyz", None) is not None:
+        qw, qx, qy, qz = (float(v) for v in frame.camera_quaternion_wxyz)
+        n_q = math.sqrt(qw * qw + qx * qx + qy * qy + qz * qz) or 1.0
+        qw, qx, qy, qz = qw / n_q, qx / n_q, qy / n_q, qz / n_q
+        R_wc = np.array([
+            [1.0 - 2.0 * (qy * qy + qz * qz), 2.0 * (qx * qy - qz * qw), 2.0 * (qx * qz + qy * qw)],
+            [2.0 * (qx * qy + qz * qw), 1.0 - 2.0 * (qx * qx + qz * qz), 2.0 * (qy * qz - qx * qw)],
+            [2.0 * (qx * qz - qy * qw), 2.0 * (qy * qz + qx * qw), 1.0 - 2.0 * (qx * qx + qy * qy)],
+        ], dtype=np.float64)
+        if str(getattr(frame, "camera_convention", "opencv")).strip().lower() == "opengl":
+            R_wc = R_wc @ np.diag([1.0, -1.0, -1.0])
+        T = np.eye(4, dtype=np.float64)
+        T[:3, :3] = R_wc
+        T[:3, 3] = np.asarray(frame.camera_position_m, dtype=np.float64).reshape(3)
+    if depth is None or K is None or T is None:
+        return None
+    d_arr = np.asarray(depth, dtype=np.float64)
+    m_arr = np.asarray(mask_bool_hw, dtype=np.bool_)
+    if d_arr.ndim != 2 or m_arr.shape != d_arr.shape:
+        return None
+    valid = m_arr & np.isfinite(d_arr) & (d_arr >= float(min_depth_m)) & (d_arr <= float(max_depth_m))
+    vm = getattr(frame, "valid_mask", None)
+    if vm is not None and np.asarray(vm).shape == d_arr.shape:
+        valid &= np.asarray(vm, dtype=np.bool_)
+    em = getattr(frame, "exclude_mask", None)
+    if em is not None and np.asarray(em).shape == d_arr.shape:
+        valid &= ~np.asarray(em, dtype=np.bool_)
+    v_idx, u_idx = np.nonzero(valid)
+    if len(v_idx) < int(min_valid_pixels):
+        return None
+    if len(v_idx) > 1024:
+        stride = max(1, len(v_idx) // 1024)
+        v_idx, u_idx = v_idx[::stride], u_idx[::stride]
+    z = d_arr[v_idx, u_idx]
+    K_arr = np.asarray(K, dtype=np.float64).reshape(3, 3)
+    T_arr = np.asarray(T, dtype=np.float64).reshape(4, 4)
+    fx, fy, cx, cy = float(K_arr[0, 0]), float(K_arr[1, 1]), float(K_arr[0, 2]), float(K_arr[1, 2])
+    if abs(fx) <= 1e-9 or abs(fy) <= 1e-9:
+        return None
+    x_c = (u_idx.astype(np.float64) - cx) * z / fx
+    y_c = (v_idx.astype(np.float64) - cy) * z / fy
+    pts_c = np.stack([x_c, y_c, z], axis=1)
+    pts_w = pts_c @ T_arr[:3, :3].T + T_arr[:3, 3]
+    med = np.median(pts_w, axis=0)
+    if not np.all(np.isfinite(med)):
+        return None
+    return (float(med[0]), float(med[1]), float(med[2]))
+
+
+def fuse_multiview_concept_mask_hints(
+    frames: Sequence[Any],
+    seg_results_by_camera: Mapping[str, MultiConceptSegmentationResult],
+    *,
+    primary_threshold: float = 0.35,
+    consensus_min_score: float = 0.14,
+    min_consensus_views: int = 2,
+    max_centroid_dist_m: float = 0.09,
+    source_id: str = "sam3",
+    include_label_as_entity_hint: bool = True,
+) -> list[Any]:
+    """Fuse per-camera SAM3 masks with calibrated multi-view 3D consensus promotion (`es-3ls`).
+
+    1. Always emits every single-view detection `>= primary_threshold` unchanged.
+    2. For sub-threshold detections in `[consensus_min_score, primary_threshold)` that do not duplicate an
+       already-kept detection in the same camera, backprojects calibrated depth pixels into 3D world space.
+    3. Promotes ONLY clusters corroborated by `>= min_consensus_views` distinct calibrated cameras whose 3D
+       centroids agree within `max_centroid_dist_m` AND whose noisy-OR multi-view probability
+       `1 - prod(1 - score_i) >= primary_threshold`. Single-view sub-threshold detections are NEVER promoted.
+    """
+    from evidencescene.volumetric.graph_types import EntityMaskHint2D
+
+    frame_by_cam = {str(getattr(f, "camera_id", "")): f for f in frames if getattr(f, "camera_id", None)}
+    hints: list[Any] = []
+    kept_masks_by_cam: dict[str, list[np.ndarray]] = {}
+    label_counts_by_cam: dict[str, dict[str, int]] = {}
+
+    for cam_id, seg_res in seg_results_by_camera.items():
+        cid = str(cam_id)
+        cam_hints = seg_res.to_mask_hints(
+            camera_id=cid,
+            source_id=source_id,
+            include_label_as_entity_hint=include_label_as_entity_hint,
+        )
+        hints.extend(cam_hints)
+        kept_masks_by_cam[cid] = [np.asarray(d.mask_bool_hw, dtype=np.bool_) for d in seg_res.detections]
+        counts: dict[str, int] = {}
+        for d in seg_res.detections:
+            bl = d.label.strip()
+            counts[bl] = counts.get(bl, 0) + 1
+        label_counts_by_cam[cid] = counts
+
+    if len(seg_results_by_camera) < int(min_consensus_views):
+        return hints
+
+    # Collect calibrated 3D-grounded sub-threshold candidates grouped by normalized label
+    by_label: dict[str, list[tuple[str, ConceptDetection, tuple[float, float, float]]]] = {}
+    for cam_id, seg_res in seg_results_by_camera.items():
+        cid = str(cam_id)
+        frame = frame_by_cam.get(cid)
+        if frame is None:
+            continue
+        sub_list = getattr(seg_res, "subthreshold_detections", ()) or ()
+        kept_masks = kept_masks_by_cam.get(cid) or ()
+        for det in sub_list:
+            sc = float(det.score)
+            if sc < float(consensus_min_score) or sc >= float(primary_threshold):
+                continue
+            m = np.asarray(det.mask_bool_hw, dtype=np.bool_)
+            m_area = int(np.count_nonzero(m))
+            if m_area <= 0:
+                continue
+            # Skip sub-threshold candidate if it strongly overlaps an already-kept detection in this view
+            if any(
+                (int(np.count_nonzero(m & km)) / float(max(1, m_area + int(np.count_nonzero(km)) - int(np.count_nonzero(m & km))))) >= 0.50
+                for km in kept_masks
+                if km.shape == m.shape
+            ):
+                continue
+            c3 = _backproject_mask_centroid_world(frame, m)
+            if c3 is None:
+                continue
+            by_label.setdefault(det.label.strip().casefold(), []).append((cid, det, c3))
+
+    max_d = float(max_centroid_dist_m)
+    req_views = max(2, int(min_consensus_views))
+    for _lbl_key, entries in by_label.items():
+        # Sort strongest first so deterministic 3D clusters form around the highest-scoring view
+        ordered = sorted(entries, key=lambda item: float(item[1].score), reverse=True)
+        used = [False] * len(ordered)
+        for i, (cam_i, det_i, c_i) in enumerate(ordered):
+            if used[i]:
+                continue
+            cluster: list[tuple[str, ConceptDetection, tuple[float, float, float]]] = [(cam_i, det_i, c_i)]
+            cluster_cams = {cam_i}
+            used[i] = True
+            for j in range(i + 1, len(ordered)):
+                if used[j]:
+                    continue
+                cam_j, det_j, c_j = ordered[j]
+                if cam_j in cluster_cams:
+                    continue
+                dist = math.sqrt((c_i[0] - c_j[0]) ** 2 + (c_i[1] - c_j[1]) ** 2 + (c_i[2] - c_j[2]) ** 2)
+                if dist <= max_d:
+                    cluster.append((cam_j, det_j, c_j))
+                    cluster_cams.add(cam_j)
+                    used[j] = True
+            if len(cluster) < req_views:
+                continue
+            # Bayesian noisy-OR probability across independent calibrated views
+            p_miss = 1.0
+            for _, d_c, _ in cluster:
+                p_miss *= max(0.0, 1.0 - min(0.999, float(d_c.score)))
+            combined_prob = 1.0 - p_miss
+            if combined_prob < float(primary_threshold):
+                continue
+            for idx_c, (cid_c, det_c, _) in enumerate(cluster):
+                base_lbl = det_c.label.strip()
+                c_map = label_counts_by_cam.setdefault(cid_c, {})
+                cnt = c_map.get(base_lbl, 0)
+                c_map[base_lbl] = cnt + 1
+                eid = (f"{base_lbl}_{cnt}" if cnt > 0 else base_lbl) if include_label_as_entity_hint else None
+                hints.append(
+                    EntityMaskHint2D(
+                        camera_id=cid_c,
+                        mask_bool_hw=np.ascontiguousarray(det_c.mask_bool_hw, dtype=np.bool_),
+                        bbox_xyxy=det_c.bbox_xyxy,
+                        entity_id_hint=eid,
+                        hint_id=f"sam3_multiview_consensus:{base_lbl}:{idx_c}",
+                        source_id=f"{source_id}_multiview_consensus",
+                        confidence=round(float(combined_prob), 4),
+                    )
+                )
+    return hints
 
 
 class SAM3VideoMaskTracker:

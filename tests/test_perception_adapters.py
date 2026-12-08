@@ -736,3 +736,58 @@ def test_v4110_es_b6w_live_gpu_sam3_segment_concepts() -> None:
         assert len(res.detections) >= 1
         assert any(int(np.count_nonzero(d.mask_bool_hw)) >= 500 for d in res.detections)
 
+
+def test_multiview_3d_consensus_promotes_corroborated_subthreshold_and_blocks_single_view_es_3ls() -> None:
+    """Regression for es-3ls: multi-view 3D consensus promotes >=2-view consistent sub-threshold detections while never promoting single-view noise."""
+    from tests._scene_helpers import render_box_scene_rgbd
+    from evidencescene.perception import ConceptDetection, MultiConceptSegmentationResult, fuse_multiview_concept_mask_hints
+
+    boxes = [
+        {"id": "carafe", "bounds": (0.48, 0.58, 0.14, 0.24, 0.0, 0.16), "rgb": (110, 80, 60)},
+        {"id": "decoy", "bounds": (0.48, 0.56, -0.14, -0.06, 0.0, 0.10), "rgb": (90, 120, 150)},
+    ]
+    f0, m0 = render_box_scene_rgbd(camera_id="cam_a", cam_pos=(0.0, 0.04, 0.45), target=(0.52, 0.04, 0.08), boxes=boxes, width=220, height=180, fx=200.0, fy=200.0, observation_ns=1_000_000)
+    f1, m1 = render_box_scene_rgbd(camera_id="cam_b", cam_pos=(0.52, -0.45, 0.45), target=(0.52, 0.04, 0.08), boxes=boxes, width=220, height=180, fx=200.0, fy=200.0, observation_ns=1_000_000)
+
+    def _bbox(mask: np.ndarray) -> tuple[float, float, float, float]:
+        ys, xs = np.nonzero(mask)
+        return (float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max()))
+
+    # Case 1: Both calibrated views detect `carafe` below 0.35 (0.28 + 0.20 -> noisy-OR = 0.424 >= 0.35) at the same 3D volume,
+    # while `phantom` only appears in cam_a at 0.29 (single-view noise) -> MUST promote carafe, MUST NOT promote phantom.
+    seg_a = MultiConceptSegmentationResult(
+        prompts=("glass coffee carafe", "phantom"),
+        image_width=200, image_height=160,
+        detections=(), suppressed_detections=(), latency_ms=1.0, model_id="mock",
+        subthreshold_detections=(
+            ConceptDetection(label="glass coffee carafe", score=0.28, bbox_xyxy=_bbox(m0["carafe"]), mask_bool_hw=m0["carafe"]),
+            ConceptDetection(label="phantom", score=0.29, bbox_xyxy=_bbox(m0["decoy"]), mask_bool_hw=m0["decoy"]),
+        ),
+    )
+    seg_b = MultiConceptSegmentationResult(
+        prompts=("glass coffee carafe", "phantom"),
+        image_width=200, image_height=160,
+        detections=(), suppressed_detections=(), latency_ms=1.0, model_id="mock",
+        subthreshold_detections=(
+            ConceptDetection(label="glass coffee carafe", score=0.20, bbox_xyxy=_bbox(m1["carafe"]), mask_bool_hw=m1["carafe"]),
+        ),
+    )
+    hints = fuse_multiview_concept_mask_hints([f0, f1], {"cam_a": seg_a, "cam_b": seg_b})
+    carafe_hints = [h for h in hints if h.entity_id_hint == "glass coffee carafe"]
+    phantom_hints = [h for h in hints if h.entity_id_hint == "phantom"]
+    assert len(carafe_hints) == 2 and {h.camera_id for h in carafe_hints} == {"cam_a", "cam_b"}
+    assert all(h.source_id == "sam3_multiview_consensus" and h.confidence >= 0.42 for h in carafe_hints)
+    assert len(phantom_hints) == 0
+
+    # Case 2: Spatially disjoint 3D detections with the same label (> 0.09m apart) MUST NOT be fused/promoted
+    seg_disjoint_a = MultiConceptSegmentationResult(
+        prompts=("mismatch",), image_width=200, image_height=160, detections=(), suppressed_detections=(), latency_ms=1.0, model_id="mock",
+        subthreshold_detections=(ConceptDetection(label="mismatch", score=0.28, bbox_xyxy=_bbox(m0["carafe"]), mask_bool_hw=m0["carafe"]),),
+    )
+    seg_disjoint_b = MultiConceptSegmentationResult(
+        prompts=("mismatch",), image_width=200, image_height=160, detections=(), suppressed_detections=(), latency_ms=1.0, model_id="mock",
+        subthreshold_detections=(ConceptDetection(label="mismatch", score=0.28, bbox_xyxy=_bbox(m1["decoy"]), mask_bool_hw=m1["decoy"]),),
+    )
+    assert fuse_multiview_concept_mask_hints([f0, f1], {"cam_a": seg_disjoint_a, "cam_b": seg_disjoint_b}) == []
+
+

@@ -24,6 +24,7 @@ from evidencescene.perception.sam3_segmenter import (
     SAM3ConceptSegmenter,
     SAM3TrackedMask,
     SAM3VideoMaskTracker,
+    fuse_multiview_concept_mask_hints,
     prune_sam3_tracker_session,
     suppress_cross_concept_splits,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "SAM3VideoMaskTracker",
     "StereoDepthResult",
     "disparity_to_depth_and_valid_mask",
+    "fuse_multiview_concept_mask_hints",
     "prepare_stereo_pair_imagenet",
     "prune_sam3_tracker_session",
     "suppress_cross_concept_splits",
