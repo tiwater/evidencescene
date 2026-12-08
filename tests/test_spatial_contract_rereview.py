@@ -19,12 +19,14 @@ import pytest
 
 from evidencescene import (
     CalibratedRGBDFrame,
+    Capsule3D,
     EffectorSpec,
     EffectorState,
     EntityMaskHint2D,
     GripperSpec,
     HoldEntity,
     IngestConfig,
+    OrientedBox3D,
     PlaneHint,
     PrismaticFixtureSpec,
     ReachCapabilitySpec,
@@ -1376,6 +1378,98 @@ def test_clearance_continuous_segment_prevents_midpoint_tunneling_and_fails_clos
                 safety_margin_m=0.008,
             )
             v_graze = sc.queries.check_clearance(q_graze, robot_id="pair", effector_id="left")
+            assert v_graze.status == "unknown", v_graze
+            assert v_graze.reason == "whole_arm_continuous_clearance_unproven", v_graze
+            assert v_graze.unknown_cause == "unproven_continuous_clearance", v_graze
+            assert v_graze.reobservation_hint is not None
+    finally:
+        service.shutdown()
+
+
+def test_clearance_continuous_held_obb_vs_measured_voxels_coarse_fine_clear_and_unproven() -> None:
+    """Carried held_obb MUST be continuously verified against measured occupied voxels across coarse
+    and fine step_m: catches interior voxel collisions at step_m=0.10/0.025/0.008, preserves clear
+    without payload or when passing above the obstacle, and fails closed to unknown when near-grazing.
+    """
+    box = ((-0.005, 0.005, -0.04, 0.04, 0.0, 0.12), (210, 60, 50))
+    frames = [
+        _render_box_scene_frame(
+            cid,
+            cam_pos=(0.0, cy, 0.80),
+            target=(0.0, 0.0, 0.07),
+            boxes=[box],
+            fx=340.0,
+            fy=340.0,
+            observation_ns=10_000_000_000,
+            clock_id="rig_clock",
+        )[0]
+        for cid, cy in (("cam_a", -0.15), ("cam_b", 0.15))
+    ]
+    payload = OrientedBox3D(
+        center_xyz_m=(0.0, 0.0, -0.10),
+        extents_xyz_m=(0.005, 0.014, 0.012),
+        rotation_3x3=((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+        principal_axis_xyz=(0.0, 0.0, 1.0),
+        up_alignment_cos=1.0,
+    )
+
+    def _run_sweep(sc, z_tcp: float, *, held, step_m: float, safety_margin_m: float = 0.008):
+        poses = ((-0.045, 0.0, z_tcp), (0.045, 0.0, z_tcp))
+        links = tuple((Capsule3D((x, 0.0, z_tcp + 0.03), (x, 0.0, z_tcp), 0.009),) for x, _, _ in poses)
+        return sc.queries.check_clearance(
+            WholeArmTrajectoryQuery(
+                link_capsule_frames=links,
+                held_obb=held,
+                held_obb_frame="tool",
+                effector_poses_world=poses,
+                step_m=step_m,
+                safety_margin_m=safety_margin_m,
+                exclude_initial_held_volume=False,
+            )
+        )
+
+    service = SceneService()
+    try:
+        with SceneClient.in_process(service) as client:
+            sc = client.open_scene("continuous_held_obb_voxels")
+            sc.writer.ingest_frames(
+                frames,
+                config=IngestConfig(stride=1, enable_clearance_field=True),
+                plane_hint=PlaneHint.horizontal(0.0),
+            )
+
+            # 1. Positive control (no held payload): arm links at z in [0.22, 0.25] clear at all step sizes
+            for step_val in (0.10, 0.025, 0.008):
+                v_no_pay = _run_sweep(sc, 0.22, held=None, step_m=step_val)
+                assert v_no_pay.status == "clear", (step_val, v_no_pay)
+
+            # 2. Negative (carried payload hits 10 mm measured obstacle): blocked at coarse 0.10 AND fine 0.025/0.008
+            for step_val in (0.10, 0.025, 0.008):
+                v_hit = _run_sweep(sc, 0.22, held=payload, step_m=step_val)
+                assert v_hit.status == "blocked", (step_val, v_hit)
+                assert v_hit.reason == "whole_arm_collision_with_measured_surface", (step_val, v_hit)
+                assert v_hit.min_clearance_m is not None and v_hit.min_clearance_m < 0.0
+
+            # 3. Positive (carried payload passes cleanly above obstacle at z_tcp=0.27 -> payload z=0.17)
+            for step_val in (0.10, 0.025):
+                v_over = _run_sweep(sc, 0.27, held=payload, step_m=step_val)
+                assert v_over.status == "clear", (step_val, v_over)
+
+            # 4. Negative fail-closed (near-grazing carried payload within 0.01 mm of safety_margin_m=0.008)
+            # Probe exact box-SDF vertical voxel clearance at midpoint x=0 from inside search_r (z_ref=0.242)
+            v_mid_ref = sc.queries.check_clearance(
+                WholeArmTrajectoryQuery(
+                    link_capsule_frames=((Capsule3D((0.0, 0.0, 0.272), (0.0, 0.0, 0.242), 0.009),),),
+                    held_obb=payload,
+                    held_obb_frame="tool",
+                    effector_poses_world=((0.0, 0.0, 0.242),),
+                    exclude_initial_held_volume=False,
+                )
+            )
+            assert v_mid_ref.status == "clear" and v_mid_ref.min_clearance_m is not None
+            # Shift TCP down so minimum clearance above obstacle top voxels is safety_margin_m + 0.01 mm
+            z_graze = 0.242 - (float(v_mid_ref.min_clearance_m) - 0.008) + 1e-5
+            v_graze = _run_sweep(sc, z_graze, held=payload, step_m=0.10, safety_margin_m=0.008)
             assert v_graze.status == "unknown", v_graze
             assert v_graze.reason == "whole_arm_continuous_clearance_unproven", v_graze
             assert v_graze.unknown_cause == "unproven_continuous_clearance", v_graze

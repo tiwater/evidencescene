@@ -653,6 +653,7 @@ def evaluate_whole_arm_clearance(
                     pose_contact_idx[pi] = c_i
 
         # Exact rotated held-OBB collision check across every trajectory slice
+        held_vox_lb: list[float] = []
         if (
             held_obb is not None
             and held_half_ext is not None
@@ -662,8 +663,17 @@ def evaluate_whole_arm_clearance(
             and trans_all is not None
         ):
             search_r = held_bound_r + float(safety_margin_m) + half_vox + 0.005
+            query_dub = search_r + 0.04
             obb_centers_w = np.einsum("pij,j->pi", rots_all, held_c_local) + trans_all
-            nn_dists, _ = tree.query(obb_centers_w, k=1, distance_upper_bound=search_r + 0.04)
+            nn_dists, _ = tree.query(obb_centers_w, k=1, distance_upper_bound=query_dub)
+            far_cap_lb = float(query_dub - held_bound_r - half_vox)
+            near_cap_lb = float(search_r - held_bound_r - half_vox)
+            held_vox_lb = [
+                min(float(nn_dists[pi]), float(query_dub)) - float(held_bound_r) - float(half_vox)
+                if np.isfinite(nn_dists[pi])
+                else far_cap_lb
+                for pi in range(p_tot)
+            ]
             near_poses = np.flatnonzero(nn_dists <= search_r)
             far_mask = nn_dists > search_r
             if np.any(far_mask):
@@ -672,14 +682,16 @@ def evaluate_whole_arm_clearance(
             if len(near_poses) > 0:
                 cand_lists = tree.query_ball_point(obb_centers_w[near_poses], r=search_r)
                 for local_i, cand_idxs in enumerate(cand_lists):
-                    if not cand_idxs:
-                        continue
                     pi = int(near_poses[local_i])
+                    if not cand_idxs:
+                        held_vox_lb[pi] = near_cap_lb
+                        continue
                     cand_pts = occ_xyz[cand_idxs]
                     obb_R_w = rots_all[pi] @ held_R_local
                     d_box = _box_sdf_points(cand_pts, obb_centers_w[pi], obb_R_w, held_half_ext) - half_vox
                     min_j = int(np.argmin(d_box))
                     c_min = float(d_box[min_j])
+                    held_vox_lb[pi] = min(c_min, near_cap_lb)
                     prev_min_c = float(pose_min_clear[pi])
                     if c_min < prev_min_c:
                         pose_min_clear[pi] = c_min
@@ -688,6 +700,8 @@ def evaluate_whole_arm_clearance(
                         pose_occ_hits[pi] += int(np.sum(hit_b))
                         if pose_contact_idx[pi] < 0 or c_min < prev_min_c:
                             pose_contact_idx[pi] = int(cand_idxs[min_j])
+    else:
+        held_vox_lb = []
 
     # Exact analytic collision checks against sibling arms, explicit obstacle capsules, and sibling held payloads
     obs_cap_list = [(str(oid), cap) for oid, cap in (collision_obstacle_capsules or ())]
@@ -893,6 +907,21 @@ def evaluate_whole_arm_clearance(
         d_nn, idx_nn = tree.query(mid_v, k=1)
         nn_pt = occ_xyz[int(idx_nn)] if int(idx_nn) < len(occ_xyz) else mid_v
         return float(d_nn - hl_v - float(cm.radius_m) - half_vox), nn_pt
+
+    def _eval_held_obb_vs_tree(cw: np.ndarray, rw: np.ndarray) -> tuple[float, np.ndarray]:
+        assert tree is not None and held_half_ext is not None
+        q_r = float(held_bound_r) + s_margin + half_vox + 0.025
+        cands = tree.query_ball_point(cw, r=q_r)
+        if cands:
+            cand_pts = occ_xyz[cands]
+            d_box = _box_sdf_points(cand_pts, cw, rw, held_half_ext) - half_vox
+            min_j = int(np.argmin(d_box))
+            exact_d = float(d_box[min_j])
+            outer_lb = float(q_r - float(held_bound_r) - half_vox)
+            return min(exact_d, outer_lb), cand_pts[min_j]
+        d_nn, idx_nn = tree.query(cw, k=1)
+        nn_pt = occ_xyz[int(idx_nn)] if int(idx_nn) < len(occ_xyz) else cw
+        return float(d_nn - float(held_bound_r) - half_vox), nn_pt
 
     for seg_idx, p0_i, p1_i, alphas, seg_start_dist, seg_len, seg_chord_exceeded in seg_meta:
         n_poses = p1_i - p0_i
@@ -1129,6 +1158,79 @@ def evaluate_whole_arm_clearance(
                         )
                     elif st_v == "unproven":
                         _record_cont_unproven(a0, "measured_surface")
+
+            # (c) Continuous check of rigidly carried held_obb against measured depth voxels (`tree`)
+            if tree is not None and has_swept_held and held_vox_lb:
+                assert held_c_local is not None and held_R_local is not None and held_half_ext is not None
+                assert rots_all is not None and trans_all is not None
+                d0_hlb = held_vox_lb[pi0]
+                d1_hlb = held_vox_lb[pi1]
+                if d0_hlb >= s_margin and d1_hlb >= s_margin:
+                    trans_h = float(np.linalg.norm(trans_all[pi1] - trans_all[pi0]))
+                    dR_h = rots_all[pi0].T @ rots_all[pi1]
+                    tr_h = float(np.clip(0.5 * (dR_h[0, 0] + dR_h[1, 1] + dR_h[2, 2] - 1.0), -1.0, 1.0))
+                    ang_h = float(math.acos(tr_h))
+                    L_held_vox = trans_h + 2.0 * held_rot_bound_r * math.sin(0.5 * min(math.pi, ang_h))
+                    if 0.5 * (d0_hlb + d1_hlb - L_held_vox) < s_margin:
+                        T_hv0 = np.eye(4, dtype=np.float64)
+                        T_hv0[:3, :3] = rots_all[pi0]
+                        T_hv0[:3, 3] = trans_all[pi0]
+                        T_hv1 = np.eye(4, dtype=np.float64)
+                        T_hv1[:3, :3] = rots_all[pi1]
+                        T_hv1[:3, 3] = trans_all[pi1]
+                        d0_hex, p0_hex = _eval_held_obb_vs_tree(
+                            rots_all[pi0] @ held_c_local + trans_all[pi0],
+                            rots_all[pi0] @ held_R_local,
+                        )
+                        d1_hex, p1_hex = _eval_held_obb_vs_tree(
+                            rots_all[pi1] @ held_c_local + trans_all[pi1],
+                            rots_all[pi1] @ held_R_local,
+                        )
+                        continuous_bisection_evals += 2
+                        _record_cont_min(min(d0_hex, d1_hex))
+                        if d0_hex < s_margin:
+                            _record_cont_hit(
+                                a0,
+                                a0,
+                                d0_hex,
+                                (float(p0_hex[0]), float(p0_hex[1]), float(p0_hex[2])),
+                                _owner_of_point(p0_hex),
+                                "measured_surface",
+                            )
+                        elif d1_hex < s_margin:
+                            _record_cont_hit(
+                                a1,
+                                a0,
+                                d1_hex,
+                                (float(p1_hex[0]), float(p1_hex[1]), float(p1_hex[2])),
+                                _owner_of_point(p1_hex),
+                                "measured_surface",
+                            )
+                        else:
+                            st_hv, mc_hv, hu_hv, hw_hv, ev_hv = _verify_continuous_obb_interval(
+                                T_hv0,
+                                T_hv1,
+                                held_c_local,
+                                held_R_local,
+                                held_rot_bound_r,
+                                d0_hex,
+                                d1_hex,
+                                _eval_held_obb_vs_tree,
+                                s_margin,
+                            )
+                            continuous_bisection_evals += ev_hv
+                            _record_cont_min(mc_hv)
+                            if st_hv == "blocked" and hu_hv is not None and hw_hv is not None:
+                                _record_cont_hit(
+                                    a0 + hu_hv * (a1 - a0),
+                                    a0,
+                                    mc_hv,
+                                    hw_hv,
+                                    _owner_of_point(np.asarray(hw_hv, dtype=np.float64)),
+                                    "measured_surface",
+                                )
+                            elif st_hv == "unproven":
+                                _record_cont_unproven(a0, "held_obb_vs_measured_surface")
 
         seg_free_count = 0
         seg_total_probes = 0
