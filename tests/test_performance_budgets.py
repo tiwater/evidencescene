@@ -317,9 +317,12 @@ def test_es_6kc_selective_clearance_invalidation_and_historical_versions() -> No
     st0 = rt.clearance_field_cache_stats()
     assert st0["version"] == 1 and st0["rebuild_count"] == 1
 
-    # 8 consecutive pure metadata commits -> 0 clearance rebuilds, identical version
+    # 8 consecutive pure metadata commits -> 0 clearance rebuilds, identical version.
+    # A non-verified state is used deliberately: this test exercises clearance-field cache
+    # invalidation, not lifecycle verification, and `in_fov_verified` would additionally
+    # require corroborating ray evidence at every commit.
     for i in range(8):
-        rt.publish_entity_lifecycle("obj_0", (0.0, 0.0, 0.07), state="in_fov_verified", reason=f"meta_{i}")
+        rt.publish_entity_lifecycle("obj_0", (0.0, 0.0, 0.07), state="remembered_out_of_fov", fov_status="out_of_fov", reason=f"meta_{i}")
     st_meta = rt.clearance_field_cache_stats()
     assert st_meta["rebuild_count"] == 1 and st_meta["version"] == 1
     assert rt.snapshot().clearance_field_ref.owner_version == 1

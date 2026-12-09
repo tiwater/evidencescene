@@ -24,6 +24,7 @@ from scipy.spatial import cKDTree
 
 from evidencescene.volumetric.clearance_primitives import (
     HELD_OBB_FRAMES,
+    REASON_VERIFIED_OBSERVED_FREE,
     UNKNOWN_POLICIES,
     Capsule3D,
     SweptCollisionVerdict,
@@ -45,6 +46,10 @@ from evidencescene.volumetric.clearance_primitives import (
     normalize_world_capsules,
     robot_capsule_pad_m,
     summarize_camera_repositioning,
+    summarize_swept_observability,
+)
+from evidencescene.volumetric.free_history import (
+    classify_probes_free_from_registered_history,
 )
 from evidencescene.volumetric.geometry_ops import (
     _classify_swept_collision_phase,
@@ -300,12 +305,21 @@ def evaluate_whole_arm_clearance(
     exclude_target_xyz_m: Sequence[float] | None = None,
     collision_obstacle_capsules: Sequence[tuple[str, Capsule3D]] = (),
     collision_obstacle_obbs: Sequence[tuple[str, OrientedBox3D]] = (),
+    free_history_by_cam: Mapping[str, tuple[CalibratedViewAdapter, ...]] | None = None,
+    history_invalidations: Mapping[str, str] | None = None,
+    occ_keys: np.ndarray | None = None,
+    entity_voxel_keys: Mapping[str, np.ndarray] | None = None,
 ) -> SweptCollisionVerdict:
     """Evaluate tri-state 3D whole-arm swept clearance against a snapshot's occupied field & views."""
     t0 = time.perf_counter()
     if unknown_policy not in UNKNOWN_POLICIES:
         raise ValueError(
             f"Unsupported unknown_policy {unknown_policy!r}; expected one of {sorted(UNKNOWN_POLICIES)}"
+        )
+    if not (0.0 < float(min_observed_free_ratio) <= 1.0):
+        raise ValueError(
+            "min_observed_free_ratio must be in (0.0, 1.0]; a zero threshold would disable the "
+            f"observed-free evidence gate, got {min_observed_free_ratio!r}"
         )
     if held_obb_frame not in HELD_OBB_FRAMES:
         raise ValueError(f"Unsupported held_obb_frame {held_obb_frame!r}; expected 'world' or 'tool'")
@@ -360,21 +374,39 @@ def evaluate_whole_arm_clearance(
             held_R_local = held_obb.rotation_matrix()
         held_probes_local = _obb_local_probes_from_parts(held_c_local, held_R_local, held_half_ext)
 
-    # Build held-object, named-entity, live self-robot capsule, support plane, and goal exclusions
-    all_exclude_ids = tuple(dict.fromkeys([*(str(e) for e in exclude_entity_ids), *(str(e) for e in held_entity_ids)]))
+    # Build held-object, named-entity, live self-robot capsule, support plane, and goal exclusions.
+    # Non-held caller `exclude_entity_ids` use exact measured voxel keys when available (zero OBB carving!).
+    confirmed_held_ids = tuple(dict.fromkeys(str(e) for e in held_entity_ids))
+    caller_exclude_ids = tuple(dict.fromkeys(str(e) for e in exclude_entity_ids if str(e) not in confirmed_held_ids))
+    all_exclude_ids = tuple(dict.fromkeys([*confirmed_held_ids, *caller_exclude_ids]))
     excl_obbs: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
     excl_spheres: list[tuple[np.ndarray, float]] = []
+    caller_excl_key_chunks: list[np.ndarray] = []
     matched_held_state = False
+    use_exact_caller_keys = bool(entity_voxel_keys) and occ_keys is not None and len(occ_keys) == len(occ_xyz)
 
-    if all_exclude_ids and entity_states_3d:
-        for eid in all_exclude_ids:
+    if confirmed_held_ids and entity_states_3d:
+        for eid in confirmed_held_ids:
             st = entity_states_3d.get(eid)
             if st is None:
                 continue
-            if eid in held_entity_ids:
-                matched_held_state = True
+            matched_held_state = True
             half_pad = 0.5 * st.obb.extents_array() + voxel_size_m + 0.006
             excl_obbs.append((st.obb.center_array(), st.obb.rotation_matrix(), half_pad))
+
+    if caller_exclude_ids:
+        if use_exact_caller_keys and entity_voxel_keys is not None:
+            for eid in caller_exclude_ids:
+                ek = entity_voxel_keys.get(eid)
+                if ek is not None and len(ek) > 0:
+                    caller_excl_key_chunks.append(np.asarray(ek, dtype=np.int64))
+        elif entity_states_3d:
+            for eid in caller_exclude_ids:
+                st = entity_states_3d.get(eid)
+                if st is None:
+                    continue
+                half_pad = 0.5 * st.obb.extents_array() + voxel_size_m + 0.006
+                excl_obbs.append((st.obb.center_array(), st.obb.rotation_matrix(), half_pad))
 
     spatial_excl_ids: list[str] = []
     if (
@@ -454,8 +486,11 @@ def evaluate_whole_arm_clearance(
     excluded_robot_capsule_voxels = 0
     excluded_support_voxels = 0
     excluded_goal_voxels = 0
-    if (excl_obbs or excl_spheres or extra_robot_caps or support_z_cutoff is not None or goal_excl_r > 0.0) and len(occ_xyz) > 0:
+    if (excl_obbs or excl_spheres or caller_excl_key_chunks or extra_robot_caps or support_z_cutoff is not None or goal_excl_r > 0.0) and len(occ_xyz) > 0:
         in_ent = _mask_in_held_excluded_volumes(occ_xyz)
+        if caller_excl_key_chunks and occ_keys is not None and len(occ_keys) == len(occ_xyz):
+            caller_excl_keys = np.unique(np.concatenate(caller_excl_key_chunks)).astype(np.int64)
+            in_ent = in_ent | np.isin(occ_keys, caller_excl_keys, assume_unique=True)
         in_rcap = (
             mask_points_in_world_capsules(occ_xyz, extra_robot_caps, pad_m=robot_capsule_pad_m(voxel_size_m))
             if extra_robot_caps
@@ -875,6 +910,21 @@ def evaluate_whole_arm_clearance(
                 reg_free = _classify_probes_observed_free(probes_flat[sub_u], rviews, ray_free_margin_m=ray_free_margin_m)
                 if np.any(reg_free):
                     free_flat_all[sub_u[reg_free]] = True
+    history_free_probes = 0
+    history_source_obs_ids: tuple[str, ...] = ()
+    if free_history_by_cam and active_views and np.any(~free_flat_all):
+        rem_h = np.flatnonzero(~free_flat_all)
+        h_cleared, history_source_obs_ids = classify_probes_free_from_registered_history(
+            probes_flat[rem_h],
+            active_views,
+            free_history_by_cam,
+            active_robot_caps,
+            ray_free_margin_m=ray_free_margin_m,
+            voxel_size_m=voxel_size_m,
+        )
+        if np.any(h_cleared):
+            free_flat_all[rem_h[h_cleared]] = True
+            history_free_probes = int(np.sum(h_cleared))
 
     first_collision_seg: int | None = None
     first_collision_dist: float | None = None
@@ -1316,6 +1366,15 @@ def evaluate_whole_arm_clearance(
         unk_candidates.append(first_unproven_dist)
     earliest_unk_dist: float | None = min(unk_candidates) if unk_candidates else None
 
+    obs_decision, obs_reason = summarize_swept_observability(
+        blocked=first_collision_seg is not None,
+        observed_free_ratio=overall_free_ratio,
+        min_observed_free_ratio=float(min_observed_free_ratio),
+        unknown_policy=unknown_policy,
+        has_unobserved_pose=first_unknown_seg is not None,
+    )
+    has_obs_unk = obs_decision == "unknown"
+
     if first_collision_seg is not None:
         overall_decision = "blocked"
         if first_collision_source == "sibling_robot":
@@ -1329,17 +1388,8 @@ def evaluate_whole_arm_clearance(
         blocking_eid: str | None = first_collision_eid
         assert first_collision_dist is not None
         safe_dist = min(first_collision_dist, earliest_unk_dist) if earliest_unk_dist is not None else first_collision_dist
-    elif (
-        (unknown_policy == "conservative" and (first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)))
-        or (unknown_policy == "allow_unknown_with_ratio" and overall_free_ratio < float(min_observed_free_ratio))
-        or first_chord_seg is not None
-        or first_unproven_seg is not None
-    ):
+    elif has_obs_unk or first_chord_seg is not None or first_unproven_seg is not None:
         overall_decision = "unknown"
-        has_obs_unk = (
-            (unknown_policy == "conservative" and (first_unknown_seg is not None or overall_free_ratio < float(min_observed_free_ratio)))
-            or (unknown_policy == "allow_unknown_with_ratio" and overall_free_ratio < float(min_observed_free_ratio))
-        )
         obs_unk_d = first_unknown_dist if (unknown_policy == "conservative" and first_unknown_dist is not None) else 0.0
         unk_sources: list[tuple[float, str, int | None]] = []
         if first_chord_seg is not None:
@@ -1351,7 +1401,7 @@ def evaluate_whole_arm_clearance(
                 obs_unk_d,
                 "whole_arm_trajectory_enters_unobserved_space"
                 if (unknown_policy == "conservative" and first_unknown_seg is not None)
-                else "insufficient_observed_free_coverage",
+                else obs_reason,
                 first_unknown_seg if unknown_policy == "conservative" else None,
             ))
         unk_sources.sort(key=lambda item: item[0])
@@ -1360,7 +1410,13 @@ def evaluate_whole_arm_clearance(
         blocking_eid = None
     else:
         overall_decision = "clear"
-        overall_reason = "whole_arm_trajectory_verified_observed_free"
+        # Never claim a fully observed corridor when `allow_unknown_with_ratio` merely
+        # satisfied the global ratio while retaining unobserved pockets.
+        overall_reason = (
+            "whole_arm_trajectory_verified_observed_free"
+            if obs_reason == REASON_VERIFIED_OBSERVED_FREE
+            else obs_reason
+        )
         first_block_seg = None
         first_block_xyz = None
         blocking_eid = None
@@ -1484,6 +1540,8 @@ def evaluate_whole_arm_clearance(
         "occupied_voxel_count": int(len(occ_xyz)),
         "excluded_held_voxel_count": int(excluded_held_voxels),
         "excluded_held_entity_ids": list(effective_exclude_ids),
+        "confirmed_held_entity_ids": list(confirmed_held_ids),
+        "caller_excluded_entity_ids": list(caller_exclude_ids),
         "swept_held_obb": held_obb is not None,
         "max_link_rotation_rad": round(float(max_link_rot_obs), 5),
         "max_link_rotation_limit_rad": round(float(max_rot_limit), 5),
@@ -1501,6 +1559,10 @@ def evaluate_whole_arm_clearance(
         "excluded_goal_voxel_count": int(excluded_goal_voxels),
         "excluded_goal_entity_ids": sorted(goal_excl_ids),
         "far_plane_free_probe_count": int(far_plane_free_probes),
+        "history_free_probes": int(history_free_probes),
+        "used_registered_free_history": bool(history_free_probes > 0),
+        "history_source_observation_ids": list(history_source_obs_ids),
+        "history_invalidations": dict(history_invalidations or {}),
         "collision_phase": collision_phase,
         "distance_to_goal_m": round(float(dist_to_goal_m), 5) if dist_to_goal_m is not None else None,
         "unknown_cause": unknown_cause,

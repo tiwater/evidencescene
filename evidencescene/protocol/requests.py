@@ -135,6 +135,68 @@ def _opt_se3(val: Any) -> tuple[tuple[float, float, float, float], ...] | None:
 
 
 @dataclass(frozen=True)
+class PlaneHint:
+    """Optional measured/calibrated support-plane prior in the scene frame.
+
+    Plane equation is ``n . p + offset_m = 0``. For a horizontal support plane at height
+    ``z = height_z_m`` with upward normal ``(0, 0, 1)``, supply ``height_z_m=z`` directly
+    and ``offset_m`` is computed automatically as ``-height_z_m``.
+
+    This is a Layer-0 value type: pure stdlib, so a thin client can construct and send it
+    without importing any geometry kernel.
+    """
+
+    owner_id: str = "tabletop"
+    normal: tuple[float, float, float] = (0.0, 0.0, 1.0)
+    offset_m: float = 0.0  # n . p + offset_m = 0
+    rmse_m: float = 0.002
+    height_z_m: float | None = None
+
+    def __post_init__(self) -> None:
+        n = (float(self.normal[0]), float(self.normal[1]), float(self.normal[2]))
+        object.__setattr__(self, "normal", n)
+        if self.height_z_m is not None:
+            hz = float(self.height_z_m)
+            if not math.isfinite(hz):
+                raise ValueError("PlaneHint.height_z_m must be finite")
+            object.__setattr__(self, "height_z_m", hz)
+            # For n = (nx, ny, nz) passing through (0, 0, height_z_m): nz * height_z_m + offset_m = 0
+            nz = n[2] if abs(n[2]) > 1e-9 else 1.0
+            object.__setattr__(self, "offset_m", -nz * hz)
+        else:
+            off = float(self.offset_m)
+            object.__setattr__(self, "offset_m", off)
+            if abs(n[0]) < 1e-9 and abs(n[1]) < 1e-9 and abs(n[2]) > 1e-9:
+                object.__setattr__(self, "height_z_m", -off / n[2])
+
+    @classmethod
+    def horizontal(cls, height_z_m: float, *, owner_id: str = "tabletop", rmse_m: float = 0.002) -> PlaneHint:
+        """Construct a horizontal Z-up support plane at ``z = height_z_m`` without manual sign negation."""
+        return cls(owner_id=owner_id, normal=(0.0, 0.0, 1.0), height_z_m=float(height_z_m), rmse_m=float(rmse_m))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "owner_id": str(self.owner_id),
+            "normal": [float(v) for v in self.normal],
+            "offset_m": float(self.offset_m),
+            "rmse_m": float(self.rmse_m),
+            "height_z_m": None if self.height_z_m is None else float(self.height_z_m),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> PlaneHint:
+        n = payload.get("normal", (0.0, 0.0, 1.0))
+        hz = payload.get("height_z_m")
+        return cls(
+            owner_id=str(payload.get("owner_id", "tabletop")),
+            normal=(float(n[0]), float(n[1]), float(n[2])),
+            offset_m=float(payload.get("offset_m", 0.0)),
+            rmse_m=float(payload.get("rmse_m", 0.002)),
+            height_z_m=None if hz is None else float(hz),
+        )
+
+
+@dataclass(frozen=True)
 class IngestConfig:
     """Caller-meaningful volumetric pipeline, timing, and MVCC options for ``SceneWriter.ingest_frames``."""
 
@@ -151,6 +213,7 @@ class IngestConfig:
     entity_graph_mode: str = "auto"
     far_plane_is_free_space: bool | None = None
     drop_stale_observation: bool = False
+    invalidate_free_history: bool = False
 
     def __post_init__(self) -> None:
         if isinstance(self.stride, bool) or int(self.stride) < 1:
@@ -182,6 +245,7 @@ class IngestConfig:
                 bool(self.far_plane_is_free_space) if self.far_plane_is_free_space is not None else None
             ),
             "drop_stale_observation": bool(self.drop_stale_observation),
+            "invalidate_free_history": bool(self.invalidate_free_history),
         }
 
     @classmethod
@@ -202,6 +266,7 @@ class IngestConfig:
             entity_graph_mode=str(payload.get("entity_graph_mode", "auto")),
             far_plane_is_free_space=bool(fp) if fp is not None else None,
             drop_stale_observation=bool(payload.get("drop_stale_observation", False)),
+            invalidate_free_history=bool(payload.get("invalidate_free_history", False)),
         )
 
 
@@ -392,11 +457,18 @@ class RelocateEntity:
 
 @dataclass(frozen=True)
 class LifecycleUpdate:
-    """Explicit entity lifecycle publication."""
+    """Explicit entity lifecycle publication.
+
+    ``state`` and ``fov_status`` default to ``"unknown"``. They must never default to a
+    verified value: ``in_fov_verified`` / ``relocated_verified`` are engine-derived
+    conclusions, and the runtime corroborates them against retained calibrated views
+    before accepting the write. A caller that cannot supply such evidence publishes a
+    non-verified state.
+    """
 
     world_xyz_m: tuple[float, float, float] | None = None
-    state: str = "in_fov_verified"
-    fov_status: str = "in_fov"
+    state: str = "unknown"
+    fov_status: str = "unknown"
     observing_camera_id: str | None = None
     effector_id: str | None = None
     station_xyyaw: tuple[float, float, float] | None = None
@@ -431,8 +503,8 @@ class LifecycleUpdate:
         m = payload.get("metrics")
         return cls(
             world_xyz_m=_opt_xyz(payload.get("world_xyz_m")),
-            state=str(payload.get("state", "in_fov_verified")),
-            fov_status=str(payload.get("fov_status", "in_fov")),
+            state=str(payload.get("state", "unknown")),
+            fov_status=str(payload.get("fov_status", "unknown")),
             observing_camera_id=_opt_str(payload.get("observing_camera_id")),
             effector_id=_opt_str(payload.get("effector_id")),
             station_xyyaw=_opt_xyz(payload.get("station_xyyaw")),

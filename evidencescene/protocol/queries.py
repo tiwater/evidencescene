@@ -12,6 +12,8 @@ import math
 from types import MappingProxyType
 from typing import Any
 
+from evidencescene.protocol.types import SceneCursor
+
 
 def _freeze_mappings(obj: Any) -> Any:
     if isinstance(obj, Mapping):
@@ -58,9 +60,16 @@ def _req_nonneg(name: str, val: Any) -> float:
 
 
 def _req_ratio(name: str, val: Any) -> float:
+    """Validate an epistemic evidence-coverage threshold.
+
+    Every caller of this helper is a fail-closed gate (``min_observed_free_ratio``,
+    ``min_valid_fraction``, ``min_visible_envelope_fraction``,
+    ``min_extent_consistency_ratio``), so ``0.0`` is rejected: it would let a caller
+    disable the gate entirely and obtain a positive verdict from zero evidence.
+    """
     f = _req_finite(name, val)
-    if f < 0.0 or f > 1.0:
-        raise ValueError(f"{name} must be in [0.0, 1.0], got {val!r}")
+    if f <= 0.0 or f > 1.0:
+        raise ValueError(f"{name} must be in (0.0, 1.0]; a zero threshold would disable the evidence gate, got {val!r}")
     return f
 
 
@@ -221,6 +230,69 @@ def _ser_waypoints(waypoints: Sequence[Any]) -> list[Any]:
 
 
 @dataclass(frozen=True)
+class ContactCandidateBinding:
+    """Binds a terminal clearance segment to one certified affordance candidate & cursor.
+
+    Authorizes intended contact ONLY with the target entity's measured surface voxels
+    strictly inside ``candidate_id``'s 3D jaw/contact envelope along its certified
+    ``pregrasp -> grasp`` approach segment on ``cursor``. Transit segments, any other
+    entity, target surfaces outside the envelope, unbound waypoints, and stale cursors
+    remain unexcluded.
+    """
+
+    candidate_id: str
+    cursor: SceneCursor
+    entity_id: str | None = None
+
+    def __post_init__(self) -> None:
+        cid = str(self.candidate_id or "").strip()
+        if not cid:
+            raise ValueError("ContactCandidateBinding.candidate_id must be a non-empty string")
+        object.__setattr__(self, "candidate_id", cid)
+        if self.cursor is None:
+            raise ValueError("ContactCandidateBinding.cursor is required")
+        cur_obj = self.cursor if isinstance(self.cursor, SceneCursor) else SceneCursor.from_any(self.cursor)
+        object.__setattr__(self, "cursor", cur_obj)
+        if self.entity_id is not None:
+            eid = str(self.entity_id).strip()
+            object.__setattr__(self, "entity_id", eid or None)
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "query_kind": "contact_candidate",
+            "candidate_id": self.candidate_id,
+            "cursor": self.cursor.to_dict(),
+            "entity_id": self.entity_id,
+        }
+
+    def to_binding_dict(self) -> dict[str, Any]:
+        return {
+            "candidate_id": self.candidate_id,
+            "cursor": self.cursor.to_dict(),
+            "entity_id": self.entity_id,
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> ContactCandidateBinding:
+        raw_cur = payload.get("cursor")
+        if raw_cur is None:
+            raise ValueError("ContactCandidateBinding payload requires 'cursor'")
+        return cls(
+            candidate_id=str(payload.get("candidate_id", "")),
+            cursor=SceneCursor.from_any(raw_cur),
+            entity_id=_opt_str(payload.get("entity_id")),
+        )
+
+
+def _norm_contact_candidate(val: Any) -> ContactCandidateBinding | None:
+    if val is None or isinstance(val, ContactCandidateBinding):
+        return val
+    if isinstance(val, Mapping):
+        return ContactCandidateBinding.from_payload(val)
+    raise TypeError(f"Unsupported contact_candidate type: {type(val).__name__}")
+
+
+@dataclass(frozen=True)
 class SweptPathQuery:
     """Continuous 3D swept-volume clearance along effector waypoints.
 
@@ -248,6 +320,8 @@ class SweptPathQuery:
     exclude_goal_radius_m: float = 0.0
     exclude_target_xyz_m: tuple[float, float, float] | None = None
     max_robot_camera_skew_ns: int = 100_000_000
+    proposed_payload_entity_id: str | None = None
+    contact_candidate: ContactCandidateBinding | None = None
 
     def __post_init__(self) -> None:
         norm_wps = tuple(_norm_se3_or_xyz(wp) for wp in self.waypoints)
@@ -294,6 +368,11 @@ class SweptPathQuery:
             "max_robot_camera_skew_ns",
             _req_nonneg_int("max_robot_camera_skew_ns", self.max_robot_camera_skew_ns),
         )
+        if self.proposed_payload_entity_id is not None:
+            pid = str(self.proposed_payload_entity_id).strip()
+            object.__setattr__(self, "proposed_payload_entity_id", pid or None)
+        if self.contact_candidate is not None:
+            object.__setattr__(self, "contact_candidate", _norm_contact_candidate(self.contact_candidate))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -317,12 +396,14 @@ class SweptPathQuery:
             "exclude_goal_radius_m": float(self.exclude_goal_radius_m),
             "exclude_target_xyz_m": list(self.exclude_target_xyz_m) if self.exclude_target_xyz_m is not None else None,
             "max_robot_camera_skew_ns": int(self.max_robot_camera_skew_ns),
+            "proposed_payload_entity_id": self.proposed_payload_entity_id,
+            "contact_candidate": self.contact_candidate.to_binding_dict() if self.contact_candidate is not None else None,
         }
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> SweptPathQuery:
         return cls(
-            waypoints=tuple(payload["waypoints"]),
+            waypoints=tuple(payload.get("waypoints") or ()),
             tool_capsule=payload.get("tool_capsule"),
             held_obb=payload.get("held_obb", "auto"),
             step_m=float(payload.get("step_m", 0.015)),
@@ -341,6 +422,8 @@ class SweptPathQuery:
             exclude_goal_radius_m=float(payload.get("exclude_goal_radius_m", 0.0)),
             exclude_target_xyz_m=_opt_xyz(payload.get("exclude_target_xyz_m")),
             max_robot_camera_skew_ns=int(payload.get("max_robot_camera_skew_ns", 100_000_000)),
+            proposed_payload_entity_id=payload.get("proposed_payload_entity_id"),
+            contact_candidate=_norm_contact_candidate(payload.get("contact_candidate")),
         )
 
 
@@ -547,6 +630,7 @@ class WholeArmTrajectoryQuery:
     depth_self_mask_capsules: tuple[Mapping[str, Any], ...] | None = None
     obstacle_capsules_world: tuple[Mapping[str, Any], ...] = ()
     check_sibling_arms: bool = True
+    contact_candidate: ContactCandidateBinding | None = None
 
     def __post_init__(self) -> None:
         norm_frames = tuple(tuple(_norm_capsule(c) for c in frame) for frame in self.link_capsule_frames)
@@ -619,6 +703,8 @@ class WholeArmTrajectoryQuery:
             tuple(_norm_capsule(c) for c in (self.obstacle_capsules_world or ())),
         )
         object.__setattr__(self, "check_sibling_arms", bool(self.check_sibling_arms))
+        if self.contact_candidate is not None:
+            object.__setattr__(self, "contact_candidate", _norm_contact_candidate(self.contact_candidate))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -654,6 +740,7 @@ class WholeArmTrajectoryQuery:
             ),
             "obstacle_capsules_world": [dict(c) for c in self.obstacle_capsules_world],
             "check_sibling_arms": bool(self.check_sibling_arms),
+            "contact_candidate": self.contact_candidate.to_binding_dict() if self.contact_candidate is not None else None,
         }
 
     @classmethod
@@ -687,23 +774,28 @@ class WholeArmTrajectoryQuery:
             ),
             obstacle_capsules_world=tuple(_ser_capsule(c) for c in (raw_obs or ())),
             check_sibling_arms=bool(payload.get("check_sibling_arms", True)),
+            contact_candidate=_norm_contact_candidate(payload.get("contact_candidate")),
         )
 
 
-ClearanceQuery = SweptPathQuery | CorridorQuery | ToolTipQuery | WholeArmTrajectoryQuery
+ClearanceQuery = SweptPathQuery | CorridorQuery | ToolTipQuery | WholeArmTrajectoryQuery | ContactCandidateBinding
 
 
 def parse_clearance_query(payload: Mapping[str, Any]) -> ClearanceQuery:
     kind = str(payload.get("query_kind", "")).strip().lower()
     if kind == "swept_path":
         return SweptPathQuery.from_payload(payload)
+    if kind == "contact_candidate":
+        return SweptPathQuery(waypoints=(), held_obb=None, contact_candidate=ContactCandidateBinding.from_payload(payload))
     if kind == "corridor":
         return CorridorQuery.from_payload(payload)
     if kind == "tool_tip":
         return ToolTipQuery.from_payload(payload)
     if kind == "whole_arm":
         return WholeArmTrajectoryQuery.from_payload(payload)
-    raise ValueError(f"Unsupported clearance query_kind {kind!r}; expected 'swept_path', 'corridor', 'tool_tip', or 'whole_arm'")
+    raise ValueError(
+        f"Unsupported clearance query_kind {kind!r}; expected 'swept_path', 'contact_candidate', 'corridor', 'tool_tip', or 'whole_arm'"
+    )
 
 
 # ------------------------------------------------------------------
@@ -713,17 +805,26 @@ def parse_clearance_query(payload: Mapping[str, Any]) -> ClearanceQuery:
 
 @dataclass(frozen=True)
 class ContactCheck:
-    """Cross-modal verification of a proprioceptive/FT contact receipt against measured 3D geometry."""
+    """Cross-modal verification of a proprioceptive/FT contact receipt against measured 3D geometry.
+
+    ``expect_contact`` states which physical outcome the caller is verifying. Without it
+    ``passed`` would be ill-defined: ``expected_surface_contact`` (contact corroborated)
+    and ``consistent_free_motion`` (no contact occurred) are opposite physical results,
+    so collapsing both into ``passed=True`` hides the distinction from the consumer.
+    Every ``unobserved_*`` verdict stays ``passed=False`` regardless of the expectation.
+    """
 
     contact: Any
     surface_tol_m: float = 0.022
     free_margin_m: float = 0.028
+    expect_contact: bool = True
 
     def __post_init__(self) -> None:
         if isinstance(self.contact, Mapping):
             object.__setattr__(self, "contact", _freeze_mappings(self.contact))
         object.__setattr__(self, "surface_tol_m", _req_nonneg("surface_tol_m", self.surface_tol_m))
         object.__setattr__(self, "free_margin_m", _req_nonneg("free_margin_m", self.free_margin_m))
+        object.__setattr__(self, "expect_contact", bool(self.expect_contact))
 
     def to_payload(self) -> dict[str, Any]:
         if hasattr(self.contact, "to_dict") and callable(self.contact.to_dict):
@@ -737,6 +838,7 @@ class ContactCheck:
             "contact": c,
             "surface_tol_m": float(self.surface_tol_m),
             "free_margin_m": float(self.free_margin_m),
+            "expect_contact": bool(self.expect_contact),
         }
 
     @classmethod
@@ -745,6 +847,7 @@ class ContactCheck:
             contact=payload["contact"],
             surface_tol_m=float(payload.get("surface_tol_m", 0.022)),
             free_margin_m=float(payload.get("free_margin_m", 0.028)),
+            expect_contact=bool(payload.get("expect_contact", True)),
         )
 
 
@@ -886,7 +989,20 @@ class ContainmentCheck:
 
 @dataclass(frozen=True)
 class GraspRetentionCheck:
-    """Verify whether ``entity_id`` remains retained at the robot effector TCP (auto-uses RobotState)."""
+    """Inspect measured surfaces around the effector.
+
+    Two evidence levels, selected by ``require_observed_comotion``:
+
+    * ``False`` (default) -- retention is the logical inverse of
+      :meth:`assess_entity_separation` over its probe-based free-space evidence, so
+      ``"unknown"``/``"unavailable"`` propagate unchanged and no positive verdict is
+      reachable without measured probes. It does **not** establish that the effector
+      actually moved while holding the entity.
+    * ``True`` -- additionally requires independent RGB-D patch correspondence across
+      ``compare_against_cursor`` and synchronized effector poses at both observations.
+      A stationary effector, an untextured surface or ambiguous matches yield
+      ``unknown``. Supply ``compare_against_cursor`` and an effector ID in this mode.
+    """
 
     entity_id: str
     reference_id: str | None = None
@@ -897,7 +1013,11 @@ class GraspRetentionCheck:
     decision_clock_id: str | None = None
     maximum_age_ns: int | None = None
 
+    require_observed_comotion: bool = False
+
     def __post_init__(self) -> None:
+        if not isinstance(self.require_observed_comotion, bool):
+            raise ValueError("require_observed_comotion must be boolean")
         if self.reference_pose_xyz_m is not None:
             object.__setattr__(self, "reference_pose_xyz_m", _opt_xyz(self.reference_pose_xyz_m))
         if self.compare_against_cursor is not None:
@@ -906,6 +1026,7 @@ class GraspRetentionCheck:
     def to_payload(self) -> dict[str, Any]:
         return {
             "kind": "grasp_retention",
+            "require_observed_comotion": self.require_observed_comotion,
             "entity_id": str(self.entity_id),
             "reference_id": _opt_str(self.reference_id),
             "reference_pose_xyz_m": list(self.reference_pose_xyz_m) if self.reference_pose_xyz_m is not None else None,
@@ -920,6 +1041,7 @@ class GraspRetentionCheck:
     def from_payload(cls, payload: Mapping[str, Any]) -> GraspRetentionCheck:
         return cls(
             entity_id=str(payload["entity_id"]),
+            require_observed_comotion=payload.get("require_observed_comotion", False),
             reference_id=_opt_str(payload.get("reference_id")),
             reference_pose_xyz_m=_opt_xyz(payload.get("reference_pose_xyz_m")),
             region_id=_opt_str(payload.get("region_id")),
@@ -1309,6 +1431,7 @@ def parse_precision_query(payload: Mapping[str, Any]) -> PrecisionQuery:
 
 __all__ = [
     "ClearanceQuery",
+    "ContactCandidateBinding",
     "ContactCheck",
     "ContainmentCheck",
     "CorridorQuery",

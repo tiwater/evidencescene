@@ -157,8 +157,16 @@ def test_protocol_layer0_pure_stdlib_and_roundtrip_all_specs():
             elif isinstance(node, ast.ImportFrom) and node.module:
                 top = node.module.split(".", 1)[0]
                 assert top not in forbidden, (fname, node.module)
-                if fname != "receipts.py":
-                    assert top != "evidencescene", (fname, node.module)
+                # L0 purity: a protocol module may only reach other `evidencescene.protocol.*`
+                # modules (stdlib-only, so purity is preserved). Reaching any OTHER
+                # evidencescene subpackage from L0 is forbidden. Intra-`protocol` cycles are
+                # rejected separately by `tools/check_arch.py`, which holds `protocol` in
+                # STRICT_INTRA_DAG_PACKAGES.
+                if top == "evidencescene":
+                    assert node.module.startswith("evidencescene.protocol."), (
+                        fname,
+                        node.module,
+                    )
 
     # Robot specs
     rspec = RobotSpec(

@@ -377,7 +377,15 @@ def test_runtime_ingest_frames_single_revision_zero_sidecar_and_shared_evaluator
     # Shared evaluator shares exact same SceneStore!
     ev = rt.create_relation_evaluator()
     assert ev.store is rt.store
-    rt.publish_entity_lifecycle("knob", (0.30, 0.00, 0.05), state="in_fov_verified", observing_camera_id="top")
+    # The knob at z=0.05 is genuinely measured by `top` (depth 0.55 m from a camera at
+    # z=0.60), so a verified state is corroborable; `fov_status` must be stated explicitly.
+    rt.publish_entity_lifecycle(
+        "knob",
+        (0.30, 0.00, 0.05),
+        state="in_fov_verified",
+        fov_status="in_fov",
+        observing_camera_id="top",
+    )
     rt.register_affordance_anchor("knob:act", (0.30, 0.00, 0.05), entity_id="knob", kind="press")
     assert ev.get_entity_lifecycle("knob").state == "in_fov_verified"
     assert "knob:act" in ev.affordance_anchors

@@ -33,10 +33,21 @@ CLEARANCE_UNKNOWN_CAUSES = frozenset(
         "robot_state_unsynchronized",
         "missing_sibling_robot_geometry",
         "unproven_continuous_clearance",
+        "stale_contact_candidate_cursor",
+        "invalid_contact_candidate_binding",
     }
 )
 UNKNOWN_POLICIES = frozenset({"conservative", "allow_unknown_with_ratio"})
 HELD_OBB_FRAMES = frozenset({"tool", "world"})
+
+# Single source of truth for swept-corridor observability aggregation. Every swept
+# evaluator (single-capsule, whole-arm, dual-hypothesis probe) MUST route its final
+# decision through `summarize_swept_observability` so the two `unknown_policy` modes
+# cannot drift apart between implementations.
+REASON_VERIFIED_OBSERVED_FREE = "swept_corridor_verified_observed_free"
+REASON_RATIO_MET_WITH_UNOBSERVED_POCKETS = "swept_corridor_observed_free_ratio_met_with_unobserved_pockets"
+REASON_INSUFFICIENT_OBSERVED_FREE = "insufficient_observed_free_coverage"
+REASON_CONTAINS_UNOBSERVED_SPACE = "swept_corridor_contains_unobserved_space"
 REPOSITIONABLE_CAMERA_ROLES = frozenset(
     {"wrist", "mobile", "hand", "eye_in_hand", "mobile_wrist", "tool_facing", "pan_tilt", "arm"}
 )
@@ -290,18 +301,33 @@ def _classify_unobserved_probes_cause(
         if not np.any(fg_any):
             continue
 
-        if not norm_rcaps or abs(fx) < 1e-9 or abs(fy) < 1e-9:
+        rsm_map = getattr(view, "robot_surface_masks", None)
+        rsm_u = (
+            np.logical_or.reduce([np.asarray(m, dtype=np.bool_) for m in rsm_map.values()])
+            if rsm_map
+            else None
+        )
+        if rsm_u is None and (not norm_rcaps or abs(fx) < 1e-9 or abs(fy) < 1e-9):
             any_ext_fg_occ[in_fov] |= fg_any
             continue
 
         self_occ_v = np.zeros((len(ui),), dtype=bool)
         ext_occ_v = np.zeros((len(ui),), dtype=bool)
+        if rsm_u is not None:
+            in_rsm = rsm_u[vi, ui] & fg_any
+            self_occ_v |= in_rsm
+            if not norm_rcaps or abs(fx) < 1e-9 or abs(fy) < 1e-9:
+                ext_occ_v |= fg_any & (~in_rsm)
+                any_self_occ[in_fov] |= self_occ_v
+                any_ext_fg_occ[in_fov] |= ext_occ_v
+                continue
 
         # 1. Unmasked foreground-occluded pixels: check whether the measured surface point q_obs
         #    belongs to the robot's own registered capsules (an external obstacle in front of the
         #    robot unprojects outside robot_capsules and remains external foreground_occlusion).
-        if np.any(fg_depth_occ):
-            idx_d = np.flatnonzero(fg_depth_occ)
+        rem_fg_depth = fg_depth_occ & (~self_occ_v)
+        if np.any(rem_fg_depth):
+            idx_d = np.flatnonzero(rem_fg_depth)
             z_d = z_sampled[idx_d].astype(np.float64)
             x_c = (ui[idx_d].astype(np.float64) - cx) * z_d / fx
             y_c = (vi[idx_d].astype(np.float64) - cy) * z_d / fy
@@ -313,8 +339,9 @@ def _classify_unobserved_probes_cause(
         # 2. Masked pixels (`exclude_mask`): prefer raw depth surface verification when available,
         #    and fall back to 3D camera-ray vs robot-capsule intersection when masked depth is
         #    zeroed/invalid or dilated around the robot silhouette.
-        if np.any(excl_s):
-            idx_e = np.flatnonzero(excl_s)
+        rem_excl = excl_s & (~self_occ_v)
+        if np.any(rem_excl):
+            idx_e = np.flatnonzero(rem_excl)
             depth_arr = getattr(view, "depth_m", None)
             if depth_arr is not None:
                 z_raw = np.asarray(depth_arr[vi[idx_e], ui[idx_e]], dtype=np.float64)
@@ -495,6 +522,11 @@ class SweptCollisionVerdict:
     unknown_cause: str | None = None  # "out_of_camera_fov" | "foreground_occlusion" | "robot_self_occlusion" | "depth_dropout" | "no_observation" | ... | None
     camera_repositioning_supported: bool = False
 
+    first_collision_path_distance_m: float | None = None
+    first_unobserved_path_distance_m: float | None = None
+    candidate_id: str | None = None
+    excluded_contact_region: Mapping[str, Any] | None = None
+
     def __post_init__(self) -> None:
         if self.decision not in CLEARANCE_DECISIONS:
             raise ValueError(f"Invalid clearance decision {self.decision!r}")
@@ -502,6 +534,8 @@ class SweptCollisionVerdict:
             raise ValueError(f"Invalid unknown_cause {self.unknown_cause!r}")
         object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
         object.__setattr__(self, "camera_repositioning_supported", bool(self.camera_repositioning_supported))
+        if self.excluded_contact_region is not None:
+            object.__setattr__(self, "excluded_contact_region", MappingProxyType(dict(self.excluded_contact_region)))
 
     def to_dict(self) -> dict[str, Any]:
         hint_d = (
@@ -509,9 +543,12 @@ class SweptCollisionVerdict:
             if hasattr(self.reobservation_hint, "to_dict")
             else (dict(self.reobservation_hint) if isinstance(self.reobservation_hint, Mapping) else None)
         )
+        excl_d = dict(self.excluded_contact_region) if isinstance(self.excluded_contact_region, Mapping) else None
         return {
             "decision": self.decision,
             "cursor": _cursor_to_dict(self.cursor),
+            "first_collision_path_distance_m": self.first_collision_path_distance_m,
+            "first_unobserved_path_distance_m": self.first_unobserved_path_distance_m,
             "safe_travel_fraction": round(float(self.safe_travel_fraction), 5),
             "safe_travel_distance_m": round(float(self.safe_travel_distance_m), 5),
             "total_path_length_m": round(float(self.total_path_length_m), 5),
@@ -524,12 +561,73 @@ class SweptCollisionVerdict:
             "distance_to_goal_m": round(float(self.distance_to_goal_m), 5) if self.distance_to_goal_m is not None else None,
             "unknown_cause": self.unknown_cause,
             "camera_repositioning_supported": bool(self.camera_repositioning_supported),
+            "candidate_id": self.candidate_id,
+            "excluded_contact_region": excl_d,
             "segments": [seg.to_dict() for seg in self.segments],
             "reobservation_hint": hint_d,
             "latency_ms": round(float(self.latency_ms), 4),
             "reason": self.reason,
             "metrics": dict(self.metrics),
         }
+
+
+def swept_segment_observability_status(
+    *,
+    blocked: bool,
+    observed_free_ratio: float,
+    min_observed_free_ratio: float,
+) -> str:
+    """Per-segment tri-state status. Policy-independent by construction.
+
+    A segment's status is a factual statement about *that segment's* evidence, so it
+    never varies with ``unknown_policy``: a measured collision is ``blocked``, a segment
+    whose observed-free coverage falls short of ``min_observed_free_ratio`` is
+    ``unknown``, and only a fully covered segment is ``clear``. ``unknown_policy``
+    governs how such segments are *aggregated* (see
+    :func:`summarize_swept_observability`), never whether under-observed space is
+    reported honestly.
+    """
+    if blocked:
+        return "blocked"
+    if float(observed_free_ratio) < float(min_observed_free_ratio):
+        return "unknown"
+    return "clear"
+
+
+def summarize_swept_observability(
+    *,
+    blocked: bool,
+    observed_free_ratio: float,
+    min_observed_free_ratio: float,
+    unknown_policy: str,
+    has_unobserved_pose: bool,
+) -> tuple[str, str]:
+    """Aggregate swept-corridor observability into one ``(decision, reason)`` pair.
+
+    Fail-closed contract, identical for every swept evaluator:
+
+    * ``blocked`` always dominates -- a measured collision is never masked by ``unknown``.
+    * Under **both** policies, a corridor whose global ``observed_free_ratio`` is below
+      ``min_observed_free_ratio`` is ``unknown``. ``allow_unknown_with_ratio`` therefore
+      relaxes only the *per-pose* veto, never the global coverage requirement; it can
+      never certify a corridor that was not observed.
+    * ``conservative`` additionally refuses to certify a corridor containing ANY
+      under-observed pose.
+    * ``clear`` is returned only when the global coverage requirement is met, and the
+      reason distinguishes a fully observed corridor from one that merely satisfied the
+      ratio while retaining unobserved pockets.
+    """
+    if unknown_policy not in UNKNOWN_POLICIES:
+        raise ValueError(f"Invalid unknown_policy {unknown_policy!r}; expected one of {sorted(UNKNOWN_POLICIES)}")
+    if blocked:
+        return "blocked", "swept_volume_collision_with_measured_surface"
+    if float(observed_free_ratio) < float(min_observed_free_ratio):
+        return "unknown", REASON_INSUFFICIENT_OBSERVED_FREE
+    if has_unobserved_pose:
+        if unknown_policy == "conservative":
+            return "unknown", REASON_CONTAINS_UNOBSERVED_SPACE
+        return "clear", REASON_RATIO_MET_WITH_UNOBSERVED_POCKETS
+    return "clear", REASON_VERIFIED_OBSERVED_FREE
 
 
 def _pack_voxel_keys(ijk: np.ndarray) -> np.ndarray:
@@ -1083,6 +1181,9 @@ def _view_content_sig(view: CalibratedViewAdapter) -> bytes:
         h.update(em.data)
     else:
         h.update(b"E0")
+    for owner, mask in sorted((view.robot_surface_masks or {}).items()):
+        h.update(repr(owner).encode())
+        h.update(np.ascontiguousarray(mask, dtype=bool).data)
     return h.digest()
 
 
@@ -1108,7 +1209,12 @@ def _freeze_view_adapter(view: CalibratedViewAdapter) -> CalibratedViewAdapter:
     if t.flags.writeable:
         t = np.array(t, dtype=np.float64, copy=True)
         t.setflags(write=False)
-    if depth is view.depth_m and vm is view.valid_mask and em is view.exclude_mask and k is view.intrinsics_3x3 and t is view.world_from_camera_4x4:
+    owners = {}
+    for owner, mask in (view.robot_surface_masks or {}).items():
+        copy = np.array(mask, dtype=bool, copy=True)
+        copy.setflags(write=False)
+        owners[owner] = copy
+    if not owners and depth is view.depth_m and vm is view.valid_mask and em is view.exclude_mask and k is view.intrinsics_3x3 and t is view.world_from_camera_4x4:
         return view
     return CalibratedViewAdapter(
         camera_id=view.camera_id,
@@ -1121,7 +1227,12 @@ def _freeze_view_adapter(view: CalibratedViewAdapter) -> CalibratedViewAdapter:
         valid_mask=vm,
         exclude_mask=em,
         camera_role=view.camera_role,
+        robot_surface_masks=MappingProxyType(owners),
         far_plane_is_free_space=bool(view.far_plane_is_free_space),
+        observation_id=view.observation_id,
+        sensor_clock_id=view.sensor_clock_id,
+        observation_ns=view.observation_ns,
+        pose_source=view.pose_source,
     )
 
 
@@ -1133,9 +1244,16 @@ class _ClearanceFieldSnapshot:
     voxel_keys: np.ndarray
     voxel_xyz: np.ndarray
     views_by_cam: Mapping[str, CalibratedViewAdapter]
+    owner_voxel_keys: Mapping[tuple[str, str], np.ndarray] | None = None
+    entity_voxel_keys: Mapping[str, np.ndarray] = field(default_factory=lambda: MappingProxyType({}))
+    entity_surface_pts: Mapping[str, np.ndarray] = field(default_factory=lambda: MappingProxyType({}))
     denoised_isolated_voxel_count: int = 0
     robot_link_capsules_world: tuple[Capsule3D, ...] = ()
     robot_capsule_filtered_points: int = 0
+    free_history_by_cam: Mapping[str, tuple[CalibratedViewAdapter, ...]] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
+    history_invalidations: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
 
 def _segment_segment_distance_3d(
@@ -1273,3 +1391,455 @@ def _obb_obb_clearance_3d(
         d_est = max(float(max_sep), float(d21[i21]))
         w_pt = p2_w[i21]
     return d_est, w_pt
+
+
+def _evaluate_tool_pose_clearance_core(
+    pose_4x4: np.ndarray,
+    capsules: Sequence[Capsule3D],
+    *,
+    occ_xyz: np.ndarray,
+    active_views: Sequence[CalibratedViewAdapter],
+    voxel_size_m: float,
+    exclude_entity_obb: OrientedBox3D | None = None,
+    exclude_bounds_xyz: tuple[float, float, float, float, float, float] | None = None,
+    support_plane_z_m: float | None = None,
+    support_clearance_margin_m: float = 0.015,
+    robot_link_capsules_world: Sequence[Capsule3D] = (),
+    safety_margin_m: float = 0.008,
+    ray_free_margin_m: float = 0.012,
+    robot_confirmed_globally: bool = False,
+    history_free_fn: Callable[[np.ndarray], np.ndarray] | None = None,
+    surface_owner: tuple[str, str] | None = None,
+    owner_surface_xyz: np.ndarray | None = None,
+) -> dict[str, Any]:
+    """Evaluate exact swept-equivalent tool capsule clearance and FOV visibility at one SE(3) pose.
+
+    Uses the exact same ``Capsule3D.shell_probes_local``, capsule-to-voxel SDF, calibrated ray-free
+    checks, and unobserved-cause partitioning as ``check_swept_path`` so certified pregrasp poses
+    remain consistent with downstream swept-volume verification.
+    """
+    T_wp = np.asarray(pose_4x4, dtype=np.float64).reshape(4, 4)
+    R_wp = T_wp[:3, :3]
+    t_wp = T_wp[:3, 3]
+    if not capsules or not active_views:
+        return {
+            "decision": "unchecked",
+            "in_fov_all": True,
+            "unknown_cause": None,
+            "min_clearance_m": None,
+            "observed_free_ratio": 0.0,
+            "out_of_fov_count": 0,
+            "unobserved_centroid_xyz_m": None,
+            "camera_repositioning_supported": False,
+            "recommended_camera_role": None,
+            "recommended_camera_id": None,
+        }
+
+    # 1. Exclude support plane, robot self-capsules, and target entity volume from obstacle voxels
+    neighbor_xyz = occ_xyz
+    excluded_robot_voxels = 0
+    if len(neighbor_xyz) > 0:
+        keep = np.ones(len(neighbor_xyz), dtype=bool)
+        if support_plane_z_m is not None:
+            keep &= neighbor_xyz[:, 2] > (float(support_plane_z_m) + float(support_clearance_margin_m))
+        if robot_link_capsules_world and np.any(keep):
+            in_rob = mask_points_in_world_capsules(
+                neighbor_xyz[keep],
+                robot_link_capsules_world,
+                pad_m=float(voxel_size_m) + 0.008,
+            )
+            if np.any(in_rob):
+                excluded_robot_voxels = int(np.sum(in_rob))
+                idx = np.flatnonzero(keep)
+                keep[idx[in_rob]] = False
+        if exclude_entity_obb is not None and np.any(keep):
+            pad = max(float(voxel_size_m) + 0.006, 0.010)
+            sdf = _box_sdf_points(
+                neighbor_xyz[keep],
+                exclude_entity_obb.center_array(),
+                exclude_entity_obb.rotation_matrix(),
+                0.5 * exclude_entity_obb.extents_array(),
+            )
+            in_target = sdf <= pad
+            if np.any(in_target):
+                idx = np.flatnonzero(keep)
+                keep[idx[in_target]] = False
+        elif exclude_bounds_xyz is not None and np.any(keep):
+            x0, x1, y0, y1, z0, z1 = (float(v) for v in exclude_bounds_xyz)
+            pad = max(float(voxel_size_m) + 0.006, 0.010)
+            pts_k = neighbor_xyz[keep]
+            in_target = (
+                (pts_k[:, 0] >= x0 - pad)
+                & (pts_k[:, 0] <= x1 + pad)
+                & (pts_k[:, 1] >= y0 - pad)
+                & (pts_k[:, 1] <= y1 + pad)
+                & (pts_k[:, 2] >= z0 - pad)
+                & (pts_k[:, 2] <= z1 + pad)
+            )
+            if np.any(in_target):
+                idx = np.flatnonzero(keep)
+                keep[idx[in_target]] = False
+        neighbor_xyz = neighbor_xyz[keep]
+
+    # 2. Exact capsule-to-occupied-voxel SDF collision check at T_wp
+    half_vox = 0.5 * float(voxel_size_m)
+    min_clr: float | None = None
+    if len(neighbor_xyz) > 0:
+        for cap in capsules:
+            a_w = R_wp @ np.asarray(cap.p0_local_m, dtype=np.float64) + t_wp
+            b_w = R_wp @ np.asarray(cap.p1_local_m, dtype=np.float64) + t_wp
+            c_sdf = float(np.min(_capsule_sdf_points(neighbor_xyz, a_w, b_w, float(cap.radius_m)))) - half_vox
+            if min_clr is None or c_sdf < min_clr:
+                min_clr = c_sdf
+    else:
+        min_clr = 0.25
+
+    # 3. Exact shell-probe sampling + calibrated ray-free & FOV check matching check_swept_path
+    cap_probes_local = np.vstack([c.shell_probes_local(step_m=0.025) for c in capsules])
+    probes_w = cap_probes_local @ R_wp.T + t_wp[None, :]
+    free_mask, _ = _classify_probes_observed_free_detailed(
+        probes_w,
+        active_views,
+        ray_free_margin_m=float(ray_free_margin_m),
+    )
+    if robot_link_capsules_world and np.any(~free_mask):
+        unfree_idx = np.flatnonzero(~free_mask)
+        rcap_pad = robot_capsule_pad_m(voxel_size_m)
+        rcap_cleared = _classify_probes_in_self_robot_capsules(
+            probes_w[unfree_idx],
+            active_views,
+            robot_link_capsules_world,
+            probe_strict_pad_m=max(0.006, 0.75 * float(voxel_size_m)),
+            front_margin_pad_m=max(float(ray_free_margin_m) + 0.004, rcap_pad),
+            ray_hit_pad_m=rcap_pad,
+            robot_confirmed_globally=bool(robot_confirmed_globally or excluded_robot_voxels > 0),
+        )
+        if np.any(rcap_cleared):
+            free_mask[unfree_idx[rcap_cleared]] = True
+    if (
+        surface_owner is not None
+        and owner_surface_xyz is not None
+        and len(owner_surface_xyz) > 0
+        and np.any(~free_mask)
+    ):
+        # Self-clear probes directly on/inside the querying effector's OWN measured robot_surface_masks
+        # (never sibling arms, never deep blind pockets behind the arm, never out-of-FOV!).
+        from scipy.spatial import cKDTree
+
+        unfree_idx = np.flatnonzero(~free_mask)
+        max_cap_r = max((float(c.radius_m) for c in capsules), default=0.025)
+        max_prox = max(0.055, 2.0 * max_cap_r + 0.015)
+        max_behind = max(0.060, 2.0 * max_cap_r + 0.020)
+        d_own, _ = cKDTree(owner_surface_xyz, balanced_tree=False, compact_nodes=False, leafsize=24).query(
+            probes_w[unfree_idx], k=1, distance_upper_bound=max_prox
+        )
+        near_own = np.flatnonzero(np.isfinite(d_own))
+        if len(near_own) > 0:
+            own_cleared = np.zeros((len(near_own),), dtype=bool)
+            cand_pts = probes_w[unfree_idx[near_own]]
+            for view in active_views:
+                rsm = getattr(view, "robot_surface_masks", None) or {}
+                own_mask = rsm.get(surface_owner)
+                if own_mask is None:
+                    continue
+                rem_loc = np.flatnonzero(~own_cleared)
+                if len(rem_loc) == 0:
+                    break
+                u_p, v_p, z_p = view.project_world_points(cand_pts[rem_loc])
+                h_v, w_v = int(view.height), int(view.width)
+                in_fov = (
+                    (z_p >= float(view.min_depth_m))
+                    & (z_p <= float(view.max_depth_m))
+                    & (u_p >= 0.0)
+                    & (u_p < float(w_v))
+                    & (v_p >= 0.0)
+                    & (v_p < float(h_v))
+                )
+                if not np.any(in_fov):
+                    continue
+                f_sub = np.flatnonzero(in_fov)
+                ui = np.clip(np.rint(u_p[f_sub]).astype(np.int32), 0, w_v - 1)
+                vi = np.clip(np.rint(v_p[f_sub]).astype(np.int32), 0, h_v - 1)
+                val_eff, z_meas = view.effective_valid_at(vi, ui)
+                mask_hit = np.asarray(own_mask, dtype=bool)[vi, ui]
+                local_self = (
+                    val_eff
+                    & mask_hit
+                    & np.isfinite(z_meas)
+                    & (z_meas <= (z_p[f_sub] + float(ray_free_margin_m)))
+                    & ((z_p[f_sub] - z_meas) <= max_behind)
+                )
+                if np.any(local_self):
+                    own_cleared[rem_loc[f_sub[local_self]]] = True
+            if np.any(own_cleared):
+                free_mask[unfree_idx[near_own[own_cleared]]] = True
+    if history_free_fn is not None and np.any(~free_mask):
+        unfree_idx = np.flatnonzero(~free_mask)
+        hist_cleared = history_free_fn(probes_w[unfree_idx])
+        if np.any(hist_cleared):
+            free_mask[unfree_idx[hist_cleared]] = True
+
+    free_ratio = float(np.mean(free_mask)) if len(free_mask) else 0.0
+    can_repo, rec_role, rec_cid = summarize_camera_repositioning(active_views)
+
+    if not np.all(free_mask):
+        unobs_pts = probes_w[~free_mask]
+        primary_cause, cause_counts = _classify_unobserved_probes_cause(
+            unobs_pts,
+            active_views,
+            ray_free_margin_m=float(ray_free_margin_m),
+            robot_capsules=robot_link_capsules_world,
+            ray_hit_pad_m=robot_capsule_pad_m(voxel_size_m),
+        )
+        oof_count = int(cause_counts.get("out_of_camera_fov", 0))
+        ext_occ_count = int(cause_counts.get("foreground_occlusion", 0))
+        drop_count = int(cause_counts.get("depth_dropout", 0))
+        self_occ_count = int(cause_counts.get("robot_self_occlusion", 0))
+        in_fov_all = oof_count == 0
+        unobs_ctr = tuple(round(float(v), 5) for v in np.mean(unobs_pts, axis=0).tolist())
+    else:
+        primary_cause = None
+        cause_counts = {
+            "out_of_camera_fov": 0,
+            "foreground_occlusion": 0,
+            "robot_self_occlusion": 0,
+            "depth_dropout": 0,
+            "no_observation": 0,
+        }
+        oof_count = 0
+        ext_occ_count = 0
+        drop_count = 0
+        self_occ_count = 0
+        in_fov_all = True
+        unobs_ctr = None
+
+    if min_clr is not None and min_clr < float(safety_margin_m):
+        return {
+            "decision": "blocked",
+            "in_fov_all": in_fov_all,
+            "unknown_cause": "out_of_camera_fov" if not in_fov_all else None,
+            "min_clearance_m": round(max(0.0, float(min_clr)), 5),
+            "observed_free_ratio": round(free_ratio, 4),
+            "out_of_fov_count": oof_count,
+            "unobserved_centroid_xyz_m": unobs_ctr,
+            "camera_repositioning_supported": can_repo,
+            "recommended_camera_role": rec_role,
+            "recommended_camera_id": rec_cid,
+            "unknown_cause_counts": cause_counts,
+        }
+
+    if np.all(free_mask):
+        return {
+            "decision": "clear",
+            "in_fov_all": True,
+            "unknown_cause": None,
+            "min_clearance_m": round(float(min_clr), 5) if min_clr is not None else None,
+            "observed_free_ratio": 1.0,
+            "out_of_fov_count": 0,
+            "unobserved_centroid_xyz_m": None,
+            "camera_repositioning_supported": can_repo,
+            "recommended_camera_role": rec_role,
+            "recommended_camera_id": rec_cid,
+            "unknown_cause_counts": cause_counts,
+        }
+
+    # Distinguish transient robot_self_occlusion strictly inside camera FOV from unrecoverable
+    # out_of_camera_fov / external foreground_occlusion / depth_dropout.
+    if in_fov_all and ext_occ_count == 0 and drop_count == 0 and self_occ_count > 0:
+        return {
+            "decision": "self_occluded_in_fov",
+            "in_fov_all": True,
+            "unknown_cause": "robot_self_occlusion",
+            "min_clearance_m": round(float(min_clr), 5) if min_clr is not None else None,
+            "observed_free_ratio": round(free_ratio, 4),
+            "out_of_fov_count": 0,
+            "unobserved_centroid_xyz_m": unobs_ctr,
+            "camera_repositioning_supported": can_repo,
+            "recommended_camera_role": rec_role,
+            "recommended_camera_id": rec_cid,
+            "unknown_cause_counts": cause_counts,
+        }
+
+    eff_cause = "out_of_camera_fov" if (oof_count > 0 and oof_count >= ext_occ_count) else (primary_cause or "no_observation")
+    return {
+        "decision": "unknown",
+        "in_fov_all": in_fov_all,
+        "unknown_cause": eff_cause,
+        "min_clearance_m": round(float(min_clr), 5) if min_clr is not None else None,
+        "observed_free_ratio": round(free_ratio, 4),
+        "out_of_fov_count": oof_count,
+        "unobserved_centroid_xyz_m": unobs_ctr,
+        "camera_repositioning_supported": can_repo,
+        "recommended_camera_role": rec_role,
+        "recommended_camera_id": rec_cid,
+        "unknown_cause_counts": cause_counts,
+    }
+
+
+def _evaluate_grasp_proposals_clearance_core(
+    proposals: Sequence[Mapping[str, Any]],
+    *,
+    occ_xyz: np.ndarray,
+    active_views: Sequence[CalibratedViewAdapter],
+    voxel_size_m: float,
+    exclude_entity_obb: OrientedBox3D | None = None,
+    exclude_bounds_xyz: tuple[float, float, float, float, float, float] | None = None,
+    support_plane_z_m: float | None = None,
+    support_clearance_margin_m: float = 0.012,
+    robot_link_capsules_world: Sequence[Capsule3D] = (),
+    safety_margin_m: float = 0.004,
+    ray_free_margin_m: float = 0.015,
+) -> list[tuple[str, float | None]]:
+    """Batch-check neighbor obstacle clearance for candidate two-finger 6-DoF grasp proposals."""
+    from scipy.spatial import cKDTree
+
+    if not proposals:
+        return []
+    if len(occ_xyz) == 0 and not active_views:
+        return [("unchecked", None) for _ in proposals]
+
+    neighbor_xyz = occ_xyz
+    if len(neighbor_xyz) > 0:
+        keep = np.ones(len(neighbor_xyz), dtype=bool)
+        if support_plane_z_m is not None:
+            keep &= neighbor_xyz[:, 2] > (float(support_plane_z_m) + float(support_clearance_margin_m))
+        if robot_link_capsules_world and np.any(keep):
+            in_rob = mask_points_in_world_capsules(
+                neighbor_xyz[keep], robot_link_capsules_world, pad_m=float(voxel_size_m) + 0.008
+            )
+            if np.any(in_rob):
+                idx = np.flatnonzero(keep)
+                keep[idx[in_rob]] = False
+        if exclude_entity_obb is not None and np.any(keep):
+            pad = max(float(voxel_size_m) + 0.006, 0.010)
+            sdf = _box_sdf_points(
+                neighbor_xyz[keep],
+                exclude_entity_obb.center_array(),
+                exclude_entity_obb.rotation_matrix(),
+                0.5 * exclude_entity_obb.extents_array(),
+            )
+            in_target = sdf <= pad
+            if np.any(in_target):
+                idx = np.flatnonzero(keep)
+                keep[idx[in_target]] = False
+        elif exclude_bounds_xyz is not None and np.any(keep):
+            x0, x1, y0, y1, z0, z1 = (float(v) for v in exclude_bounds_xyz)
+            pad = max(float(voxel_size_m) + 0.006, 0.010)
+            pts_k = neighbor_xyz[keep]
+            in_target = (
+                (pts_k[:, 0] >= x0 - pad)
+                & (pts_k[:, 0] <= x1 + pad)
+                & (pts_k[:, 1] >= y0 - pad)
+                & (pts_k[:, 1] <= y1 + pad)
+                & (pts_k[:, 2] >= z0 - pad)
+                & (pts_k[:, 2] <= z1 + pad)
+            )
+            if np.any(in_target):
+                idx = np.flatnonzero(keep)
+                keep[idx[in_target]] = False
+        neighbor_xyz = neighbor_xyz[keep]
+
+    tree = (
+        cKDTree(neighbor_xyz, balanced_tree=False, compact_nodes=False, leafsize=24)
+        if len(neighbor_xyz) > 0
+        else None
+    )
+    n_prop = len(proposals)
+    probes_all = np.empty((n_prop, 8, 3), dtype=np.float64)
+    f_rads = np.empty((n_prop,), dtype=np.float64)
+    for pi, prop in enumerate(proposals):
+        g_xyz = np.asarray(prop["grasp_xyz_m"], dtype=np.float64).reshape(3)
+        p_xyz = np.asarray(prop["pregrasp_xyz_m"], dtype=np.float64).reshape(3)
+        jaw_ax = np.asarray(prop.get("jaw_axis_xyz", (1.0, 0.0, 0.0)), dtype=np.float64).reshape(3)
+        j_norm = float(np.linalg.norm(jaw_ax))
+        jaw_ax = (jaw_ax / j_norm) if j_norm > 1e-6 else np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        app_ax = np.asarray(prop.get("approach_axis_xyz", (0.0, 0.0, -1.0)), dtype=np.float64).reshape(3)
+        a_norm = float(np.linalg.norm(app_ax))
+        app_ax = (app_ax / a_norm) if a_norm > 1e-6 else np.array([0.0, 0.0, -1.0], dtype=np.float64)
+        req_w = max(0.006, float(prop.get("required_jaw_width_m", 0.04)))
+        f_thick = max(0.004, float(prop.get("finger_thickness_m", 0.015)))
+        f_rad = 0.5 * f_thick
+        f_rads[pi] = f_rad
+        half_span = 0.5 * req_w + f_rad
+        back_2cm = -0.020 * app_ax
+        back_4cm = -0.040 * app_ax
+        mid_app = 0.5 * (g_xyz + p_xyz)
+        j_off = half_span * jaw_ax
+        probes_all[pi, 0] = g_xyz + j_off
+        probes_all[pi, 1] = g_xyz - j_off
+        probes_all[pi, 2] = g_xyz + j_off + back_2cm
+        probes_all[pi, 3] = g_xyz - j_off + back_2cm
+        probes_all[pi, 4] = g_xyz + j_off + back_4cm
+        probes_all[pi, 5] = g_xyz - j_off + back_4cm
+        probes_all[pi, 6] = mid_app
+        probes_all[pi, 7] = p_xyz
+
+    half_vox = 0.5 * float(voxel_size_m)
+    if tree is not None:
+        all_dists, _ = tree.query(probes_all.reshape(-1, 3), k=1)
+        min_clrs = all_dists.reshape(n_prop, 8).min(axis=1) - f_rads - half_vox
+    else:
+        min_clrs = np.full((n_prop,), 0.25, dtype=np.float64)
+
+    free_ratios = np.zeros((n_prop,), dtype=np.float64)
+    unblocked = np.flatnonzero(min_clrs >= float(safety_margin_m))
+    if active_views and len(unblocked) > 0:
+        sub_probes = probes_all[unblocked].reshape(-1, 3)
+        free_mask_all = _classify_probes_observed_free(
+            sub_probes,
+            active_views,
+            ray_free_margin_m=float(ray_free_margin_m),
+        ).reshape(len(unblocked), 8)
+        free_ratios[unblocked] = np.mean(free_mask_all, axis=1)
+
+    results: list[tuple[str, float | None]] = []
+    s_margin = float(safety_margin_m)
+    for pi in range(n_prop):
+        min_clr = float(min_clrs[pi])
+        if min_clr < s_margin:
+            results.append(("blocked", max(0.0, min_clr)))
+        elif not active_views or float(free_ratios[pi]) < 0.45:
+            results.append(("unknown", None if tree is None else min_clr))
+        else:
+            results.append(("clear", min_clr))
+    return results
+
+
+def _denoise_isolated_voxels(
+    merged_keys: np.ndarray,
+    merged_xyz: np.ndarray,
+    *,
+    voxel_size_m: float,
+    min_voxel_neighbors: int,
+    denoise_radius_m: float,
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """O(N) two-grid coarse isolated-voxel denoising preserving thin rods/walls (>= k_req in 3x3x3)."""
+    if min_voxel_neighbors <= 0 or len(merged_xyz) <= min_voxel_neighbors + 1:
+        return merged_keys, merged_xyz, 0
+    k_req = int(min_voxel_neighbors) + 1
+    cell_m = max(float(denoise_radius_m), 3.0 * float(voxel_size_m), 0.020)
+    inv_c = 1.0 / cell_m
+    c_ijk = np.floor(merged_xyz * inv_c).astype(np.int32)
+    c_keys = _pack_voxel_keys(c_ijk)
+    uniq_ck, inv_ck, cnt_ck = np.unique(c_keys, return_inverse=True, return_counts=True)
+    suspect_mask = cnt_ck[inv_ck] < k_req
+    if np.any(suspect_mask):
+        b_keys = _pack_voxel_keys(np.floor((merged_xyz + 0.5 * cell_m) * inv_c).astype(np.int32))
+        _, inv_b, cnt_b = np.unique(b_keys, return_inverse=True, return_counts=True)
+        suspect_mask &= cnt_b[inv_b] < k_req
+    if not np.any(suspect_mask):
+        return merged_keys, merged_xyz, 0
+    susp_idx = np.flatnonzero(suspect_mask)
+    s_ijk = c_ijk[susp_idx]
+    nbr_ijk = (s_ijk[:, None, :] + _OFFSETS_27[None, :, :]).reshape(-1, 3)
+    nbr_keys = _pack_voxel_keys(nbr_ijk)
+    pos = np.searchsorted(uniq_ck, nbr_keys)
+    pos_c = np.minimum(pos, len(uniq_ck) - 1)
+    matched = (pos < len(uniq_ck)) & (uniq_ck[pos_c] == nbr_keys)
+    nbr_counts = np.where(matched, cnt_ck[pos_c], 0).reshape(len(susp_idx), 27).sum(axis=1)
+    drop_susp = susp_idx[nbr_counts < k_req]
+    if len(drop_susp) == 0 or len(drop_susp) >= len(merged_xyz):
+        return merged_keys, merged_xyz, 0
+    keep_nn = np.ones((len(merged_xyz),), dtype=bool)
+    keep_nn[drop_susp] = False
+    return merged_keys[keep_nn], merged_xyz[keep_nn], int(len(drop_susp))

@@ -531,10 +531,13 @@ class PixelsReceipt(_FrozenReceiptBase):
     reason: str = ""
     metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
+    ray_plane: Mapping[str, Any] | None = None
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "cursor": self.cursor.to_dict(),
             "status": str(self.status),
+            **({"ray_plane": json_sanitize(self.ray_plane)} if self.ray_plane is not None else {}),
             "results": [json_sanitize(r) for r in self.results],
             "valid_count": int(self.valid_count),
             "query_count": int(self.query_count),
@@ -552,6 +555,7 @@ class PixelsReceipt(_FrozenReceiptBase):
             cursor=cur,
             status=_extract_status(payload, default="ok"),
             results=results,
+            ray_plane=payload.get("ray_plane"),
             valid_count=int(payload.get("valid_count", sum(1 for r in results if r.get("validity") == "valid"))),
             query_count=int(payload.get("query_count", len(results))),
             support_plane_z_m=_opt_float(payload.get("support_plane_z_m")),
@@ -577,6 +581,15 @@ class RoiObservationReceipt(_FrozenReceiptBase):
     depth_quantiles_m: Mapping[str, float] | None = None
     entities_in_roi: tuple[Mapping[str, Any], ...] = ()
     available_camera_ids: tuple[str, ...] = ()
+    observability: str = "unknown"
+    mean_lab: tuple[float, float, float] | None = None
+    dominant_color: str = "unknown"
+    reference_similarity: Mapping[str, Any] | None = None
+    surface_keypoints_2d: tuple[Mapping[str, Any], ...] = ()
+    surface_keypoints_3d_m: tuple[Mapping[str, Any], ...] = ()
+    keypoints_status: str = "unknown"
+    symbol_readout: Mapping[str, Any] | None = None
+    shape_descriptors: Mapping[str, Any] | None = None
     rgb_png_b64: str | None = None
     latency_ms: float = 0.0
     reason: str = ""
@@ -596,6 +609,15 @@ class RoiObservationReceipt(_FrozenReceiptBase):
             "depth_quantiles_m": json_sanitize(self.depth_quantiles_m),
             "entities_in_roi": [json_sanitize(e) for e in self.entities_in_roi],
             "available_camera_ids": list(self.available_camera_ids),
+            "observability": str(self.observability),
+            "mean_lab": [float(v) for v in self.mean_lab] if self.mean_lab is not None else None,
+            "dominant_color": str(self.dominant_color),
+            "reference_similarity": json_sanitize(self.reference_similarity) if self.reference_similarity is not None else None,
+            "surface_keypoints_2d": [json_sanitize(k) for k in self.surface_keypoints_2d],
+            "surface_keypoints_3d_m": [json_sanitize(k) for k in self.surface_keypoints_3d_m],
+            "keypoints_status": str(self.keypoints_status),
+            "symbol_readout": json_sanitize(self.symbol_readout) if self.symbol_readout is not None else None,
+            "shape_descriptors": json_sanitize(self.shape_descriptors) if self.shape_descriptors is not None else None,
             "rgb_png_b64": self.rgb_png_b64,
             "latency_ms": float(self.latency_ms),
             "reason": str(self.reason),
@@ -614,6 +636,11 @@ class RoiObservationReceipt(_FrozenReceiptBase):
         if ents is None:
             ents = payload.get("entities") or ()
         raw_zoom = payload.get("zoom")
+        ml = payload.get("mean_lab")
+        ml_t = (float(ml[0]), float(ml[1]), float(ml[2])) if isinstance(ml, (list, tuple)) and len(ml) >= 3 else None
+        rsim = payload.get("reference_similarity")
+        sread = payload.get("symbol_readout")
+        sdesc = payload.get("shape_descriptors")
         return cls(
             cursor=cur,
             status=_extract_status(payload, default="ok"),
@@ -627,6 +654,15 @@ class RoiObservationReceipt(_FrozenReceiptBase):
             depth_quantiles_m={str(k): float(v) for k, v in dq.items()} if isinstance(dq, Mapping) else None,
             entities_in_roi=tuple(dict(e) for e in ents),
             available_camera_ids=tuple(str(c) for c in (payload.get("available_camera_ids") or ())),
+            observability=str(payload.get("observability") or "unknown"),
+            mean_lab=ml_t,
+            dominant_color=str(payload.get("dominant_color") or "unknown"),
+            reference_similarity=dict(rsim) if isinstance(rsim, Mapping) else None,
+            surface_keypoints_2d=tuple(dict(k) for k in (payload.get("surface_keypoints_2d") or ())),
+            surface_keypoints_3d_m=tuple(dict(k) for k in (payload.get("surface_keypoints_3d_m") or ())),
+            keypoints_status=str(payload.get("keypoints_status") or "unknown"),
+            symbol_readout=dict(sread) if isinstance(sread, Mapping) else None,
+            shape_descriptors=dict(sdesc) if isinstance(sdesc, Mapping) else None,
             rgb_png_b64=payload.get("rgb_png_b64"),
             latency_ms=float(payload.get("latency_ms", 0.0) or 0.0),
             reason=str(payload.get("reason", "")),
@@ -810,10 +846,17 @@ class ClearanceReceipt(_FrozenReceiptBase):
     data: Mapping[str, Any] = field(default_factory=_empty_mapping)
     metrics: Mapping[str, Any] = field(default_factory=_empty_mapping)
 
+    first_collision_path_distance_m: float | None = None
+    first_unobserved_path_distance_m: float | None = None
+    candidate_id: str | None = None
+    excluded_contact_region: Mapping[str, Any] | None = None
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "cursor": self.cursor.to_dict(),
             "status": str(self.status),
+            "first_collision_path_distance_m": self.first_collision_path_distance_m,
+            "first_unobserved_path_distance_m": self.first_unobserved_path_distance_m,
             "safe_travel_fraction": self.safe_travel_fraction,
             "safe_travel_distance_m": self.safe_travel_distance_m,
             "total_path_length_m": self.total_path_length_m,
@@ -826,6 +869,8 @@ class ClearanceReceipt(_FrozenReceiptBase):
             "distance_to_goal_m": self.distance_to_goal_m,
             "unknown_cause": self.unknown_cause,
             "camera_repositioning_supported": bool(self.camera_repositioning_supported),
+            "candidate_id": self.candidate_id,
+            "excluded_contact_region": json_sanitize(self.excluded_contact_region),
             "segments": [json_sanitize(s) for s in self.segments],
             "reobservation_hint": json_sanitize(self.reobservation_hint),
             "reason": str(self.reason),
@@ -842,6 +887,8 @@ class ClearanceReceipt(_FrozenReceiptBase):
             {
                 "status",
                 "decision",
+                "first_collision_path_distance_m",
+                "first_unobserved_path_distance_m",
                 "safe_travel_fraction",
                 "safe_travel_distance_m",
                 "total_path_length_m",
@@ -854,6 +901,8 @@ class ClearanceReceipt(_FrozenReceiptBase):
                 "distance_to_goal_m",
                 "unknown_cause",
                 "camera_repositioning_supported",
+                "candidate_id",
+                "excluded_contact_region",
                 "segments",
                 "reobservation_hint",
                 "reason",
@@ -883,9 +932,13 @@ class ClearanceReceipt(_FrozenReceiptBase):
             can_reposition = metrics.get("camera_repositioning_supported")
         if can_reposition is None and isinstance(rh, Mapping):
             can_reposition = rh.get("camera_repositioning_supported")
+        cand_id = payload.get("candidate_id")
+        excl_reg = payload.get("excluded_contact_region")
         return cls(
             cursor=cur,
             status=status,
+            first_collision_path_distance_m=_opt_float(payload.get("first_collision_path_distance_m")),
+            first_unobserved_path_distance_m=_opt_float(payload.get("first_unobserved_path_distance_m")),
             safe_travel_fraction=_opt_float(payload.get("safe_travel_fraction")),
             safe_travel_distance_m=_opt_float(payload.get("safe_travel_distance_m")),
             total_path_length_m=_opt_float(payload.get("total_path_length_m")),
@@ -898,6 +951,8 @@ class ClearanceReceipt(_FrozenReceiptBase):
             distance_to_goal_m=_opt_float(dist_goal),
             unknown_cause=str(u_cause) if u_cause is not None else None,
             camera_repositioning_supported=bool(can_reposition) if can_reposition is not None else False,
+            candidate_id=str(cand_id) if cand_id is not None else None,
+            excluded_contact_region=dict(excl_reg) if isinstance(excl_reg, Mapping) else None,
             segments=tuple(dict(s) for s in (payload.get("segments") or ())),
             reobservation_hint=dict(rh) if isinstance(rh, Mapping) else None,
             reason=str(payload.get("reason", "")),
@@ -1006,7 +1061,10 @@ class VerificationReceipt(_FrozenReceiptBase):
     status: str = "unknown"
     kind: str = ""
     passed: bool = False
-    confidence: float = 0.0
+    # ``None`` means "no calibrated confidence was produced for this verdict". It must
+    # NEVER be synthesized from ``passed``: a boolean outcome carries no magnitude of
+    # evidential support, so defaulting to 1.0/0.0 would fabricate a confidence claim.
+    confidence: float | None = None
     reason: str = ""
     details: Mapping[str, Any] = field(default_factory=_empty_mapping)
     reobservation_hint: Mapping[str, Any] | None = None
@@ -1018,7 +1076,7 @@ class VerificationReceipt(_FrozenReceiptBase):
             "status": str(self.status),
             "kind": str(self.kind),
             "passed": bool(self.passed),
-            "confidence": float(self.confidence),
+            "confidence": None if self.confidence is None else float(self.confidence),
             "reason": str(self.reason),
             "details": json_sanitize(self.details),
             "reobservation_hint": json_sanitize(self.reobservation_hint),
@@ -1029,12 +1087,13 @@ class VerificationReceipt(_FrozenReceiptBase):
     def from_dict(cls, payload: Mapping[str, Any], *, default_scene_id: str = "") -> VerificationReceipt:
         cur = _parse_cursor(payload, default_scene_id=default_scene_id)
         rh = payload.get("reobservation_hint")
+        raw_conf = payload.get("confidence")
         return cls(
             cursor=cur,
             status=_extract_status(payload, default="unknown"),
             kind=str(payload.get("kind", "")),
             passed=bool(payload.get("passed", False)),
-            confidence=float(payload.get("confidence", 0.0) or 0.0),
+            confidence=None if raw_conf is None else float(raw_conf),
             reason=str(payload.get("reason", "")),
             details=dict(payload.get("details") or {}),
             reobservation_hint=dict(rh) if isinstance(rh, Mapping) else None,

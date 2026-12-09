@@ -35,6 +35,7 @@ from evidencescene.service._coercion import (
     coerce_capsule,
     coerce_contact,
     coerce_frame,
+    coerce_mask_hint,
     coerce_obb,
     coerce_precision_feature,
     normalize_envelope,
@@ -43,6 +44,7 @@ from evidencescene.service._coercion import (
     resolve_read_cursors,
     resolve_robot_context,
 )
+from evidencescene.service._contact_candidates import register_certified_contact_candidates
 from evidencescene.spatial_runtime.robot_ownership import resolve_clearance_ownership
 from evidencescene.volumetric import Capsule3D
 
@@ -292,9 +294,11 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
                 "(via open_scene(robot=...) or writer.upsert_robot(...))"
             )
         coerced_held: Any = q_obj.held_obb if isinstance(q_obj.held_obb, str) else coerce_obb(q_obj.held_obb)
-        eff_held_ids = tuple(
-            dict.fromkeys([*q_obj.held_entity_ids, *([rctx.held_entity_id] if rctx.held_entity_id else [])])
-        )
+        # Derive operational confirmation EXCLUSIVELY from owner state at the queried cursor & effector;
+        # caller-supplied held_entity_ids are unconfirmed hypothetical exclusions, never confirmed holds.
+        owner_held_ids = (rctx.held_entity_id,) if rctx.held_entity_id else ()
+        caller_hypo_held = tuple(e for e in q_obj.held_entity_ids if e not in owner_held_ids)
+        merged_caller_excl = tuple(dict.fromkeys([*q_obj.exclude_entity_ids, *caller_hypo_held]))
         res = rt.check_swept_clearance(
             q_obj.waypoints,
             cap,
@@ -303,8 +307,8 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
             cursor=pinned_cur,
             step_m=q_obj.step_m,
             safety_margin_m=q_obj.safety_margin_m,
-            exclude_entity_ids=q_obj.exclude_entity_ids,
-            held_entity_ids=eff_held_ids,
+            exclude_entity_ids=merged_caller_excl,
+            held_entity_ids=owner_held_ids,
             held_exclusion_radius_m=q_obj.held_exclusion_radius_m,
             exclude_initial_held_volume=q_obj.exclude_initial_held_volume,
             exclude_initial_tool_volume=q_obj.exclude_initial_tool_volume,
@@ -321,13 +325,15 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
             exclude_goal_radius_m=q_obj.exclude_goal_radius_m,
             exclude_target_xyz_m=q_obj.exclude_target_xyz_m,
             max_robot_camera_skew_ns=q_obj.max_robot_camera_skew_ns,
+            proposed_payload_entity_id=q_obj.proposed_payload_entity_id,
+            contact_candidate=q_obj.contact_candidate,
         )
         return normalize_envelope(res, pinned_cur or default_cur)
 
     if isinstance(q_obj, CorridorQuery):
-        eff_held_ids = tuple(
-            dict.fromkeys([*q_obj.held_entity_ids, *([rctx.held_entity_id] if rctx.held_entity_id else [])])
-        )
+        owner_held_ids = (rctx.held_entity_id,) if rctx.held_entity_id else ()
+        caller_hypo_held = tuple(e for e in q_obj.held_entity_ids if e not in owner_held_ids)
+        merged_caller_excl = tuple(dict.fromkeys([*q_obj.exclude_entity_ids, *caller_hypo_held]))
         c_plan = resolve_clearance_ownership(
             pinned_snap,
             queried_robot_id=rid,
@@ -346,14 +352,16 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
             corridor_radius_m=q_obj.corridor_radius_m,
             step_m=q_obj.step_m,
             safety_margin_m=q_obj.safety_margin_m,
-            held_entity_ids=eff_held_ids,
-            exclude_entity_ids=q_obj.exclude_entity_ids,
+            held_entity_ids=owner_held_ids,
+            exclude_entity_ids=merged_caller_excl,
             held_obb=coerce_obb(q_obj.held_obb),
             held_exclusion_radius_m=q_obj.held_exclusion_radius_m,
             auto_exclude_held_lifecycle=q_obj.auto_exclude_held_lifecycle,
             robot_link_capsules_world=c_plan.depth_self_mask_capsules,
             unsynced_robots=c_plan.unsynced_robots,
             robot_sync_status=c_plan.robot_sync_status,
+            robot_id=rid,
+            effector_id=eid,
         )
         return normalize_envelope(res, pinned_cur or default_cur)
 
@@ -392,17 +400,29 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
         return normalize_envelope(res, pinned_cur or default_cur)
 
     assert isinstance(q_obj, WholeArmTrajectoryQuery)
+    if q_obj.contact_candidate is not None:
+        # Whole-arm candidate binding is not certified. Refuse rather than drop the
+        # binding and answer with the conservative link-capsule sweep.
+        cur_out = pinned_cur or default_cur
+        return {
+            "cursor": cur_out.to_dict(),
+            "status": "unknown",
+            "reason": "contact_candidate_requires_swept_path",
+            "unknown_cause": "invalid_contact_candidate_binding",
+            "candidate_id": q_obj.contact_candidate.candidate_id,
+            "excluded_contact_region": None,
+        }
     coerced_held = q_obj.held_obb if isinstance(q_obj.held_obb, str) else coerce_obb(q_obj.held_obb)
-    eff_held_ids = tuple(
-        dict.fromkeys([*q_obj.held_entity_ids, *([rctx.held_entity_id] if rctx.held_entity_id else [])])
-    )
+    owner_held_ids = (rctx.held_entity_id,) if rctx.held_entity_id else ()
+    caller_hypo_held = tuple(e for e in q_obj.held_entity_ids if e not in owner_held_ids)
+    merged_caller_excl = tuple(dict.fromkeys([*q_obj.exclude_entity_ids, *caller_hypo_held]))
     res = rt.check_whole_arm_clearance(
         q_obj.link_capsule_frames,
         expected_cursor=exp_cur,
         cursor=pinned_cur,
         held_obb=coerced_held,
         effector_poses_world=q_obj.effector_poses_world,
-        held_entity_ids=eff_held_ids,
+        held_entity_ids=owner_held_ids,
         held_exclusion_radius_m=q_obj.held_exclusion_radius_m,
         exclude_initial_held_volume=q_obj.exclude_initial_held_volume,
         held_obb_frame=q_obj.held_obb_frame,
@@ -410,7 +430,7 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
         max_link_rotation_rad=q_obj.max_link_rotation_rad,
         step_m=q_obj.step_m,
         safety_margin_m=q_obj.safety_margin_m,
-        exclude_entity_ids=q_obj.exclude_entity_ids,
+        exclude_entity_ids=merged_caller_excl,
         unknown_policy=q_obj.unknown_policy,
         min_observed_free_ratio=q_obj.min_observed_free_ratio,
         ray_free_margin_m=q_obj.ray_free_margin_m,
@@ -574,6 +594,10 @@ def _handle_propose_contacts(
     entity_obb = coerce_obb(p.get("entity_obb"))
     raw_prior_label = p.get("prior_label_or_spec_id")
     raw_prior_spec = p.get("prior_spec")
+    eff_tool_capsules = tuple(coerce_capsule(c) for c in (gripper.tool_capsules_local or ()))
+    req_rid_c = str(p.get("robot_id") or "default").strip() or "default"
+    req_eid_c = str(p.get("effector_id") or "default").strip()
+    eff_surface_owner = (req_rid_c, req_eid_c) if req_eid_c else None
     res = aff.query_entity_affordances(
         entity_id,
         contact_mode=cmode,
@@ -607,6 +631,20 @@ def _handle_propose_contacts(
         finger_pad_length_m=finger_pad_len,
         wrist_to_tcp_m=wrist_to_tcp,
         push_target_xy_m=p.get("push_target_xy_m"),
+        tool_capsules_local=eff_tool_capsules or None,
+        surface_owner=eff_surface_owner,
+    )
+    register_certified_contact_candidates(
+        rt.store,
+        res,
+        entity_id=entity_id,
+        finger_thickness_m=float(gripper.finger_thickness_m),
+        finger_pad_length_m=float(finger_pad_len),
+        pad_width_m=0.014,
+        open_jaw_span_m=float(open_jaw_span) if open_jaw_span is not None else None,
+        support_plane_z_m=p.get("support_plane_z_m"),
+        clearance_field=cf,
+        clearance_field_version=cf_ver,
     )
     env = normalize_envelope(res, pinned_cur or default_cur)
     if isinstance(env, dict):
@@ -826,6 +864,9 @@ def _handle_verify(
             ref_pose = rctx.effector_state.position_xyz_m
         raw_res = ev.assess_grasp_retention(
             chk.entity_id,
+            require_observed_comotion=chk.require_observed_comotion,
+            robot_id=robot_id,
+            effector_id=effector_id,
             reference_id=str(chk.reference_id or effector_id),
             reference_pose_xyz_m=ref_pose,
             region_id=chk.region_id,
@@ -894,7 +935,6 @@ def _handle_verify(
     norm = normalize_envelope(raw_res, pinned_cur or default_cur, default_status="unknown")
     st = str(norm.get("status", "unknown")) if isinstance(norm, Mapping) else "unknown"
     passed_map = {
-        "contact": st in ("expected_surface_contact", "consistent_free_motion"),
         "relocation": st in ("verified", "yes"),
         "receptacle_stability": st == "stable",
         "containment": st == "yes",
@@ -903,11 +943,22 @@ def _handle_verify(
         "lift_evacuation": st == "observed_free",
         "surface_continuity": st == "stationary",
     }
-    passed = bool(passed_map.get(kind, False))
+    if kind == "contact":
+        # Contact is verified against the caller's stated expectation: corroborated
+        # contact and corroborated free motion are opposite physical outcomes. Every
+        # `unobserved_*` verdict fails closed under either expectation.
+        expect_contact = bool(getattr(chk, "expect_contact", True))
+        confirmed = "expected_surface_contact" if expect_contact else "consistent_free_motion"
+        passed = st == confirmed
+    else:
+        passed = bool(passed_map.get(kind, False))
+    # Only a genuinely calibrated confidence emitted by an evaluator may populate
+    # `confidence`. `passed` is a boolean outcome and carries no evidential magnitude,
+    # so deriving 1.0/0.0 from it would fabricate a maximum-confidence claim.
     raw_conf = norm.get("confidence") if isinstance(norm, Mapping) else None
     if raw_conf is None and isinstance(norm, Mapping):
         raw_conf = (norm.get("metrics") or {}).get("confidence")
-    conf = float(raw_conf) if raw_conf is not None else (1.0 if passed else 0.0)
+    conf = float(raw_conf) if raw_conf is not None else None
     details = (
         {
             k: v
@@ -1074,6 +1125,19 @@ def execute_query_action(
 
     if query_name == "query_pixels":
         at_cur, exp_cur = resolve_read_cursors(scene, p)
+        if p.get("mode") == "rgb_ray_plane":
+            if p.get("queries"):
+                raise InvalidRequestError("RGB ray-plane mode accepts mask hints instead of pixel items")
+            projection = rt.refine_entity_xy_from_overhead_rgb(
+                frames or (), mask_hints=[coerce_mask_hint(h) for h in mask_hints],
+                plane_z_m=p.get("plane_z_m"), entity_id=p.get("entity_id"), region_id=p.get("region_id"),
+                dedup_radius_m=float(p.get("dedup_radius_m", .045)), evaluator=scene.evaluator,
+                cursor=at_cur, expected_cursor=exp_cur,
+            )
+            return normalize_envelope({"cursor": projection["cursor"], "status": projection["decision"],
+                                       "reason": projection["reason"], "ray_plane": projection}, default_cur)
+        if p.get("mode", "depth") != "depth" or frames or mask_hints:
+            raise InvalidRequestError("Unsupported query_pixels mode or frame bundle")
         res = rt.query_pixels(p.get("queries") or (), at_cursor=at_cur, expected_cursor=exp_cur)
         return normalize_envelope(res, at_cur or default_cur)
 
@@ -1084,6 +1148,10 @@ def execute_query_action(
             bbox_px=p.get("bbox_px"),
             zoom=float(p.get("zoom", 1.0)),
             include_rgb_crop=bool(p.get("include_rgb_crop", False)),
+            reference_rgb_patch=p.get("reference_rgb_patch"),
+            reference_lab=p.get("reference_lab"),
+            read_symbols=bool(p.get("read_symbols", False)),
+            max_keypoints=int(p.get("max_keypoints", 12)),
             at_cursor=at_cur,
             expected_cursor=exp_cur,
         )

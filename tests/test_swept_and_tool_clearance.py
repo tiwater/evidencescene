@@ -9,7 +9,6 @@ from evidencescene.spatial_runtime import EvidenceSceneRuntime, RGBDFrameInput
 from evidencescene.volumetric.clearance_field import Capsule3D
 from evidencescene.volumetric.entity_graph import OrientedBox3D
 import cv2
-from evidencescene import CalibratedRGBDFrame
 from evidencescene.contact_verification import CalibratedDepthRayView
 from evidencescene.primitives.calibrated_frame import (
     LIFT_EVACUATION_CONTRACT_VERSION,
@@ -81,6 +80,7 @@ from evidencescene.spatial_runtime import EntityMaskHint2D, PlaneHint
 from evidencescene.volumetric import Capsule3D
 from evidencescene.volumetric.tracking_4d import _scan_workspace_clusters
 from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 
 
 # --- Consolidated from test_v4_clearance_hardening.py ---
@@ -2214,6 +2214,12 @@ def test_v45_es_aau_multi_finger_capsules_and_wide_room_latency() -> None:
         T0 = np.eye(4, dtype=np.float64)
         T0[:3, 3] = [0.22, 0.00, 0.22]
         # Moving AWAY from real obstacle (along -Y): MUST NOT false-block at step 0 on splayed fingers!
+        #
+        # The observability gate is deliberately left at its honest default: this test
+        # isolates COLLISION behaviour, so it asserts the absence of a false `blocked`.
+        # A corridor that is merely under-observed must report `unknown` (never `clear`),
+        # which is not a false block -- so `min_observed_free_ratio` must NOT be zeroed
+        # to force a `clear` verdict out of absent evidence.
         T_clear = np.eye(4, dtype=np.float64)
         T_clear[:3, 3] = [0.22, -0.10, 0.22]
         v_clear = sc.queries.check_clearance(
@@ -2222,13 +2228,17 @@ def test_v45_es_aau_multi_finger_capsules_and_wide_room_latency() -> None:
                 tool_capsule=tool_cap,
                 held_obb=None,
                 unknown_policy="allow_unknown_with_ratio",
-                min_observed_free_ratio=0.0,
             )
         )
-        assert v_clear.status == "clear", v_clear
-        assert v_clear.safe_travel_fraction is not None and v_clear.safe_travel_fraction >= 0.99
+        assert v_clear.status != "blocked", v_clear
+        if v_clear.status == "clear":
+            assert v_clear.safe_travel_fraction is not None and v_clear.safe_travel_fraction >= 0.99
+        else:
+            assert v_clear.status == "unknown", v_clear
+            assert v_clear.reobservation_hint is not None, v_clear
 
         # Moving INTO real obstacle (along +Y): MUST still block on real obstacle!
+        # `blocked` strictly dominates `unknown`, so this holds under any evidence policy.
         T_hit = np.eye(4, dtype=np.float64)
         T_hit[:3, 3] = [0.22, 0.18, 0.22]
         v_hit = sc.queries.check_clearance(
@@ -2237,7 +2247,6 @@ def test_v45_es_aau_multi_finger_capsules_and_wide_room_latency() -> None:
                 tool_capsule=tool_cap,
                 held_obb=None,
                 unknown_policy="allow_unknown_with_ratio",
-                min_observed_free_ratio=0.0,
             )
         )
         assert v_hit.status == "blocked", v_hit
@@ -3814,7 +3823,7 @@ def test_wave1b_start_pose_robot_exclude_mask_and_sor_stereo_denoising() -> None
 @pytest.mark.parametrize("transport_mode", ["in_process", "http_binary"])
 def test_robot_link_capsules_self_exclusion_and_real_obstacles(transport_mode: str) -> None:
     """Part 2 P0: robot_link_capsules_world removes unmasked robot links across Pillars 1/2/4 while keeping real obstacles/intruders."""
-    from evidencescene import SceneHTTPServer
+    from evidencescene.server import SceneHTTPServer
 
     carton = ((-0.18, -0.10, -0.04, 0.04, 0.0, 0.08), (210, 65, 50))
     wall_obs = ((0.19, 0.25, -0.06, 0.06, 0.0, 0.28), (110, 120, 130))
@@ -4478,3 +4487,70 @@ def test_swept_clearance_self_robot_capsule_lift_clears_without_hiding_occluders
 
 
 
+
+
+def test_capture_registered_robot_depth_excludes_only_matching_returns():
+    from dataclasses import replace
+
+    raw_depth = np.array([[.50, .499, .45, .53], [.50, .50, .50, np.nan]], dtype=np.float32)
+    reference_depth = np.array([[.50, .50, .5, .50], [np.nan, .50, .50, np.nan]], dtype=np.float32)
+    excluded = np.zeros_like(raw_depth, dtype=bool)
+    excluded[1, 1] = True
+    frame = CalibratedRGBDFrame(
+        "cam", depth_m=raw_depth, intrinsics_3x3=np.eye(3), world_from_camera_4x4=np.eye(4),
+        observation_id="exposure", observation_ns=100, sensor_clock_id="camera-clock", exclude_mask=excluded,
+    )
+    reference = replace(frame, depth_m=reference_depth, exclude_mask=None)
+    result = frame.with_robot_depth_reference(reference, robot_id="R", effector_id="A")
+    # Closer foregrounds (even 1 mm), deeper environment and rays without CAD
+    # retain their measured occupancy. Previously masked rays stay masked.
+    assert np.array_equal(result.exclude_mask, frame.exclude_mask)
+    assert result.robot_surface_masks[("R", "A")].tolist() == [[True, False, False, False], [False, False, True, False]]
+    assert np.array_equal(frame.depth_m, result.depth_m, equal_nan=True)
+    for wrong in [
+        replace(reference, observation_ns=101), replace(reference, sensor_clock_id="other"),
+        replace(reference, observation_id="later"), replace(reference, camera_id="other"),
+        replace(reference, pose_source="unknown"), replace(reference, already_rectified=True),
+        replace(reference, intrinsics_3x3=np.diag([2., 1., 1.])),
+    ]:
+        assert frame.with_robot_depth_reference(wrong, robot_id="R", effector_id="A") is frame
+
+
+def test_robot_surface_scope_preserves_raw_sibling_foreground_and_pinned_occupancy():
+    from evidencescene.volumetric.clearance_field import VolumetricClearanceField
+
+    field = VolumetricClearanceField(min_voxel_neighbors=0)
+    depth = np.full((24, 24), .503, dtype=np.float32)
+    owner = ("default", "left")
+    view = CalibratedViewAdapter(
+        "cam", np.zeros((24, 24, 3), np.uint8), depth,
+        np.array([[300., 0, 12], [0, 300., 12], [0, 0, 1]]), np.eye(4),
+        robot_surface_masks={owner: np.ones_like(depth, dtype=bool)},
+    )
+    original = field.integrate_views([view], stride=2)
+    def query(version, scope):
+        return field.check_swept_clearance(
+            [[0, 0, .503], [.006, 0, .503]], Capsule3D((0, 0, 0), (0, 0, .001), .004),
+            field_version=version, surface_owner=scope,
+        )
+    at_start = query(original, None)
+    assert at_start.decision == "blocked"
+    assert at_start.first_collision_path_distance_m == 0.0
+    capsule = Capsule3D((0, 0, 0), (0, 0, .001), .004)
+    blocked = field.check_swept_clearance([[-.10, 0, .503], [0, 0, .503]], capsule)
+    assert blocked.decision == "blocked"
+    assert blocked.safe_travel_distance_m == blocked.first_unobserved_path_distance_m == 0.0
+    assert .05 < blocked.first_collision_path_distance_m <= .10
+    clear = field.check_swept_clearance([[0, 0, .45], [0, 0, .46]], capsule)
+    assert clear.decision == "clear"
+    assert clear.first_collision_path_distance_m is clear.first_unobserved_path_distance_m is None
+    assert query(original, ("default", "right")).decision == "blocked"
+    result = query(original, owner)
+    assert result.decision == "unknown"
+    assert result.metrics["excluded_observed_robot_surface_voxel_count"] > 0
+    # An unsampled contact pixel falls inside the same voxel as the arm.
+    mixed = np.ones_like(depth, dtype=bool)
+    mixed[13, 13] = False
+    new = field.integrate_views([replace(view, robot_surface_masks={owner: mixed})], stride=2)
+    assert query(new, owner).decision == "blocked"
+    assert query(original, owner).decision == "unknown"

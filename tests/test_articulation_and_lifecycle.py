@@ -1121,7 +1121,16 @@ def test_multiview_lifecycle_conflict_downgrades_to_unknown_and_runtime_wiring()
         station_xyyaw=(0.0, 0.0, 0.0),
     )
 
-    pub = rt.publish_entity_lifecycle("knob_0", (0.30, 0.00, 0.04), state="in_fov_verified", observing_camera_id="top")
+    # The knob at z=0.04 is genuinely measured by `top` (depth 0.56 m from a camera at
+    # z=0.60), so a verified state is corroborable here and `fov_status` must be stated
+    # explicitly rather than defaulted.
+    pub = rt.publish_entity_lifecycle(
+        "knob_0",
+        (0.30, 0.00, 0.04),
+        state="in_fov_verified",
+        fov_status="in_fov",
+        observing_camera_id="top",
+    )
     assert pub["lifecycle"]["state"] == "in_fov_verified"
     assert rt.store.snapshot().entity_lifecycles["knob_0"].state == "in_fov_verified"
     got = rt.get_entity_lifecycles(entity_id="knob_0")

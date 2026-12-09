@@ -308,9 +308,9 @@ class VerificationLifecycleMixin:
         entity_id: str,
         world_xyz_m: Sequence[float] | None,
         *,
-        state: str = "in_fov_verified",
+        state: str = "unknown",
         station_xyyaw: Sequence[float] | None = None,
-        fov_status: str = "in_fov",
+        fov_status: str = "unknown",
         observing_camera_id: str | None = None,
         effector_id: str | None = None,
         reason: str = "runtime_lifecycle_update",
@@ -318,15 +318,56 @@ class VerificationLifecycleMixin:
         cause: str = "observation",
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Atomically publish an entity lifecycle record into the authoritative `SceneStore`."""
+        """Atomically publish an entity lifecycle record into the authoritative `SceneStore`.
+
+        ``in_fov_verified`` and ``relocated_verified`` are engine-derived conclusions, not
+        caller assertions: they are accepted only when the retained calibrated views at
+        this revision actually measure ``world_xyz_m`` as an observed surface. A caller
+        that cannot supply such evidence must publish a non-verified state instead --
+        otherwise downstream consumers (e.g. region containment) would treat an
+        uncorroborated assertion as observational evidence.
+        """
+        from evidencescene.contact_verification import evaluate_point_ray_observability
+        from evidencescene.protocol.errors import InvalidRequestError
         from evidencescene.spatial_state import EntityLifecycleRecord
+
+        newly_verified = str(state) in ("in_fov_verified", "relocated_verified")
 
         with self._lock:
             snap = self._store.snapshot()
             self._require_cursor(snap, expected_cursor)
+            if newly_verified:
+                if world_xyz_m is None:
+                    raise InvalidRequestError(
+                        f"lifecycle state {state!r} asserts a verified entity position but no "
+                        "world_xyz_m was supplied; publish a non-verified state instead"
+                    )
+                if str(fov_status) != "in_fov":
+                    raise InvalidRequestError(
+                        f"lifecycle state {state!r} is inconsistent with fov_status {fov_status!r}; "
+                        "a verified state requires fov_status='in_fov'"
+                    )
+                ray_views = self._ray_views_for_snapshot_locked(snap)
+                if ray_views is None:
+                    ray_views = list(self._last_ray_views)
+                if observing_camera_id is not None:
+                    ray_views = [v for v in ray_views if str(v.camera_id) == str(observing_camera_id)]
+                if not ray_views:
+                    raise InvalidRequestError(
+                        f"lifecycle state {state!r} cannot be corroborated: no retained calibrated "
+                        f"views for revision {snap.cursor.revision}"
+                        + (f" from camera {observing_camera_id!r}" if observing_camera_id else "")
+                    )
+                ray_info = evaluate_point_ray_observability(world_xyz_m, ray_views)
+                ray_status = str(ray_info.get("status", "unknown"))
+                if ray_status != "observed_surface":
+                    raise InvalidRequestError(
+                        f"lifecycle state {state!r} cannot be corroborated: world_xyz_m is "
+                        f"{ray_status!r} in the retained views, not 'observed_surface'. "
+                        "Publish a non-verified state (e.g. 'unknown') or re-observe first."
+                    )
             next_cur = SceneCursor(snap.cursor.scene_id, snap.cursor.epoch, snap.cursor.revision + 1)
             prev = snap.entity_lifecycles.get(str(entity_id))
-            newly_verified = str(state) in ("in_fov_verified", "relocated_verified")
             xyz_t = (
                 tuple(float(v) for v in np.asarray(world_xyz_m, dtype=np.float64).reshape(3))
                 if world_xyz_m is not None
