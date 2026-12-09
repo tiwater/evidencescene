@@ -37,10 +37,15 @@
 The same thin client API (`evidencescene.SceneClient`) runs zero-copy in-process (`SceneClient.in_process`) or against a local multi-process daemon (`evidencescene serve` + `SceneClient.connect`), returning immutable typed Receipt dataclasses:
 
 ```python
+# The package root exports only the thin client and Layer-0 types: touching every export
+# loads no numpy/cv2/scipy. Server entrypoints live in `evidencescene.server`, and
+# numpy-backed geometric value types in their own subpackages.
 from evidencescene import (
-    CalibratedRGBDFrame, Capsule3D, EffectorSpec, EntityMaskHint2D, IngestConfig,
-    PixelQueryItem, PlaneHint, RobotSpec, RobotState, SceneClient, SceneService,
+    EffectorSpec, IngestConfig, PixelQueryItem, PlaneHint, RobotSpec, RobotState, SceneClient,
 )
+from evidencescene.server import SceneService
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
 robot = RobotSpec(effectors={"default": EffectorSpec(max_jaw_width_m=0.08, tool_capsules_local=(Capsule3D((0, 0, 0), (0, 0, 0.08), 0.02),))})
 scene = SceneClient.in_process(SceneService()).open_scene("cell_01", frame_id="world", robot=robot)
@@ -66,11 +71,11 @@ See [**`docs/python-quickstart.md`**](docs/python-quickstart.md) for all 7 copy-
 
 ## Core Capabilities
 
-- **Stateful 4-Plane Service (`evidencescene.service`, `evidencescene.client`):** Single-owner MVCC `SceneStore` exposing four orthogonal planes (`writer`, read-only `queries`, `viewer`, reactive `watcher`) with two-level observation/substep `SceneCursor`s, frozen Layer-0 request specs & typed Receipts, zero-copy in-process embedding, and HTTP / Unix-socket / POSIX-SHM / SSE daemon transport.
+- **Stateful Service (`evidencescene.server`, `evidencescene.client`):** Single-owner MVCC `SceneStore` exposed through five planes (`handle`, `writer`, read-only `queries`, `viewer`, reactive `watcher`) with two-level observation/substep `SceneCursor`s, frozen Layer-0 request specs & typed Receipts, zero-copy in-process embedding, and HTTP / Unix-socket / POSIX-SHM / SSE daemon transport. Protocol version negotiation fails closed in both directions and on the in-process transport.
 - **Pillar 1 — 4D Volumetric Entity Graph (`evidencescene.volumetric`):** Calibrated multi-view 3D entity OBBs & support/containment edges, mask-hint vs. unhinted 3D deduplication, deterministic crowded-pile unmerging, zone-tagged residuals, `anti_split_3d` seam annotation, bounded LRU eviction, and occlusion-honest `SceneStateDiff`.
 - **Pillar 2 — Tri-State Swept & Whole-Arm Clearance (`evidencescene.volumetric`, `evidencescene.contact_verification`):** Continuous 3D capsule + carried-object swept clearance AND whole-arm link-capsule trajectory clearance (`WholeArmTrajectoryQuery`) returning `clear` / `blocked` / `unknown`, ray-confirmed robot-link capsule self-clearing, bidirectional `HoldEntity`/`ReleaseEntity` ↔ `RobotState` held-entity sync, `R_eff` preservation on position-only waypoints, terminal goal-radius exclusion, and cross-modal contact verification.
 - **Pillar 3 — Manipulation Grounding, Contact Geometry & Precision Mating (`evidencescene.spatial_relations`, `evidencescene.affordance`):** Calibrated `query_pixels` (3D XYZ + camera-oriented PCA normal + honest validity), pure-geometry 6-DoF contact synthesis (`auto`, `antipodal`, `rim_pinch`, `handle_wrap`, `normal_press`, `planar_push` + `max_tilt_rad` / `keep_upright`), exact 2D Minkowski drop-slot synthesis with optimal placement yaw, edge-on Z-band slab revolute & prismatic articulation, and millimeter-scale bimodal mating alignment.
-- **Pillar 4 — 4D Tracking, Revisable Surfaces & Optional Perception Adapters (`evidencescene.tracking`, `evidencescene.surface`, `evidencescene.perception`):** Fast 30 Hz 4D ROI tracking + Schur-gated RGB-D visual odometry, lineage-indexed revisable surfels, portable C11/SIMD kernels, and optional lazy-loaded **SAM 3** & **C-Fast-FoundationStereo** adapters.
+- **Pillar 4 — 4D Tracking, Revisable Surfaces & Optional Perception Adapters (`evidencescene.volumetric`, `evidencescene.surface`, `evidencescene.perception`):** Fast 30 Hz 4D ROI tracking + Schur-gated RGB-D visual odometry, lineage-indexed revisable surfels, portable C11/SIMD kernels, and optional lazy-loaded **SAM 3** & **C-Fast-FoundationStereo** adapters.
 
 ## Installation & Verification
 

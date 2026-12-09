@@ -127,9 +127,9 @@ Layer 0 (Pure-Stdlib Wire Contracts — ZERO internal imports)
   └── evidencescene/protocol/     (9 mods,  ≤1600L)  SceneCursor, RobotSpec/State, Requests, Algebraic Queries, Receipts, Errors, frame_wire
 ```
 
-`evidencescene/__init__.py` uses **PEP 562 lazy attribute loading (`__getattr__`)** and exports **only** public SDK entrypoints and Layer-0 specs/receipts — importing `evidencescene.protocol` or `evidencescene.client` never pulls in OpenCV, SciPy, or server modules.
+`evidencescene/__init__.py` uses **PEP 562 lazy attribute loading (`__getattr__`)** and exports **only** the thin-client SDK entrypoints and Layer-0 specs/receipts. Touching all 83 exports loads zero heavy modules — `tools/check_arch.py` now enforces this by asserting every `_LAZY_SYMBOLS` target resolves to `client` or `protocol` (the string-keyed table was previously invisible to the AST import scan). Server entrypoints live in `evidencescene.server`; numpy-backed geometric value types (`CalibratedRGBDFrame`, `Capsule3D`, `OrientedBox3D`, `EntityMaskHint2D`, `PrecisionFeature3D`, `ContactObservationInput`, `EntityObservationHint`) are imported from their own subpackages.
 
-> **Note on secondary / legacy packages**: `evidencescene/` also currently contains `perception/` (optional lazy-loaded SAM 3 and C-Fast-FoundationStereo front-end adapters), plus several disconnected legacy v1–v3 modules (`tracking/`, `dynamic_tracking.py`, `teleop/`, `datasets.py`, `metrics/`, `runtime/`, `explore_rgb.py`, `explore_sequence.py`, `scene_handoff.py`, `spatial_export.py`). See **Section 10.7** for the explicit audit and cleanup plan.
+> **Note on secondary / legacy packages**: `evidencescene/` also contains `perception/` (optional lazy-loaded SAM 3 and C-Fast-FoundationStereo front-end adapters), plus several disconnected legacy v1–v3 modules (`dynamic_tracking.py`, `teleop/`, `datasets.py`, `metrics/`, `runtime/`, `explore_rgb.py`, `explore_sequence.py`, `scene_handoff.py`, `spatial_export.py`). See **Section 10.7** for the explicit audit and cleanup plan. `tracking/` has already been moved out to `benchmarks/tracking/`.
 
 ---
 
@@ -331,7 +331,7 @@ Writing an honest architecture specification tracks both resolved contract fixes
 
 ### 10.7 ~18,000 Lines (~19%) of Disconnected Legacy Research Modules in `evidencescene/` (`MEDIUM PRIORITY · OPEN`)
 - **Reality in code**: Static reverse-dependency analysis shows ~18k lines of v1–v3 research code sitting inside the production `evidencescene/` package with zero callers from `SceneService`, `SceneClient`, or `spatial_runtime`:
-  - `evidencescene/tracking/` (11,389L, 24 files, **0 internal importers**) — legacy 6D pose tracker + CUDA multiview registration, completely separate from `volumetric/tracking_4d.py` (1,898L) and `dynamic_tracking.py` (1,054L, **0 internal importers**), resulting in **three parallel trackers** in one repo.
+  - ~~`evidencescene/tracking/` (11,389L, 24 files, **0 internal importers**)~~ — **RESOLVED**: moved to `benchmarks/tracking/` and removed from the wheel. It also carried two real intra-package cycles that `check_arch.py` could not see, because `tracking` was absent from `STRICT_INTRA_DAG_PACKAGES` and non-strict packages were only cycle-checked on top-level imports. `volumetric/tracking_4d.py` (now 1,438L after splitting out `track_geometry.py` and `track_roi_cluster.py`) and `dynamic_tracking.py` (1,054L, **0 internal importers**) remain.
   - `evidencescene/teleop/` (1,964L), `datasets.py` (706L), `metrics/` (834L), `observability/shadow_pose_owner_ab*.py` (1,285L), `runtime/sam2_gpu_window_overlap.py` (510L), `explore_rgb.py` / `explore_sequence.py` (407L) — imported only by legacy CLI demos or standalone scripts.
 - **Consequence**: Inflates maintenance surface, confuses new contributors about which tracker/pipeline is authoritative, and bloats wheel distribution.
 - **Target direction**: Either formally extract legacy benchmark/research code into an archival package (or `benchmarks/`), leaving `evidencescene/` strictly focused on the authoritative v0.x spatial state engine and its optional `perception/` adapters.
