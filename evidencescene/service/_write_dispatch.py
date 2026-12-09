@@ -115,6 +115,7 @@ def execute_write_action(
             expected_cursor=parse_optional_cursor(p.get("expected_cursor"), default_scene_id=scene.scene_id),
             drop_stale_observation=cfg.drop_stale_observation,
             far_plane_is_free_space=cfg.far_plane_is_free_space,
+            invalidate_free_history=cfg.invalidate_free_history,
         )
         return _wrap_write(res)
 
@@ -222,6 +223,8 @@ def execute_write_action(
                 eid,
                 release_xyz_m=upd.release_xyz_m,
                 settling=upd.settling,
+                robot_id=upd.robot_id,
+                effector_id=upd.effector_id,
                 expected_cursor=exp_cur,
                 cursor=at_cur,
             )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 import math
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
@@ -10,7 +11,7 @@ from typing import Any, Mapping, Sequence
 import cv2
 import numpy as np
 
-VOLUMETRIC_RELATIONS = frozenset({"supported_by", "contained_in", "adjacent_contact"})
+VOLUMETRIC_RELATIONS = frozenset({"supported_by", "contained_in", "adjacent_contact", "part_of"})
 
 ENTITY_VISIBILITY_STATES = frozenset(
     {
@@ -130,6 +131,51 @@ def _lab_similarity(
     return float(0.55 * cos_sim + 0.45 * mean_sim)
 
 
+_COLOR_ANCHORS_SRGB: tuple[tuple[str, tuple[int, int, int]], ...] = (
+    ("red", (220, 35, 35)), ("red", (150, 25, 25)), ("orange", (235, 130, 30)),
+    ("yellow", (235, 220, 40)), ("green", (40, 175, 55)), ("green", (30, 110, 40)),
+    ("cyan", (40, 195, 210)), ("blue", (40, 85, 220)), ("blue", (25, 45, 130)),
+    ("purple", (140, 50, 190)), ("purple", (70, 25, 95)),
+    ("pink", (240, 145, 180)), ("brown", (130, 75, 40)),
+)
+
+
+@lru_cache(maxsize=1)
+def _color_prototypes_lab() -> tuple[tuple[str, tuple[float, float, float]], ...]:
+    out: list[tuple[str, tuple[float, float, float]]] = []
+    for name, rgb in _COLOR_ANCHORS_SRGB:
+        lab = cv2.cvtColor(np.array([[rgb]], dtype=np.uint8), cv2.COLOR_RGB2LAB)[0, 0]
+        out.append((name, (float(lab[0]) * (100.0 / 255.0), float(lab[1]) - 128.0, float(lab[2]) - 128.0)))
+    return tuple(out)
+
+
+def dominant_color_from_lab(mean_lab: Sequence[float] | None) -> str:
+    """Map calibrated OpenCV 8-bit Lab ``(L_u8, a_u8, b_u8)`` deterministically to a color label."""
+    if mean_lab is None or len(mean_lab) < 3:
+        return "unknown"
+    try:
+        l_u8, a_u8, b_u8 = float(mean_lab[0]), float(mean_lab[1]), float(mean_lab[2])
+    except (TypeError, ValueError):
+        return "unknown"
+    if not (math.isfinite(l_u8) and math.isfinite(a_u8) and math.isfinite(b_u8)):
+        return "unknown"
+    if l_u8 <= 0.0 and abs(a_u8 - 128.0) < 1e-6 and abs(b_u8 - 128.0) < 1e-6:
+        return "unknown"
+    l_star = float(np.clip(l_u8, 0.0, 255.0)) * (100.0 / 255.0)
+    a_star, b_star = a_u8 - 128.0, b_u8 - 128.0
+    chroma = math.hypot(a_star, b_star)
+    if chroma < 10.0:
+        return "black" if l_star < 25.0 else ("white" if l_star > 78.0 else "gray")
+    if l_star < 14.0 and chroma < 18.0:
+        return "black"
+    best_name, best_dist = "unknown", float("inf")
+    for name, (pl, pa, pb) in _color_prototypes_lab():
+        dist = math.sqrt(0.45 * (l_star - pl) ** 2 + (a_star - pa) ** 2 + (b_star - pb) ** 2)
+        if dist < best_dist:
+            best_dist, best_name = dist, name
+    return best_name
+
+
 
 @dataclass(frozen=True)
 class CalibratedViewAdapter:
@@ -148,6 +194,11 @@ class CalibratedViewAdapter:
     already_rectified: bool = False
     camera_role: str = "fixed_world"
     far_plane_is_free_space: bool = False
+    robot_surface_masks: Mapping[tuple[str, str], np.ndarray] | None = None
+    observation_id: str = ""
+    sensor_clock_id: str = ""
+    observation_ns: int | None = None
+    pose_source: str = "calibrated_known"
     _finite_fg_count_cache: int | None = field(default=None, init=False, repr=False, compare=False)
 
     @property
@@ -204,6 +255,11 @@ class CalibratedViewAdapter:
             exclude_mask=self.exclude_mask,
             mount=self.camera_role,
             far_plane_is_free_space=bool(self.far_plane_is_free_space),
+            robot_surface_masks=self.robot_surface_masks,
+            observation_id=str(self.observation_id or ""),
+            sensor_clock_id=str(self.sensor_clock_id or "evidencescene-clock"),
+            observation_ns=self.observation_ns,
+            pose_source=str(self.pose_source or "calibrated_known"),
         )
 
     @classmethod
@@ -226,6 +282,11 @@ class CalibratedViewAdapter:
             already_rectified=True,
             camera_role=str(cf.camera_role),
             far_plane_is_free_space=bool(cf.far_plane_is_free_space),
+            robot_surface_masks=cf.robot_surface_masks,
+            observation_id=str(cf.observation_id or ""),
+            sensor_clock_id=str(cf.sensor_clock_id or ""),
+            observation_ns=cf.observation_ns,
+            pose_source=str(cf.pose_source or "calibrated_known"),
         )
 
     @property
@@ -323,10 +384,21 @@ class EntityMaskHint2D:
     source_id: str = "external_2d_detector"
     entity_id_hint: str | None = None
     confidence: float = 1.0
+    concept_label: str | None = None
+    observed_instance_mask: bool = False
+    mask_derivation: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.camera_id, str) or not self.camera_id.strip():
             raise ValueError("camera_id must be a non-empty string")
+        if self.mask_derivation not in (None, "reconciled_instances", "spatial_prompt", "projected_text_crop"):
+            raise ValueError("Unknown instance mask derivation")
+        if self.mask_derivation and (self.observed_instance_mask or self.mask_bool_hw is None):
+            raise ValueError("Derived mask evidence requires a separate measured mask")
+        if not isinstance(self.observed_instance_mask, bool) or (self.observed_instance_mask and self.mask_bool_hw is None):
+            raise ValueError("observed_instance_mask requires a boolean flag and a measured mask")
+        if self.concept_label is not None and (not isinstance(self.concept_label, str) or not self.concept_label.strip()):
+            raise ValueError("concept_label must be a non-empty string or None")
         if self.mask_bool_hw is None and self.bbox_xyxy is None:
             raise ValueError("EntityMaskHint2D requires either mask_bool_hw or bbox_xyxy")
         if self.bbox_xyxy is not None:
@@ -504,12 +576,22 @@ class ObjectState3D:
     parallax_corrected: bool = False
     support_zone: str = "table"  # "table" | <registered receptacle_id / region_id>
 
+    concept_label: str | None = None
+    part_of: tuple[str, ...] = ()
+    mask_confidence: float | None = None
+    shape_descriptors: Mapping[str, Any] | None = None
+
     def __post_init__(self) -> None:
         if not isinstance(self.entity_id, str) or not self.entity_id.strip():
             raise ValueError("entity_id must be a non-empty string")
         if self.visibility not in ENTITY_VISIBILITY_STATES:
             raise ValueError(f"Invalid visibility {self.visibility!r}")
         object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
+        object.__setattr__(self, "part_of", tuple(str(p) for p in (self.part_of or ())))
+        if self.mask_confidence is not None:
+            object.__setattr__(self, "mask_confidence", round(float(self.mask_confidence), 4))
+        if self.shape_descriptors is not None:
+            object.__setattr__(self, "shape_descriptors", MappingProxyType(dict(self.shape_descriptors)))
         norm_boxes: dict[str, tuple[int, int, int, int]] = {}
         for cid, box in dict(self.projected_bboxes_by_cam or {}).items():
             if len(box) == 4:
@@ -544,6 +626,7 @@ class ObjectState3D:
     def to_dict(self) -> dict[str, Any]:
         return {
             "entity_id": self.entity_id,
+            "concept_label": self.concept_label,
             "obb": self.obb.to_dict(),
             "height": self.height.to_dict(),
             "surface_ref": (
@@ -557,8 +640,12 @@ class ObjectState3D:
             ),
             "voxel_count": int(self.voxel_count),
             "mean_lab": [round(float(v), 3) for v in self.mean_lab],
+            "dominant_color": dominant_color_from_lab(self.mean_lab),
             "supported_by": list(self.supported_by),
             "contained_in": list(self.contained_in),
+            "part_of": list(self.part_of),
+            "mask_confidence": self.mask_confidence,
+            "shape_descriptors": dict(self.shape_descriptors) if self.shape_descriptors is not None else None,
             "visibility": self.visibility,
             "observing_camera_ids": list(self.observing_camera_ids),
             "last_verified_cursor": _cursor_to_dict(self.last_verified_cursor),
@@ -687,4 +774,7 @@ class VolumetricEntityGraphResult:
     latency_ms: float
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     support_planes: tuple[Mapping[str, Any], ...] = ()
+    observed_mask_indices: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
+    entity_mask_indices: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
+    entity_surface_points: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
 

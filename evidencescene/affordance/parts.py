@@ -222,6 +222,70 @@ def project_2d_part_hints_to_3d(
     return out
 
 
+def _detect_directional_handle_lobe(
+    wx: np.ndarray,
+    wy: np.ndarray,
+    zs: np.ndarray,
+    cx: float,
+    cy: float,
+    r_core: float,
+    support_plane_z_m: float,
+) -> ProtrudingHandleGeometry3D | None:
+    """Occlusion-robust directional scan for a thin protruding handle extending off a wider core body."""
+    best_score = 0.0
+    best: ProtrudingHandleGeometry3D | None = None
+    for k in range(16):
+        th = k * (math.pi / 8.0)
+        ux, uy = math.cos(th), math.sin(th)
+        tx, ty = -uy, ux
+        along = wx * ux + wy * uy
+        lat = wx * tx + wy * ty
+        a_min, a_max = float(np.percentile(along, 0.5)), float(np.percentile(along, 99.5))
+        if (a_max - a_min) < 0.075:
+            continue
+        tip = along >= (a_max - 0.018)
+        body = (along >= (a_max - 0.095)) & (along <= (a_max - 0.035))
+        if int(tip.sum()) < 14 or int(body.sum()) < 30:
+            continue
+        t_lo, t_hi = np.percentile(lat[tip], [5, 95])
+        b_lo, b_hi = np.percentile(lat[body], [5, 95])
+        tip_w = float(t_hi - t_lo)
+        body_w = float(b_hi - b_lo)
+        if tip_w > 0.036 or body_w < max(0.075, 2.5 * max(tip_w, 0.010)):
+            continue
+        # A convex corner widens steadily back from its tip. A protruding narrow
+        # feature needs a measured neck behind that tip, before the wider body.
+        stem = (along < a_max - 0.018) & (along >= a_max - 0.032)
+        if int(stem.sum()) < 8:
+            continue
+        stem_lo, stem_hi = np.percentile(lat[stem], [5, 95])
+        if stem_hi - stem_lo > tip_w * 1.5 + 0.003:
+            continue
+        opp = along <= (a_min + 0.018)
+        if int(opp.sum()) >= 10:
+            o_lo, o_hi = np.percentile(lat[opp], [5, 95])
+            opp_w = float(o_hi - o_lo)
+            if opp_w <= 0.042 and opp_w < 1.3 * max(tip_w, 0.010):
+                continue
+        hz = float(np.percentile(zs[tip], 80))
+        if (hz - support_plane_z_m) < 0.020:
+            continue
+        score = (body_w / max(tip_w, 0.010)) * min(1.0, float(tip.sum()) / 24.0)
+        if score > best_score:
+            best_score = score
+            protrusion_len = max(0.018, float(a_max - float(np.percentile(along[body], 75))))
+            best = ProtrudingHandleGeometry3D(
+                core_center_xy_m=(cx, cy),
+                core_radius_m=r_core,
+                handle_center_xyz_m=(float(np.median(wx[tip])), float(np.median(wy[tip])), hz),
+                handle_direction_xy=(float(ux), float(uy)),
+                protrusion_length_m=protrusion_len,
+                handle_width_m=float(np.clip(tip_w, 0.008, 0.045)),
+                is_detected=True,
+            )
+    return best
+
+
 def detect_protruding_handle_geometry(
     zmax: np.ndarray,
     entity_mask: np.ndarray,
@@ -276,6 +340,9 @@ def detect_protruding_handle_geometry(
     peak_excess = float(excess[peak_b])
     min_protrusion = 0.016
     if peak_excess < min_protrusion:
+        fb = _detect_directional_handle_lobe(wx, wy, zs, cx, cy, r_core, support_plane_z_m)
+        if fb is not None:
+            return fb
         return ProtrudingHandleGeometry3D(
             core_center_xy_m=(cx, cy),
             core_radius_m=r_core,
@@ -289,6 +356,9 @@ def detect_protruding_handle_geometry(
     # Check that protrusion is localized (<= 7 angular bins ~ 105 deg, rejecting symmetric rectangular boxes)
     protruding_bins = valid_bins & ((bin_r95 - r_core) >= 0.012)
     if int(protruding_bins.sum()) > 7:
+        fb = _detect_directional_handle_lobe(wx, wy, zs, cx, cy, r_core, support_plane_z_m)
+        if fb is not None:
+            return fb
         return ProtrudingHandleGeometry3D(
             core_center_xy_m=(cx, cy),
             core_radius_m=r_core,
@@ -303,6 +373,9 @@ def detect_protruding_handle_geometry(
     opp_b = (peak_b + n_bins // 2) % n_bins
     opp_excess = float(max(excess[opp_b], excess[(opp_b - 1) % n_bins], excess[(opp_b + 1) % n_bins]))
     if opp_excess >= 0.65 * peak_excess:
+        fb = _detect_directional_handle_lobe(wx, wy, zs, cx, cy, r_core, support_plane_z_m)
+        if fb is not None:
+            return fb
         return ProtrudingHandleGeometry3D(
             core_center_xy_m=(cx, cy),
             core_radius_m=r_core,
@@ -320,7 +393,7 @@ def detect_protruding_handle_geometry(
     lat = np.abs(dx * tx + dy * ty)
     handle_sel = (along >= r_core + 0.005) & (lat <= 0.040)
     if int(handle_sel.sum()) < 4:
-        return None
+        return _detect_directional_handle_lobe(wx, wy, zs, cx, cy, r_core, support_plane_z_m)
 
     hx = float(np.median(wx[handle_sel]))
     hy = float(np.median(wy[handle_sel]))
@@ -328,6 +401,15 @@ def detect_protruding_handle_geometry(
     h_width = float(np.clip(2.0 * np.percentile(lat[handle_sel], 85), 0.008, 0.045))
     protrusion_len = float(np.percentile(along[handle_sel], 95) - r_core)
     is_det = protrusion_len >= min_protrusion and h_width <= 0.042 and (hz - support_plane_z_m) >= 0.020
+    fb = _detect_directional_handle_lobe(wx, wy, zs, cx, cy, r_core, support_plane_z_m)
+    if fb is not None and fb.is_detected:
+        if not is_det:
+            return fb
+        # Compare protrusion aspect ratio (protrusion / width): prefer clearly stronger narrow handle over noisy base corner
+        polar_ratio = protrusion_len / max(h_width, 0.010)
+        dir_ratio = fb.protrusion_length_m / max(fb.handle_width_m, 0.010)
+        if dir_ratio > 1.35 * polar_ratio:
+            return fb
     return ProtrudingHandleGeometry3D(
         core_center_xy_m=(cx, cy),
         core_radius_m=r_core,
@@ -417,7 +499,7 @@ def detect_hollow_rim_geometry(
     dy = wy - cy
     rs = np.hypot(dx, dy)
     r_max = float(np.percentile(rs, 95))
-    if r_max < 0.030:
+    if r_max < 0.028:
         return None
 
     # Normalize radial coordinates per-sector so elliptical vessels (a != b) stay cleanly separated into rim vs interior
@@ -498,9 +580,12 @@ def detect_hollow_rim_geometry(
     # Measure true thin-wall thickness and angular coverage per sector (immune to elliptical aspect ratio!)
     sec_wall_ts: list[float] = []
     rim_sectors_covered = 0
+    rim_sectors_present = 0
     for sid in range(n_sec):
         sm = rim_band & (sec_ids == sid)
         cnt_s = int(np.sum(sm))
+        if cnt_s >= 1:
+            rim_sectors_present += 1
         if cnt_s >= 2:
             rim_sectors_covered += 1
         if cnt_s >= 3:
@@ -513,7 +598,19 @@ def detect_hollow_rim_geometry(
         wall_t = float(np.clip(np.percentile(rs[rim_band], 90) - np.percentile(rs[rim_band], 10), 0.006, 0.030))
     else:
         wall_t = 0.012
-    is_hollow = bool(inner_observed and depression >= 0.014 and r_max >= 0.042 and rim_sectors_covered >= 10)
+    is_hollow = bool(
+        inner_observed
+        and depression >= 0.014
+        and (
+            (r_max >= 0.042 and rim_sectors_covered >= 10)
+            or (
+                r_max >= 0.028
+                and depression >= 0.015
+                and wall_t <= 0.55 * r_max
+                and rim_sectors_present >= 11
+            )
+        )
+    )
     return HollowRimGeometry3D(
         center_xy_m=(cx, cy),
         rim_radius_m=rim_r,
@@ -524,3 +621,90 @@ def detect_hollow_rim_geometry(
         is_hollow=is_hollow,
     )
 
+
+
+def observed_handle_pad_sides(views, masks, center, jaw_axis, width, finger_thickness):
+    """Locate opposing observed surface patches with measured space outside each patch."""
+    center = np.asarray(center, dtype=float)
+    axis = np.asarray(jaw_axis, dtype=float)
+    witnesses = {}
+    occupied_sides = set()
+    radius = .75 * width + finger_thickness + .012
+    bounds = tuple(np.column_stack([center-radius, center+radius]).ravel())
+    for view in views:
+        mask = (masks or {}).get(view.camera_id)
+        roi = view.project_aabb_to_pixel_roi(bounds)
+        if roi is None:
+            continue
+        samples, rr, cc = view.backproject_roi(*roi)
+        offsets = samples-center
+        distances = offsets @ axis
+        inside_pad = np.linalg.norm(offsets-distances[:, None]*axis, axis=1) < .009
+        for side in (-1, 1):
+            distance = side*distances
+            space = inside_pad & (distance > .5*width+.002) & (distance < .5*width+finger_thickness)
+            if space.any():
+                occupied_sides.add(side)
+        if mask is None:
+            continue
+        valid = view.effective_valid_mask()
+        target = mask & valid
+        ys, xs = np.nonzero(target)
+        if not ys.size:
+            continue
+        points = view.backproject_pixels(ys, xs)
+        delta = points - center
+        along = delta @ axis
+        lateral = delta - along[:, None] * axis
+        patch = (np.linalg.norm(lateral, axis=1) <= .012) & (np.abs(along) < width * .75)
+        for side in (-1, 1):
+            outward = side * axis
+            if np.dot(np.asarray(view.camera_position_m) - center, outward) <= 0:
+                continue
+            candidates = np.flatnonzero(patch & (side * along >= width * .24))
+            verified = []
+            for i in candidates:
+                y, x = ys[i], xs[i]
+                if x < 1 or x+1 >= mask.shape[1] or y < 1 or y+1 >= mask.shape[0]:
+                    continue
+                if not (target[y, x-1:x+2].all() and target[y-1:y+2, x].all()):
+                    continue
+                adjacent = view.backproject_pixels(np.array([y,y,y-1,y+1]), np.array([x-1,x+1,x,x]))
+                normal = np.cross(adjacent[1]-adjacent[0], adjacent[3]-adjacent[2])
+                if np.dot(normal, np.asarray(view.camera_position_m)-points[i]) < 0:
+                    normal = -normal
+                if not np.isfinite(normal).all() or np.dot(normal, outward) <= .7 * np.linalg.norm(normal):
+                    continue
+                # Positively observed space at two offsets on the pad side of the return.
+                for offset in (.5*finger_thickness, finger_thickness):
+                    probe = view.project_world_to_pixel(points[i] + offset*outward)
+                    if probe is None:
+                        break
+                    u, v, z = probe
+                    u, v = int(round(u)), int(round(v))
+                    if not (0 <= v < mask.shape[0] and 0 <= u < mask.shape[1] and view.depth_m[v,u] > z+.001
+                            and valid[v,u]):
+                        break
+                else:
+                    verified.append(lateral[i])
+            if len(verified) >= 3:
+                # A single line or isolated silhouette pixels cannot establish a surface patch.
+                offsets = np.asarray(verified)
+                span = np.linalg.svd(offsets-offsets.mean(axis=0), compute_uv=False) / np.sqrt(len(offsets))
+                if span[1] >= .001:
+                    witnesses.setdefault(side, []).append(view.camera_id)
+    return {side: cameras for side, cameras in witnesses.items() if side not in occupied_sides}
+
+
+
+def filter_handle_contact_evidence(proposals, views, masks, direction, width, finger_thickness):
+    witnessed = []
+    receipts = []
+    for proposal in proposals:
+        sides = observed_handle_pad_sides(
+            views, masks, proposal.grasp_xyz_m, (-direction[1], direction[0], 0.), width, finger_thickness,
+        )
+        receipts.append({str(side): cameras for side, cameras in sides.items()})
+        if -1 in sides and 1 in sides:
+            witnessed.append(proposal)
+    return witnessed, {"handle_pad_witnesses_by_candidate": receipts, "handle_pad_candidates_checked": len(proposals), "handle_pad_evidence_missing": bool(proposals) and not bool(witnessed)}

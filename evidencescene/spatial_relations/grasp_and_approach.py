@@ -68,6 +68,8 @@ class GraspApproachMixin:
         exclude_below_z_m: float | None = None,
         unsynced_robots: Sequence[str] = (),
         robot_sync_status: Mapping[str, Any] | None = None,
+        robot_id: str | None = None,
+        effector_id: str | None = None,
     ) -> ApproachClearanceVerdict:
         """Check 3D free-space clearance along a straight approach corridor via ``SpatialSnapshot``.
 
@@ -147,15 +149,39 @@ class GraspApproachMixin:
         u_vec /= np.linalg.norm(u_vec)
         v_vec = np.cross(axis, u_vec)
 
-        # Build held-object self-exclusion volumes (at `start_xyz_m` and for named held/excluded entities)
-        # so depth points of a bottle/cup carried in the gripper NEVER cause 0-step false blocks!
-        effective_held_ids: set[str] = {str(e) for e in held_entity_ids} | {str(e) for e in exclude_entity_ids}
+        # Build held-object self-exclusion volumes (at `start_xyz_m` and for named held/excluded entities).
+        # Derive confirmed held identity EXCLUSIVELY from owner state at the queried cursor & effector;
+        # caller-supplied held_entity_ids / exclude_entity_ids are hypothetical caller exclusions.
         held_lifecycle_ids: set[str] = set()
         if auto_exclude_held_lifecycle:
-            for eid_lc, lc_item in rec.snapshot.entity_lifecycles.items():
-                if lc_item.state == "held_by_effector":
-                    effective_held_ids.add(eid_lc)
-                    held_lifecycle_ids.add(eid_lc)
+            if robot_id is not None:
+                rid_s = str(robot_id or "default")
+                eid_s = str(effector_id or "default")
+                r_st = rec.snapshot.robot_states.get(rid_s)
+                if not isinstance(r_st, Mapping) and rid_s == "default" and len(rec.snapshot.robot_states) == 1:
+                    r_st = next(iter(rec.snapshot.robot_states.values()))
+                if isinstance(r_st, Mapping) and isinstance(r_st.get("effectors"), Mapping):
+                    effs = r_st["effectors"]
+                    e_st = effs.get(eid_s)
+                    if not isinstance(e_st, Mapping) and eid_s == "default" and len(effs) == 1:
+                        e_st = next(iter(effs.values()))
+                    if isinstance(e_st, Mapping) and e_st.get("held_entity_id"):
+                        held_lifecycle_ids.add(str(e_st["held_entity_id"]))
+                else:
+                    for eid_lc, lc_item in rec.snapshot.entity_lifecycles.items():
+                        if lc_item.state != "held_by_effector":
+                            continue
+                        lc_rid = str((lc_item.metrics or {}).get("robot_id") or "default")
+                        if lc_rid == rid_s and (lc_item.effector_id in (None, eid_s)):
+                            held_lifecycle_ids.add(str(eid_lc))
+            else:
+                for eid_lc, lc_item in rec.snapshot.entity_lifecycles.items():
+                    if lc_item.state == "held_by_effector":
+                        held_lifecycle_ids.add(str(eid_lc))
+        caller_excl_ids: set[str] = (
+            {str(e) for e in held_entity_ids} | {str(e) for e in exclude_entity_ids}
+        ) - held_lifecycle_ids
+        effective_held_ids: set[str] = held_lifecycle_ids | caller_excl_ids
 
         excl_boxes: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []  # (center_w, rot_w, half_ext_pad)
         excl_spheres: list[tuple[np.ndarray, float]] = []  # (center_w, radius_m)
@@ -272,6 +298,7 @@ class GraspApproachMixin:
                 live_views=rec.views,
             )
 
+        blocking_witnesses = {}
         for cam in active_cams:
             view = rec.views[cam]
             opt_pts = view.world_to_optical(all_pts)
@@ -330,7 +357,11 @@ class GraspApproachMixin:
                 # 2) Directly above corridor footprint (catches solid pillars seen from overhead
                 #    while rejecting distant foreground occluders like a robot arm along an oblique ray!)
                 above_pillar = xy_dist <= pillar_xy_tol and float(surf_xyz[2]) >= float(p_cur[2]) - 0.015
-                return bool(near_3d or above_pillar)
+                if near_3d or above_pillar:
+                    blocking_witnesses.setdefault(sample_idx, (view, u_px, v_px, surf_xyz, "current_depth",
+                                                            "corridor" if near_3d else "above_footprint"))
+                    return True
+                return False
 
             for idx, sample in enumerate(fs["samples"]):
                 if sample["status"] == "observed_free":
@@ -427,12 +458,18 @@ class GraspApproachMixin:
                         xy_d = float(np.hypot(surf_m[0] - p_cur[0], surf_m[1] - p_cur[1]))
                         if xy_d <= (eff_corridor_radius + 0.012) and float(surf_m[2]) >= float(p_cur[2]) - 0.015:
                             blocked_any[idx] = True
+                            blocking_witnesses.setdefault(idx,(mem_view,u_i,v_i,surf_m,"retained_depth","above_footprint"))
 
         held_meta = {
             "excluded_held_entity_ids": sorted(effective_held_ids),
+            "confirmed_held_entity_ids": sorted(held_lifecycle_ids),
+            "caller_excluded_entity_ids": sorted(caller_excl_ids),
             "excluded_held_hit_count": int(held_hits_ignored),
             "excluded_robot_capsule_hit_count": int(robot_hits_ignored),
             "self_robot_occluded_sample_count": int(np.count_nonzero(robot_occluded_any & (~free_any))),
+            "sampled_start_distance_m":float(dists[0]),
+            "sampled_end_distance_m":float(dists[-1]),
+            "unsampled_terminal_distance_m":max(0.,total_dist-float(dists[-1])),
             "effective_corridor_radius_m": round(eff_corridor_radius, 5),
             "observed_free_far_plane_samples": int(far_plane_free_samples),
             "far_plane_free_space_used": bool(far_plane_free_samples > 0),
@@ -448,8 +485,17 @@ class GraspApproachMixin:
             sl = slice(step_i * n_off, (step_i + 1) * n_off)
             if blocked_any[sl].any():
                 b_local = int(np.argmax(blocked_any[sl]))
-                obs_xyz = tuple(float(v) for v in all_pts[step_i * n_off + b_local])
-                safe_d = max(0.0, float(d) - safety_margin_m)
+                idx = step_i*n_off+b_local
+                hit_view, u_px, v_px, surface, source, predicate = blocking_witnesses[idx]
+                obs_xyz = tuple(float(v) for v in surface)
+                held_meta["first_blocking_sample"] = dict(xyz_m=all_pts[idx].tolist(),path_distance_m=float(d))
+                along = float(np.dot(surface - start, axis))
+                radial = np.asarray(surface) - start - np.clip(along,0.,total_dist)*axis
+                held_meta["first_blocking_surface"] = dict(camera_id=hit_view.camera_id,observation_id=hit_view.observation_id,
+                    pixel_xy=[u_px,v_px],depth_m=float(hit_view.depth_m[v_px,u_px]),world_xyz_m=obs_xyz,
+                    source=source,predicate=predicate,distance_to_requested_segment_m=float(np.linalg.norm(radial)),
+                    within_requested_circular_corridor=bool(0 <= along <= total_dist and np.linalg.norm(radial) <= float(corridor_radius_m)))
+                safe_d = min(max_safe,max(0.0, float(d) - safety_margin_m))
                 return ApproachClearanceVerdict(
                     decision="blocked",
                     start_xyz_m=tuple(float(v) for v in start),
@@ -585,7 +631,7 @@ class GraspApproachMixin:
             start_xyz_m=tuple(float(v) for v in start),
             target_xyz_m=tuple(float(v) for v in target),
             requested_distance_m=total_dist,
-            max_safe_distance_m=total_dist,
+            max_safe_distance_m=max_safe,
             first_obstacle_xyz_m=None,
             scene_cursor=rec.cursor,
             supporting_observations=supporting,

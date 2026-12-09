@@ -10,7 +10,7 @@ import numpy as np
 
 from evidencescene.affordance.types import (
     GRASP_FRAME_CONVENTION,
-    AffordanceProposal,
+    AffordanceProposal, jaw_aperture_fields,
     AffordanceQueryVerdict,
     GraspRejectionTracker,
     HollowRimGeometry3D,
@@ -219,7 +219,8 @@ def _synthesize_rim_pinch_proposals(
         else:
             in_sec = np.zeros((0,), dtype=bool)
 
-        if int(np.sum(in_sec)) < 3:
+        min_sec_pts = 2 if float(hollow.rim_radius_m) < 0.040 else 3
+        if int(np.sum(in_sec)) < min_sec_pts:
             continue
         sec_r = rb_rad[in_sec]
         sec_z = rb_wz[in_sec]
@@ -353,14 +354,14 @@ def _synthesize_rim_pinch_proposals(
         rim_tan = (round(-uy, 6), round(ux, 6), 0.0)
         proposals.append(
             AffordanceProposal(
-                affordance_type="grasp_rim",
+                approach_clearance=app, affordance_type="grasp_rim",
                 target_part="rim",
                 approach_mode="radial_rim",
                 grasp_xyz_m=(round(float(rx), 5), round(float(ry), 5), round(float(safe_z), 5)),
                 safe_top_reference_xyz_m=(round(float(rx), 5), round(float(ry), 5), round(float(loc_rim_z), 5)),
                 pregrasp_xyz_m=(round(pre_xyz[0], 5), round(pre_xyz[1], 5), round(pre_xyz[2], 5)),
                 jaw_yaw_rad=theta,
-                required_jaw_width_m=float(min(eff_max_jaw_m, loc_wall_t + 0.020)),
+                **jaw_aperture_fields(loc_wall_t, loc_wall_t + .006, loc_wall_t + .020, rim_jaw_cap),
                 clearance_m=float(out_clr),
                 table_clearance_m=float(t_clr),
                 score=float(out_clr + rim_boost + ext_boost + prox_bonus),
@@ -602,14 +603,14 @@ def _synthesize_reach_aware_6dof_proposals(
                     p_pose_p = _build_grasp_pose_4x4(pre_p, z_u, x_u)
                     proposals.append(
                         AffordanceProposal(
-                            affordance_type="grasp_body",
+                            approach_clearance=app_p, affordance_type="grasp_body",
                             target_part="body",
                             approach_mode="top_down",
                             grasp_xyz_m=(round(px_m, 5), round(py_m, 5), round(gz_p, 5)),
                             safe_top_reference_xyz_m=(round(px_m, 5), round(py_m, 5), round(loc_top, 5)),
                             pregrasp_xyz_m=(round(pre_p[0], 5), round(pre_p[1], 5), round(pre_p[2], 5)),
                             jaw_yaw_rad=min_yaw,
-                            required_jaw_width_m=float(min(eff_max_jaw_m, loc_w + 0.012)),
+                            **jaw_aperture_fields(loc_w, loc_w + .006, loc_w + .012, eff_max_jaw_m),
                             clearance_m=float(pad_nb_clr),
                             table_clearance_m=float(gz_p - support_z),
                             score=float(pad_nb_clr + 0.28 + ext_scores.get("body", 0.0) * 0.20),
@@ -799,17 +800,16 @@ def _synthesize_reach_aware_6dof_proposals(
                             ortho_bonus = 0.06 if is_ortho_jaw else 0.0
                             center_bonus = 0.04 if is_center_anchor else 0.0
                             obl_pen = 0.0005 * float(obl_deg)
-                            req_jaw_w = float(min(eff_max_jaw_m, min(sel_open_span, max(loc_w_j + 0.012, 0.024))))
                             proposals.append(
                                 AffordanceProposal(
-                                    affordance_type="grasp_body",
+                                    approach_clearance=app_t, affordance_type="grasp_body",
                                     target_part="body",
                                     approach_mode="tilted_6dof",
                                     grasp_xyz_m=(round(ax_c, 5), round(ay_c, 5), round(gz_sel, 5)),
                                     safe_top_reference_xyz_m=(round(ax_c, 5), round(ay_c, 5), round(loc_top_a, 5)),
                                     pregrasp_xyz_m=(round(pre_t[0], 5), round(pre_t[1], 5), round(pre_t[2], 5)),
                                     jaw_yaw_rad=float(math.atan2(x_u[1], x_u[0])),
-                                    required_jaw_width_m=req_jaw_w,
+                                    **jaw_aperture_fields(loc_w_j, loc_w_j + .004, max(loc_w_j + .012, .024), min(sel_open_span, eff_max_jaw_m)),
                                     clearance_m=float(pad_nb_clr),
                                     table_clearance_m=float(gz_sel - support_z),
                                     score=float(
@@ -863,6 +863,7 @@ def _enrich_and_rank_proposals(
     robot_link_capsules_world: Sequence[Any] | None,
     reach_constrained: bool,
     rejections: GraspRejectionTracker,
+    surface_owner: tuple[str, str] | None = None,
 ) -> tuple[list[AffordanceProposal], bool]:
     """Attach right-handed 6-DoF poses, filter neighbor collisions via ClearanceField, and sort deterministically."""
     clearance_checked = False
@@ -895,14 +896,19 @@ def _enrich_and_rank_proposals(
                 )
             bx0, bx1, by0, by1, bz0, bz1 = (float(v) for v in geom.bounds_xyz_m)
             excl_bounds_xyz = (bx0, bx1, by0, by1, min(bz0, float(support_z)), bz1)
+            cf_kwargs: dict[str, Any] = {
+                "field_version": clearance_field_version,
+                "exclude_entity_obb": resolved_obb,
+                "exclude_bounds_xyz": excl_bounds_xyz,
+                "support_plane_z_m": support_z,
+                "support_clearance_margin_m": min(0.012, max(0.004, float(min_support_clearance_m) - 0.002)),
+                "robot_link_capsules_world": robot_link_capsules_world,
+            }
+            if surface_owner is not None:
+                cf_kwargs["surface_owner"] = surface_owner
             cf_results = clearance_field.evaluate_grasp_proposals_clearance(
                 cf_inputs,
-                field_version=clearance_field_version,
-                exclude_entity_obb=resolved_obb,
-                exclude_bounds_xyz=excl_bounds_xyz,
-                support_plane_z_m=support_z,
-                support_clearance_margin_m=min(0.012, max(0.004, float(min_support_clearance_m) - 0.002)),
-                robot_link_capsules_world=robot_link_capsules_world,
+                **cf_kwargs,
             )
             clearance_checked = any(dec != "unchecked" for dec, _ in cf_results)
         else:
@@ -947,7 +953,7 @@ def _enrich_and_rank_proposals(
             )
             enriched.append(
                 AffordanceProposal(
-                    affordance_type=pr.affordance_type,
+                    approach_clearance=pr.approach_clearance, affordance_type=pr.affordance_type,
                     target_part=pr.target_part,
                     approach_mode=pr.approach_mode,
                     grasp_xyz_m=pr.grasp_xyz_m,
@@ -955,6 +961,9 @@ def _enrich_and_rank_proposals(
                     pregrasp_xyz_m=pr.pregrasp_xyz_m,
                     jaw_yaw_rad=pr.jaw_yaw_rad,
                     required_jaw_width_m=pr.required_jaw_width_m,
+                    measured_contact_span_m=pr.measured_contact_span_m,
+                    preferred_open_jaw_width_m=pr.preferred_open_jaw_width_m,
+                    suggested_open_jaw_width_m=pr.suggested_open_jaw_width_m,
                     clearance_m=eff_clr,
                     table_clearance_m=pr.table_clearance_m,
                     score=float(pr.score + nc_bonus),
@@ -1080,7 +1089,7 @@ def _synthesize_planar_push_proposal(
         return None, app
 
     prop = AffordanceProposal(
-        affordance_type="planar_push",
+        approach_clearance=app, affordance_type="planar_push",
         target_part="body",
         approach_mode="side_radial",
         grasp_xyz_m=contact_xyz,
@@ -1255,6 +1264,16 @@ def _resolve_empty_grasp_verdict(
     rej_m = rejections.to_metrics()
     int_m = dict(mode_metrics) if mode_metrics else {}
 
+    handle_approaches = isolation_metrics.get("handle_approach_decisions")
+    if contact_mode == "handle_wrap" and handle_approaches and all(a == "blocked" for a in handle_approaches):
+        return AffordanceQueryVerdict(
+            decision="blocked", reason="all_measured_handle_approaches_blocked", entity_id=entity_id,
+            contact_mode=contact_mode, entity_geometry=geom, hollow_rim=hollow, prior_consistency=prior_verdict,
+            proposals=(), approach_clearance=None, scene_cursor=rec.cursor, supporting_observations=supporting,
+            decision_ns=decision_ns, decision_clock_id=decision_clock_id, freshness_status=fresh_status,
+            metrics={**fresh_metrics, **isolation_metrics, **rej_m},
+        )
+
     # 0. Epistemic fail-closed guard: unobserved approach corridors -> honest "unknown" (never "blocked" or false ungraspable!)
     if saw_approach_unknown and rejections.neighbor_collision == 0:
         u_hint = (
@@ -1404,7 +1423,27 @@ def _resolve_empty_grasp_verdict(
         )
 
     # 3. Forbidden parts excluded all visible graspable regions -> request re-observation
-    if blocked_parts:
+    missing_handle = contact_mode == "handle_wrap" and (handle is None or not handle.is_detected or isolation_metrics.get("handle_pad_evidence_missing"))
+    if blocked_parts or missing_handle:
+        missing = (f"opposing_handle_contact_surfaces_and_pad_space:{entity_id}" if missing_handle else f"unoccluded_safe_part:{entity_id}")
+        camera_id = evaluator._select_mobile_camera_id(rec)
+        viewpoint = (geom.centroid_xyz_m[0], geom.centroid_xyz_m[1], geom.top_z_m + .22)
+        if missing_handle and handle is not None and handle.is_detected:
+            center = np.asarray(handle.handle_center_xyz_m)
+            dx, dy = handle.handle_direction_xy
+            axis = np.asarray([-dy, dx, 0.])
+            witnesses = isolation_metrics.get("handle_pad_witnesses_by_candidate") or [{}]
+            best = max(witnesses, key=len)
+            missing_sides = [side for side in (-1, 1) if str(side) not in best]
+            mobile = [v for v in rec.views.values() if v.camera_role in ("wrist", "eye_in_hand", "mobile", "mobile_wrist")]
+            if mobile and missing_sides:
+                alternatives = [
+                    (float(np.linalg.norm(np.asarray(v.camera_position_m) - point)), v.camera_id, tuple(point))
+                    for side in missing_sides
+                    for point in [center + .22 * side * axis + np.array([0., 0., .035])]
+                    for v in mobile
+                ]
+                _, camera_id, viewpoint = min(alternatives)
         return AffordanceQueryVerdict(
             decision="unknown",
             entity_id=entity_id,
@@ -1419,23 +1458,22 @@ def _resolve_empty_grasp_verdict(
             decision_ns=decision_ns,
             decision_clock_id=decision_clock_id,
             freshness_status=fresh_status,
-            reason=f"no_allowed_graspable_part_visible_given_avoid_parts:{','.join(sorted(blocked_parts))}",
-            missing_evidence=(f"unoccluded_safe_part:{entity_id}",),
+            reason=("opposing_handle_contacts_require_reobservation" if missing_handle else
+                    f"no_allowed_graspable_part_visible_given_avoid_parts:{','.join(sorted(blocked_parts))}"),
+            missing_evidence=(missing,),
             reobservation_hint=ReobservationHint(
-                missing_evidence=(f"unoccluded_safe_part:{entity_id}",),
+                missing_evidence=(missing,),
                 target_entity_id=entity_id,
                 region_id=None,
                 recommended_camera_role="mobile",
-                recommended_camera_id=evaluator._select_mobile_camera_id(rec),
-                recommended_viewpoint_xyz_m=(
-                    geom.centroid_xyz_m[0],
-                    geom.centroid_xyz_m[1],
-                    geom.top_z_m + 0.22,
-                ),
-                reason="No allowed functional part (e.g., handle) is observable from current views; inspect around the object before grasping.",
+                recommended_camera_id=camera_id,
+                recommended_viewpoint_xyz_m=viewpoint,
+                reason=("Observe the opposing contact faces and depth in the outward finger space from a lateral view."
+                        if missing_handle else "No allowed contact part is observable from current views."),
             ),
-            metrics={**fresh_metrics, **prior_verdict.metrics, **int_m, "avoid_parts": sorted(blocked_parts), **rej_m},
-            protruding_handle=handle,
+            metrics={**fresh_metrics, **prior_verdict.metrics, **int_m, **isolation_metrics, "geometric_lobe_detected": bool(handle and handle.is_detected),
+                     "avoid_parts": sorted(blocked_parts), **rej_m},
+            protruding_handle=None if missing_handle else handle,
             tapered_neck=neck,
         )
 

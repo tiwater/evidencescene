@@ -24,6 +24,7 @@ from evidencescene.protocol.frame_wire import (
 )
 from evidencescene.protocol.queries import (
     ClearanceQuery,
+    ContactCandidateBinding,
     ContactCheck,
     ContainmentCheck,
     CorridorQuery,
@@ -93,6 +94,7 @@ from evidencescene.protocol.robot import (
     EffectorSpec,
     EffectorState,
     GripperSpec,
+    ParallelJawPadCalibration,
     ReachCapabilitySpec,
     RobotSpec,
     RobotState,
@@ -117,6 +119,7 @@ __all__ = [
     "ChangeRecord",
     "ClearanceQuery",
     "ClearanceReceipt",
+    "ContactCandidateBinding",
     "ContactCheck",
     "ContactProposalsReceipt",
     "ContainmentCheck",
@@ -147,6 +150,7 @@ __all__ = [
     "PrecisionReceipt",
     "PrismaticFixtureSpec",
     "ReachCapabilitySpec",
+    "ParallelJawPadCalibration",
     "ReanchorFixtureSpec",
     "ReceptacleReceipt",
     "ReceptacleSpec",

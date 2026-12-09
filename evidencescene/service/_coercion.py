@@ -50,11 +50,12 @@ def coerce_frame(raw: Any) -> CalibratedRGBDFrame:
     if isinstance(raw, CalibratedRGBDFrame):
         return raw
     if isinstance(raw, WireFrame):
+        depth = raw.depth_m if raw.depth_m is not None else np.full(raw.rgb_u8.shape[:2], np.nan, dtype=np.float32)
         if raw.world_from_camera_4x4 is not None:
             return CalibratedRGBDFrame(
                 camera_id=raw.camera_id,
                 rgb_u8=raw.rgb_u8,
-                depth_m=raw.depth_m,
+                depth_m=depth,
                 intrinsics_3x3=raw.intrinsics_3x3,
                 world_from_camera_4x4=raw.world_from_camera_4x4,
                 distortion_coeffs=raw.distortion_coeffs,
@@ -63,6 +64,7 @@ def coerce_frame(raw: Any) -> CalibratedRGBDFrame:
                 mount=raw.mount,
                 valid_mask=raw.valid_mask,
                 exclude_mask=raw.exclude_mask,
+                robot_surface_masks=raw.robot_surface_masks,
                 fovy_deg=raw.fovy_deg,
                 aspect=raw.aspect,
                 pose_source=raw.pose_source,
@@ -76,7 +78,7 @@ def coerce_frame(raw: Any) -> CalibratedRGBDFrame:
         return CalibratedRGBDFrame.from_pose_quat(
             camera_id=raw.camera_id,
             rgb_u8=raw.rgb_u8,
-            depth_m=raw.depth_m,
+            depth_m=depth,
             intrinsics_3x3=raw.intrinsics_3x3,
             camera_position_m=raw.camera_position_m,
             camera_quaternion_wxyz=raw.camera_quaternion_wxyz,
@@ -86,6 +88,7 @@ def coerce_frame(raw: Any) -> CalibratedRGBDFrame:
             mount=raw.mount,
             valid_mask=raw.valid_mask,
             exclude_mask=raw.exclude_mask,
+            robot_surface_masks=raw.robot_surface_masks,
             pose_source=raw.pose_source,
             observation_id=raw.observation_id or "",
             sensor_clock_id=raw.sensor_clock_id or "evidencescene-clock",
@@ -139,6 +142,9 @@ def coerce_mask_hint(raw: Any) -> EntityMaskHint2D:
             hint_id=raw.hint_id,
             source_id=raw.source_id,
             entity_id_hint=raw.entity_id_hint,
+            concept_label=raw.concept_label,
+            observed_instance_mask=raw.observed_instance_mask,
+            mask_derivation=raw.mask_derivation,
             confidence=raw.confidence,
         )
     if isinstance(raw, Mapping):
@@ -151,6 +157,9 @@ def coerce_mask_hint(raw: Any) -> EntityMaskHint2D:
             hint_id=str(raw.get("hint_id", "")),
             source_id=str(raw.get("source_id", "external_2d_detector")),
             entity_id_hint=raw.get("entity_id_hint"),
+            concept_label=raw.get("concept_label"),
+            observed_instance_mask=raw.get("observed_instance_mask", False),
+            mask_derivation=raw.get("mask_derivation"),
             confidence=float(raw.get("confidence", 1.0)),
         )
     raise InvalidRequestError(f"Unsupported mask_hint type: {type(raw).__name__}")

@@ -15,6 +15,18 @@ from evidencescene.perception.fast_foundation_stereo import (
     disparity_to_depth_and_valid_mask,
     prepare_stereo_pair_imagenet,
 )
+from evidencescene.perception.multiview_stereo import (
+    MultiViewStereoFrameResult,
+    estimate_multiview_stereo_depth,
+    populate_multiview_stereo_frames,
+)
+from evidencescene.perception.roi_analysis import (
+    analyze_calibrated_roi,
+    compute_reference_similarity,
+    dominant_color_from_lab,
+    extract_surface_keypoints,
+    read_roi_symbols,
+)
 from evidencescene.perception.sam3_segmenter import (
     DEFAULT_SAM3_REPO_ID,
     ConceptDetection,
@@ -38,13 +50,21 @@ __all__ = [
     "ExternalBoxProposal",
     "FastFoundationStereoEstimator",
     "MultiConceptSegmentationResult",
+    "MultiViewStereoFrameResult",
     "SAM3ConceptSegmenter",
     "SAM3TrackedMask",
     "SAM3VideoMaskTracker",
     "StereoDepthResult",
+    "analyze_calibrated_roi",
+    "compute_reference_similarity",
     "disparity_to_depth_and_valid_mask",
+    "dominant_color_from_lab",
+    "estimate_multiview_stereo_depth",
+    "extract_surface_keypoints",
     "fuse_multiview_concept_mask_hints",
+    "populate_multiview_stereo_frames",
     "prepare_stereo_pair_imagenet",
     "prune_sam3_tracker_session",
+    "read_roi_symbols",
     "suppress_cross_concept_splits",
 ]

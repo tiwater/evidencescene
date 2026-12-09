@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 import hashlib
 import math
-from typing import Any
+from typing import Any, Mapping
 
 import numpy as np
 
@@ -109,6 +109,8 @@ class CalibratedCameraObservation:
     already_rectified: bool = False
     far_plane_is_free_space: bool = False
     has_rgb: bool = True
+    observed_entity_masks: Mapping[str, np.ndarray] | None = None
+    robot_surface_masks: Mapping[tuple[str, str], np.ndarray] | None = None
     _finite_fg_count_cache: int | None = field(default=None, init=False, repr=False, compare=False)
     _rot_wc_cache: np.ndarray | None = field(default=None, init=False, repr=False, compare=False)
 

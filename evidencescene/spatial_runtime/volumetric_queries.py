@@ -34,6 +34,26 @@ from evidencescene.volumetric import (
 )
 
 
+def _effector_jaw_pad(snap: Any, robot_id: str | None, effector_id: str | None) -> Any | None:
+    """Return the queried effector's jaw-pad calibration, when the robot spec carries one."""
+    specs = getattr(snap, "robot_specs", None) or {}
+    spec = specs.get(str(robot_id or "default")) if isinstance(specs, Mapping) else None
+    if spec is None:
+        return None
+    effectors = spec.get("effectors") if isinstance(spec, Mapping) else getattr(spec, "effectors", None)
+    if not isinstance(effectors, Mapping) or not effectors:
+        return None
+    eid = str(effector_id) if effector_id else None
+    if eid is None and len(effectors) == 1:
+        eid = next(iter(effectors))
+    effector = effectors.get(eid) if eid is not None else None
+    if effector is None:
+        return None
+    if isinstance(effector, Mapping):
+        return effector.get("jaw_pad_calibration")
+    return getattr(effector, "jaw_pad_calibration", None)
+
+
 class VolumetricQueriesMixin:
     """Mixin for volumetric Pillar 1/2/3 queries over retained multi-view observations."""
 
@@ -62,8 +82,13 @@ class VolumetricQueriesMixin:
                     max_depth_m=float(v.max_depth_m),
                     valid_mask=v.valid_mask,
                     exclude_mask=v.exclude_mask,
+                    robot_surface_masks=v.robot_surface_masks,
                     camera_role=str(getattr(v, "camera_role", "fixed_world")),
                     far_plane_is_free_space=bool(getattr(v, "far_plane_is_free_space", False)),
+                    observation_id=str(getattr(v, "observation_id", "") or ""),
+                    sensor_clock_id=str(getattr(v, "sensor_clock_id", "") or ""),
+                    observation_ns=getattr(v, "observation_ns", None),
+                    pose_source=str(getattr(v, "pose_source", "calibrated_known") or "calibrated_known"),
                 )
             )
         return out
@@ -296,6 +321,75 @@ class VolumetricQueriesMixin:
             }
 
 
+    def _contact_candidate_context(
+        self,
+        binding: Any | None,
+        *,
+        query_cursor: SceneCursor,
+        snap: Any,
+        robot_id: str | None,
+        effector_id: str | None,
+    ) -> dict[str, Any] | None:
+        """Resolve a certified candidate record, or a fail-closed binding error, at ``query_cursor``."""
+        if binding is None:
+            return None
+        if isinstance(binding, Mapping):
+            cid = str(binding.get("candidate_id") or "").strip()
+            raw_cur = binding.get("cursor")
+            bind_eid = binding.get("entity_id")
+        else:
+            cid = str(getattr(binding, "candidate_id", "") or "").strip()
+            raw_cur = getattr(binding, "cursor", None)
+            bind_eid = getattr(binding, "entity_id", None)
+        bind_eid_s = str(bind_eid).strip() if bind_eid else ""
+        ctx: dict[str, Any] = {
+            "requested_candidate_id": cid,
+            "binding_error": None,
+            "binding_unknown_cause": None,
+            "candidate_record": None,
+            "jaw_pad_calibration": _effector_jaw_pad(snap, robot_id, effector_id),
+            "target_entity_id": bind_eid_s,
+        }
+        if not cid or raw_cur is None:
+            ctx["binding_error"] = "contact_candidate_binding_incomplete"
+            ctx["binding_unknown_cause"] = "invalid_contact_candidate_binding"
+            return ctx
+        try:
+            bcur = (
+                raw_cur
+                if isinstance(raw_cur, SceneCursor)
+                else SceneCursor.from_any(raw_cur, default_scene_id=query_cursor.scene_id)
+            )
+        except (TypeError, ValueError, KeyError):
+            ctx["binding_error"] = "contact_candidate_cursor_invalid"
+            ctx["binding_unknown_cause"] = "invalid_contact_candidate_binding"
+            return ctx
+        if (
+            bcur.scene_id != query_cursor.scene_id
+            or int(bcur.epoch) != int(query_cursor.epoch)
+            or int(bcur.revision) != int(query_cursor.revision)
+        ):
+            ctx["binding_error"] = "contact_candidate_cursor_mismatch"
+            ctx["binding_unknown_cause"] = "stale_contact_candidate_cursor"
+            return ctx
+        rec = self._store.lookup_contact_candidate(query_cursor, cid)
+        if rec is None:
+            ctx["binding_error"] = "contact_candidate_not_found_at_cursor"
+            ctx["binding_unknown_cause"] = "invalid_contact_candidate_binding"
+            return ctx
+        rec_eid = str(rec.get("entity_id") or "")
+        ctx["target_entity_id"] = rec_eid
+        if bind_eid_s and bind_eid_s != rec_eid:
+            from evidencescene.volumetric.terminal_contact_clearance import entities_explicitly_linked
+
+            if not entities_explicitly_linked(bind_eid_s, rec_eid, getattr(snap, "entity_states_3d", None)):
+                ctx["binding_error"] = "contact_candidate_entity_id_mismatch"
+                ctx["binding_unknown_cause"] = "invalid_contact_candidate_binding"
+                return ctx
+        ctx["candidate_record"] = rec
+        return ctx
+
+
     def check_swept_clearance(
         self,
         waypoints: Sequence[np.ndarray | Sequence[float]],
@@ -325,6 +419,8 @@ class VolumetricQueriesMixin:
         exclude_goal_radius_m: float = 0.0,
         exclude_target_xyz_m: Sequence[float] | None = None,
         max_robot_camera_skew_ns: int = 100_000_000,
+        proposed_payload_entity_id: str | None = None,
+        contact_candidate: Any | None = None,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
 
@@ -353,7 +449,11 @@ class VolumetricQueriesMixin:
         target_field_version: int | None = None
         lazy_views: list[CalibratedViewAdapter] | None = None
         ephemeral_views: list[CalibratedViewAdapter] | None = None
+        ephemeral_free_history: Mapping[str, tuple[CalibratedViewAdapter, ...]] | None = None
+        ephemeral_hist_inv: Mapping[str, str] | None = None
+        ephemeral_entity_keys: Mapping[str, np.ndarray] | None = None
         cf_voxel_size_m = float(self._clearance_field.voxel_size_m)
+        contact_ctx: dict[str, Any] | None = None
         with self._lock:
             head = self._store.snapshot()
             if expected_cursor is not None:
@@ -401,7 +501,11 @@ class VolumetricQueriesMixin:
                 if auto_exclude_held_lifecycle
                 else []
             )
-            eff_held_ids: list[str] = list(dict.fromkeys([*(str(e) for e in held_entity_ids), *auto_held_ids]))
+            # Operational confirmation derives EXCLUSIVELY from owner state at the queried cursor & effector;
+            # caller-supplied held_entity_ids not held by this effector are hypothetical caller exclusions.
+            eff_held_ids: list[str] = list(dict.fromkeys(auto_held_ids))
+            caller_hypo_held = tuple(str(e) for e in held_entity_ids if str(e) not in eff_held_ids)
+            eff_exclude_ids = tuple(dict.fromkeys([*(str(e) for e in exclude_entity_ids), *caller_hypo_held]))
             waypoints_pos_only = bool(waypoints) and all(np.asarray(wp).shape == (3,) for wp in waypoints)
             resolved_held_obb, resolved_held_obb_frame, auto_held_obb_entity, _, held_resolve_meta = self._resolve_held_obb_locked(
                 snap,
@@ -446,7 +550,99 @@ class VolumetricQueriesMixin:
                         ep_v = self._to_volumetric_views(ret_views)
                         if ep_v:
                             ephemeral_views = ep_v
+                            ephemeral_free_history, ephemeral_hist_inv = self._clearance_field.snapshot_free_history(
+                                target_field_version
+                            )
+                            ephemeral_entity_keys = self._clearance_field.snapshot_entity_voxel_keys(
+                                target_field_version
+                            )
             cur = snap.cursor
+            probe_eff_ctx: dict[str, Any] | None = None
+            if proposed_payload_entity_id:
+                rid_p = str(robot_id or "default")
+                rspecs = getattr(snap, "robot_specs", None) or {}
+                rstates = getattr(snap, "robot_states", None) or {}
+                rspec_p = rspecs.get(rid_p)
+                rstate_p = rstates.get(rid_p)
+                reffs_p = (
+                    rspec_p.get("effectors")
+                    if isinstance(rspec_p, Mapping)
+                    else getattr(rspec_p, "effectors", None)
+                ) if rspec_p is not None else None
+                seffs_p = rstate_p.get("effectors") if isinstance(rstate_p, Mapping) else None
+                eid_p = str(effector_id) if effector_id else None
+                if eid_p is None and isinstance(seffs_p, Mapping) and len(seffs_p) == 1:
+                    eid_p = next(iter(seffs_p.keys()))
+                elif eid_p is None and isinstance(reffs_p, Mapping) and len(reffs_p) == 1:
+                    eid_p = next(iter(reffs_p.keys()))
+                if eid_p is not None:
+                    espec_p = reffs_p.get(eid_p) if isinstance(reffs_p, Mapping) else None
+                    estate_p = seffs_p.get(eid_p) if isinstance(seffs_p, Mapping) else None
+                    if espec_p is not None or estate_p is not None:
+                        pre_cands_p: list[dict[str, Any]] = []
+                        if (
+                            proposed_payload_entity_id is not None
+                            and isinstance(estate_p, Mapping)
+                            and estate_p.get("jaw_width_m") is not None
+                            and estate_p.get("pose_clock_id")
+                            and estate_p.get("pose_timestamp_ns") is not None
+                        ):
+                            cur_jaw_p = float(estate_p["jaw_width_m"])
+                            cur_clk_p = str(estate_p["pose_clock_id"])
+                            cur_ns_p = int(estate_p["pose_timestamp_ns"])
+                            prop_id_s = str(proposed_payload_entity_id)
+                            for p_rev in range(int(cur.revision) - 1, max(-1, int(cur.revision) - 13), -1):
+                                p_snap = self._store.snapshot_at(SceneCursor(cur.scene_id, cur.epoch, p_rev))
+                                if p_snap is None or getattr(p_snap, "cursor_kind", "full_observation") != "full_observation":
+                                    continue
+                                p_st_e = p_snap.entity_states_3d.get(prop_id_s)
+                                if (
+                                    p_st_e is None
+                                    or p_st_e.visibility not in ("verified", "partial")
+                                    or bool((p_st_e.metrics or {}).get("label_ambiguity"))
+                                    or bool(getattr(p_st_e, "is_residual", False))
+                                ):
+                                    continue
+                                p_rs = p_snap.robot_states.get(rid_p)
+                                p_eff = (p_rs.get("effectors") or {}).get(eid_p) if isinstance(p_rs, Mapping) else None
+                                if not isinstance(p_eff, Mapping):
+                                    continue
+                                if (
+                                    p_eff.get("jaw_clock_id") != cur_clk_p
+                                    or p_eff.get("jaw_timestamp_ns") is None
+                                    or int(p_eff["jaw_timestamp_ns"]) >= cur_ns_p
+                                    or p_eff.get("jaw_width_m") is None
+                                ):
+                                    continue
+                                jaw_pre_val = float(p_eff["jaw_width_m"])
+                                if jaw_pre_val < cur_jaw_p + 0.004:
+                                    continue
+                                p_cf_ref = getattr(p_snap, "clearance_field_ref", None)
+                                p_cf_ver = getattr(p_cf_ref, "owner_version", None)
+                                if p_cf_ver is None:
+                                    continue
+                                p_pts_map = self._clearance_field.snapshot_entity_surface_points(int(p_cf_ver))
+                                p_pts_e = p_pts_map.get(prop_id_s)
+                                if p_pts_e is None or len(p_pts_e) < 6:
+                                    continue
+                                p_other_xyz = self._clearance_field.snapshot_non_entity_voxel_xyz(
+                                    prop_id_s, field_version=int(p_cf_ver)
+                                )
+                                pre_cands_p.append(
+                                    {
+                                        "pre_ns": int(p_eff["jaw_timestamp_ns"]),
+                                        "pre_revision": p_rev,
+                                        "jaw_pre_m": jaw_pre_val,
+                                        "target_pre_pts_w": p_pts_e,
+                                        "other_pre_pts_w": p_other_xyz,
+                                    }
+                                )
+                        probe_eff_ctx = {
+                            "effector_spec": espec_p,
+                            "effector_state": estate_p,
+                            "max_skew_ns": int(max_robot_camera_skew_ns),
+                            "preclosure_candidates": tuple(pre_cands_p),
+                        }
             raw_region_mems: list[tuple[str, tuple[float, float, float, float, float, float], Mapping[str, Any]]] = []
             if bool(use_merged_region_memory) and snap.region_interiors:
                 for rid_m, cand_m in snap.region_interiors.items():
@@ -469,6 +665,13 @@ class VolumetricQueriesMixin:
                             max(rm_m + 0.08, fl_m + 0.28),
                         )
                         raw_region_mems.append((str(rid_m), b6, dict(cand_m.views)))
+            contact_ctx = self._contact_candidate_context(
+                contact_candidate,
+                query_cursor=cur,
+                snap=snap,
+                robot_id=robot_id,
+                effector_id=effector_id,
+            )
 
         region_free_memories: list[dict[str, Any]] = []
         for rid_m, b6_m, views_m in raw_region_mems:
@@ -492,9 +695,10 @@ class VolumetricQueriesMixin:
                 resolved_held_obb,
                 cursor=cur,
                 field_version=ep_ver,
+                surface_owner=(robot_id or "default", effector_id) if effector_id else None,
                 step_m=step_m,
                 safety_margin_m=safety_margin_m,
-                exclude_entity_ids=exclude_entity_ids,
+                exclude_entity_ids=eff_exclude_ids,
                 held_entity_ids=eff_held_ids,
                 held_exclusion_radius_m=held_exclusion_radius_m,
                 exclude_initial_held_volume=exclude_initial_held_volume,
@@ -510,6 +714,12 @@ class VolumetricQueriesMixin:
                 region_free_memories=region_free_memories or None,
                 exclude_goal_radius_m=exclude_goal_radius_m,
                 exclude_target_xyz_m=exclude_target_xyz_m,
+                free_history_override=ephemeral_free_history,
+                history_invalidations_override=ephemeral_hist_inv,
+                proposed_payload_entity_id=proposed_payload_entity_id,
+                entity_voxel_keys_override=ephemeral_entity_keys,
+                probe_effector_context=probe_eff_ctx,
+                contact_candidate_context=contact_ctx,
             )
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
@@ -537,9 +747,10 @@ class VolumetricQueriesMixin:
                 resolved_held_obb,
                 cursor=cur,
                 field_version=target_field_version,
+                surface_owner=(robot_id or "default", effector_id) if effector_id else None,
                 step_m=step_m,
                 safety_margin_m=safety_margin_m,
-                exclude_entity_ids=exclude_entity_ids,
+                exclude_entity_ids=eff_exclude_ids,
                 held_entity_ids=eff_held_ids,
                 held_exclusion_radius_m=held_exclusion_radius_m,
                 exclude_initial_held_volume=exclude_initial_held_volume,
@@ -555,6 +766,9 @@ class VolumetricQueriesMixin:
                 region_free_memories=region_free_memories or None,
                 exclude_goal_radius_m=exclude_goal_radius_m,
                 exclude_target_xyz_m=exclude_target_xyz_m,
+                proposed_payload_entity_id=proposed_payload_entity_id,
+                probe_effector_context=probe_eff_ctx,
+                contact_candidate_context=contact_ctx,
             )
             if isinstance(held_obb, str):
                 verdict = _dc_replace(
@@ -952,6 +1166,10 @@ class VolumetricQueriesMixin:
         bbox_px: Sequence[float] | None = None,
         zoom: float = 1.0,
         include_rgb_crop: bool = False,
+        reference_rgb_patch: Any | None = None,
+        reference_lab: Sequence[float] | None = None,
+        read_symbols: bool = False,
+        max_keypoints: int = 12,
         cursor: SceneCursor | Mapping[str, Any] | None = None,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -1009,6 +1227,34 @@ class VolumetricQueriesMixin:
                 "valid_depth_fraction": 0.0,
                 "depth_quantiles_m": None,
                 "entities_in_roi": [],
+                "observability": "unknown",
+                "mean_lab": None,
+                "dominant_color": "unknown",
+                "reference_similarity": None,
+                "surface_keypoints_2d": [],
+                "surface_keypoints_3d_m": [],
+                "keypoints_status": "unknown",
+                "symbol_readout": None,
+                "shape_descriptors": {
+                    "status": "unknown",
+                    "reason": "camera_not_available",
+                    "source_camera_id": cid,
+                    "area_px": 0,
+                    "perimeter_px": None,
+                    "convex_hull_area_px": None,
+                    "convex_hull_perimeter_px": None,
+                    "solidity": None,
+                    "circularity": None,
+                    "compactness": None,
+                    "convexity": None,
+                    "extent": None,
+                    "aspect_ratio_2d": None,
+                    "approx_vertex_count": None,
+                    "convex_hull_vertex_count": None,
+                    "concavity_defect_count": None,
+                    "is_recessed_aperture": False,
+                    "mask_confidence": None,
+                },
                 "rgb_png_b64": None,
                 "latency_ms": round((time.perf_counter() - t0) * 1000.0, 4),
             }
@@ -1094,19 +1340,59 @@ class VolumetricQueriesMixin:
             ent_area = float(max(1, (eu1 - eu0) * (ev1 - ev0)))
             obb_s = getattr(st_s, "obb", None)
             metrics_s = getattr(st_s, "metrics", None) or {}
+            mean_lab_s = getattr(st_s, "mean_lab", None)
+            from evidencescene.volumetric.graph_types import dominant_color_from_lab
             entities_in_roi.append(
                 {
                     "entity_id": str(eid_s),
+                    "concept_label": st_s.concept_label,
                     "bbox_px": [eu0, ev0, eu1, ev1],
                     "roi_overlap_fraction": round(inter_area / roi_area, 4),
                     "entity_overlap_fraction": round(inter_area / ent_area, 4),
                     "center_xyz_m": [round(float(v), 5) for v in obb_s.center_xyz_m] if obb_s is not None else None,
                     "extents_xyz_m": [round(float(v), 5) for v in obb_s.extents_xyz_m] if obb_s is not None else None,
+                    "mean_lab": [round(float(v), 3) for v in mean_lab_s] if mean_lab_s is not None else None,
+                    "dominant_color": dominant_color_from_lab(mean_lab_s),
+                    "part_of": list(getattr(st_s, "part_of", ()) or ()),
+                    "mask_confidence": getattr(st_s, "mask_confidence", None),
+                    "shape_descriptors": (
+                        dict(st_s.shape_descriptors)
+                        if getattr(st_s, "shape_descriptors", None) is not None
+                        else None
+                    ),
                     "visibility": str(getattr(st_s, "visibility", "unknown")),
                     "label_ambiguity": bool(metrics_s.get("label_ambiguity", False)),
                 }
             )
         entities_in_roi.sort(key=lambda item: (-float(item["roi_overlap_fraction"]), item["entity_id"]))
+
+        from evidencescene.perception.roi_analysis import analyze_calibrated_roi
+        from evidencescene.volumetric.shape_descriptors import compute_roi_shape_descriptors
+
+        roi_analysis = analyze_calibrated_roi(
+            view,
+            u0=u0,
+            v0=v0,
+            u1=u1,
+            v1=v1,
+            valid_roi=valid_roi,
+            valid_depth_fraction=valid_frac,
+            reference_rgb_patch=reference_rgb_patch,
+            reference_lab=reference_lab,
+            read_symbols=bool(read_symbols),
+            max_keypoints=int(max_keypoints),
+        )
+        roi_shape_descriptors = compute_roi_shape_descriptors(
+            view,
+            u0=u0,
+            v0=v0,
+            u1=u1,
+            v1=v1,
+            valid_roi=valid_roi,
+            observability=roi_analysis["observability"],
+            entities_in_roi=entities_in_roi,
+            entity_states_3d=getattr(snap, "entity_states_3d", None),
+        )
 
         rgb_png_b64: str | None = None
         if include_rgb_crop and getattr(view, "rgb", None) is not None:
@@ -1135,6 +1421,15 @@ class VolumetricQueriesMixin:
             "valid_depth_fraction": round(valid_frac, 4),
             "depth_quantiles_m": quantiles,
             "entities_in_roi": entities_in_roi,
+            "observability": roi_analysis["observability"],
+            "mean_lab": roi_analysis["mean_lab"],
+            "dominant_color": roi_analysis["dominant_color"],
+            "reference_similarity": roi_analysis["reference_similarity"],
+            "surface_keypoints_2d": roi_analysis["surface_keypoints_2d"],
+            "surface_keypoints_3d_m": roi_analysis["surface_keypoints_3d_m"],
+            "keypoints_status": roi_analysis["keypoints_status"],
+            "symbol_readout": roi_analysis["symbol_readout"],
+            "shape_descriptors": roi_shape_descriptors,
             "rgb_png_b64": rgb_png_b64,
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 4),
         }

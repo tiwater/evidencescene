@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import hashlib
+import json
 import math
 from typing import Any
 
@@ -105,6 +107,13 @@ def _build_grasp_pose_4x4(
     return tuple(tuple(round(float(v), 6) for v in row) for row in T)
 
 
+def jaw_aperture_fields(span_m, minimum_m, preferred_m, limit_m):
+    """Separate geometric span, fitting gate, preferred approach opening, and bounded suggestion."""
+    suggested = min(float(preferred_m), float(limit_m)) if minimum_m <= limit_m else None
+    return {"measured_contact_span_m": float(span_m), "required_jaw_width_m": float(minimum_m),
+            "preferred_open_jaw_width_m": float(preferred_m), "suggested_open_jaw_width_m": suggested}
+
+
 @dataclass(frozen=True)
 class AffordanceProposal:
     affordance_type: str
@@ -140,6 +149,12 @@ class AffordanceProposal:
     wall_thickness_m: float | None = None
     rim_tangent_xyz: tuple[float, float, float] | None = None
     radial_inward_normal_xyz: tuple[float, float, float] | None = None
+
+    approach_clearance: ApproachClearanceVerdict | None = None
+    measured_contact_span_m: float | None = None
+    preferred_open_jaw_width_m: float | None = None
+    suggested_open_jaw_width_m: float | None = None
+    candidate_id: str | None = None
 
     def __post_init__(self) -> None:
         if not math.isfinite(float(self.jaw_yaw_rad)):
@@ -183,6 +198,52 @@ class AffordanceProposal:
 
 
 
+def compute_contact_candidate_id(
+    scene_cursor: SceneCursor | dict[str, Any],
+    entity_id: str,
+    candidate: AffordanceProposal | dict[str, Any],
+) -> str:
+    """Compute canonical deterministic SHA-256 ``candidate_id`` bound to ``scene_cursor`` & ``entity_id``."""
+    cur_d = (
+        {"scene_id": scene_cursor.scene_id, "epoch": int(scene_cursor.epoch), "revision": int(scene_cursor.revision)}
+        if isinstance(scene_cursor, SceneCursor)
+        else {
+            "scene_id": str(scene_cursor["scene_id"]),
+            "epoch": int(scene_cursor["epoch"]),
+            "revision": int(scene_cursor["revision"]),
+        }
+    )
+    if isinstance(candidate, dict):
+        identity = [
+            cur_d,
+            str(entity_id),
+            candidate["affordance_type"],
+            candidate["target_part"],
+            candidate["grasp_xyz_m"],
+            candidate["pregrasp_xyz_m"],
+            candidate["approach_mode"],
+            candidate["grasp_pose_4x4"],
+            candidate["pregrasp_pose_4x4"],
+            candidate["jaw_yaw_rad"],
+            candidate["required_jaw_width_m"],
+        ]
+    else:
+        identity = [
+            cur_d,
+            str(entity_id),
+            candidate.affordance_type,
+            candidate.target_part,
+            candidate.grasp_xyz_m,
+            candidate.pregrasp_xyz_m,
+            candidate.approach_mode,
+            candidate.grasp_pose_4x4,
+            candidate.pregrasp_pose_4x4,
+            candidate.jaw_yaw_rad,
+            candidate.required_jaw_width_m,
+        ]
+    return hashlib.sha256(json.dumps(identity, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
 @dataclass(frozen=True)
 class AffordanceQueryVerdict:
     decision: str  # "ready" | "blocked" | "unknown" | "unavailable" | "insufficient_grasp_geometry" | "unreachable"
@@ -213,7 +274,14 @@ class AffordanceQueryVerdict:
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
-        out["best_proposal"] = asdict(self.proposals[0]) if self.proposals else None
+        for candidate in out["proposals"]:
+            key = candidate.get("candidate_id") or compute_contact_candidate_id(out["scene_cursor"], self.entity_id, candidate)
+            candidate["candidate_id"] = key
+            if candidate["approach_clearance"] is not None:
+                candidate["approach_clearance"]["candidate_id"] = key
+        out["best_proposal"] = out["proposals"][0] if self.proposals else None
+        if self.proposals:
+            out["approach_clearance"] = out["best_proposal"]["approach_clearance"]
         return out
 
 

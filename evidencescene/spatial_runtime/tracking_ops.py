@@ -317,6 +317,43 @@ class TrackingVoMixin:
                 self._require_cursor(head, req_cursor)
                 prev = head.entity_lifecycles.get(eid)
                 prev_st = head.entity_states_3d.get(eid)
+                holders: set[tuple[str, str]] = set()
+                for cur_rid, raw_st in (head.robot_states or {}).items():
+                    if not isinstance(raw_st, Mapping):
+                        continue
+                    cur_effs = raw_st.get("effectors")
+                    if not isinstance(cur_effs, Mapping):
+                        continue
+                    for ceid, cest in cur_effs.items():
+                        if isinstance(cest, Mapping) and cest.get("held_entity_id") == eid:
+                            holders.add((str(cur_rid), str(ceid)))
+                if not holders and prev is not None and prev.state == "held_by_effector":
+                    prev_rid = str((prev.metrics or {}).get("robot_id") or "default")
+                    prev_eid = str(prev.effector_id) if prev.effector_id is not None else "default"
+                    holders.add((prev_rid, prev_eid))
+                req_rid = str(robot_id) if robot_id is not None else None
+                req_eid = str(effector_id) if effector_id is not None else None
+                if holders and (req_rid is not None or req_eid is not None):
+                    owner_match = any(
+                        (req_rid is None or h_rid == req_rid) and (req_eid is None or h_eid == req_eid)
+                        for h_rid, h_eid in holders
+                    )
+                    if not owner_match:
+                        h_list = sorted(holders)
+                        raise RevisionConflict(
+                            f"Cannot release entity {eid!r} from ({req_rid or '*'}, {req_eid or '*'}): "
+                            f"currently held by ({h_list[0][0]!r}, {h_list[0][1]!r})",
+                            cursor=head.cursor,
+                            details={
+                                "reason": "release_owner_mismatch",
+                                "entity_id": eid,
+                                "requested_robot_id": req_rid,
+                                "requested_effector_id": req_eid,
+                                "holder_robot_id": h_list[0][0],
+                                "holder_effector_id": h_list[0][1],
+                                "holders": [[r, e] for r, e in h_list],
+                            },
+                        )
                 if release_xyz_m is not None:
                     arr = np.asarray(release_xyz_m, dtype=np.float64).reshape(3)
                     rel_xyz: tuple[float, float, float] | None = (float(arr[0]), float(arr[1]), float(arr[2]))
@@ -507,7 +544,7 @@ class TrackingVoMixin:
         clock_id: str | None = None,
         observation_ns: int | None = None,
         entity_ids: Sequence[str] | None = None,
-        effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
+        effector_poses_world: Mapping[str | tuple[str, str], np.ndarray | Sequence[float]] | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
         robot_state: Any | None = None,
         detect_intruders: bool = True,
@@ -846,7 +883,7 @@ class TrackingVoMixin:
         clock_id: str | None = None,
         observation_ns: int | None = None,
         entity_ids: Sequence[str] | None = None,
-        effector_poses_world: Mapping[str, np.ndarray | Sequence[float]] | None = None,
+        effector_poses_world: Mapping[str | tuple[str, str], np.ndarray | Sequence[float]] | None = None,
         robot_link_capsules_world: Sequence[Capsule3D | Mapping[str, Any]] | None = None,
         robot_state: Any | None = None,
         roi_radius_m: float = 0.18,

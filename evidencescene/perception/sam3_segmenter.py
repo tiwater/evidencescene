@@ -94,6 +94,9 @@ class MultiConceptSegmentationResult:
                     mask_bool_hw=np.ascontiguousarray(det.mask_bool_hw, dtype=np.bool_),
                     bbox_xyxy=det.bbox_xyxy,
                     entity_id_hint=eid,
+                    concept_label=base_lbl or None,
+                    observed_instance_mask=det.source == "sam3_text",
+                    mask_derivation={"sam3_hybrid_promoted": "reconciled_instances", "sam3_box_prompt": "spatial_prompt"}.get(det.source),
                     hint_id=f"{det.source}:{base_lbl}:{idx}",
                     source_id=str(source_id),
                     confidence=float(det.score),
@@ -567,6 +570,25 @@ class SAM3ConceptSegmenter:
     def device(self) -> str:
         return self._device
 
+    def close(self) -> None:
+        """Release loaded SAM 3 weights and CUDA cache deterministically."""
+        was_cuda = str(self._device).startswith("cuda")
+        self._model = None
+        self._processor = None
+        self._device = "unloaded"
+        self._torch_dtype = None
+        import gc
+        import sys
+
+        gc.collect()
+        if was_cuda and "torch" in sys.modules:
+            try:
+                torch_mod = sys.modules["torch"]
+                if torch_mod.cuda.is_initialized():
+                    torch_mod.cuda.empty_cache()
+            except Exception:
+                pass
+
     def segment_text(
         self,
         image_rgb: np.ndarray | Any,
@@ -1017,10 +1039,109 @@ def _backproject_mask_centroid_world(
     return (float(med[0]), float(med[1]), float(med[2]))
 
 
+def _reobserve_single_view_labels(frames, hints, segment_text, threshold, *, enclosing=None):
+    """Re-segment real peer RGB in projected ROIs; the resulting identity is conditional."""
+    from evidencescene.volumetric.geometry_ops import depth_consistent_mask_projection
+    from evidencescene.volumetric.graph_types import CalibratedViewAdapter, EntityMaskHint2D
+
+    labels = {}
+    for hint in hints:
+        if hint.concept_label:
+            labels.setdefault(hint.concept_label, []).append(hint)
+    recovered = []
+    enclosing_confirmed = False
+    peer_centers = []
+    views = {}
+    for label, detections in labels.items():
+        if len(detections) != 1 or not detections[0].observed_instance_mask:
+            continue
+        anchor = detections[0]
+        source = frames[anchor.camera_id]
+        for cid, peer in frames.items():
+            if cid == anchor.camera_id or getattr(peer, "rgb_u8", None) is None:
+                continue
+            if (not getattr(source, "sensor_clock_id", None) or source.sensor_clock_id != getattr(peer, "sensor_clock_id", None)
+                    or source.observation_ns is None or source.observation_ns != getattr(peer, "observation_ns", None)):
+                continue
+            for key, frame in ((anchor.camera_id, source), (cid, peer)):
+                if key not in views:
+                    views[key] = CalibratedViewAdapter.from_calibrated_frame(frame)
+            src, dst = views[anchor.camera_id], views[cid]
+            if np.linalg.norm(src.world_from_camera_4x4[:3,3] - dst.world_from_camera_4x4[:3,3]) < .02:
+                continue
+            y, x, total = depth_consistent_mask_projection(src, anchor.mask_bool_hw, dst)
+            if len(x) < max(24, .15*total) or len(np.unique(y*dst.depth_m.shape[1]+x)) < 16:
+                continue
+            h, w = dst.depth_m.shape
+            extent_px = max(np.ptp(x), np.ptp(y))
+            sides = [int(min(h, w, max(96, 2 * extent_px)))]
+            if enclosing is None:
+                sides.append(int(min(h, w, max(32, 1.5 * extent_px))))
+            accepted = []
+            for side in dict.fromkeys(sides):
+                if side >= min(h,w) or np.ptp(x) >= side or np.ptp(y) >= side:
+                    continue
+                x0 = int(np.clip((x.min()+x.max()-side)//2, 0, w-side))
+                y0 = int(np.clip((y.min()+y.max()-side)//2, 0, h-side))
+                result = segment_text(dst.rgb_u8[y0:y0+side, x0:x0+side], label, threshold=threshold)
+                if enclosing is not None and len(result.detections) > 1:
+                    # Competing instances in the independent crop contradict a unique identity.
+                    return []
+                accepted = []
+                for detection in result.detections:
+                    footprint = np.asarray(detection.mask_bool_hw, dtype=bool)
+                    if footprint.shape != (side, side) or detection.score < threshold:
+                        continue
+                    mask = np.zeros((h,w), dtype=bool)
+                    mask[y0:y0+side, x0:x0+side] = footprint
+                    if np.mean(mask[y,x]) < (.80 if enclosing is not None else .85):
+                        continue
+                    ry, rx, back_total = depth_consistent_mask_projection(dst, mask, src)
+                    extent = enclosing.mask_bool_hw if enclosing is not None else anchor.mask_bool_hw
+                    if len(rx) < max(24, (.10 if enclosing is not None else .15)*back_total) or np.mean(extent[ry,rx]) < .85:
+                        continue
+                    accepted.append(EntityMaskHint2D(
+                        camera_id=cid, mask_bool_hw=mask, entity_id_hint=anchor.entity_id_hint, concept_label=label,
+                        hint_id=f"projected_text_crop:{anchor.camera_id}:{cid}:{label}", source_id="cross_view_text_crop",
+                        mask_derivation="projected_text_crop", confidence=float(detection.score),
+                    ))
+                if accepted:
+                    break
+            if len(accepted) == 1:
+                if enclosing is not None and any(
+                    np.linalg.norm(dst.world_from_camera_4x4[:3, 3] - other) < .02 for other in peer_centers
+                ):
+                    continue
+                recovered.extend(accepted)
+                peer_centers.append(dst.world_from_camera_4x4[:3, 3])
+                if enclosing is not None:
+                    outside_core = enclosing.mask_bool_hw & ~anchor.mask_bool_hw
+                    ey, ex, _ = depth_consistent_mask_projection(src, outside_core, dst)
+                    footprint = accepted[0].mask_bool_hw & dst.effective_valid_mask()
+                    smooth = footprint.copy()
+                    for axis in (0, 1):
+                        back = np.roll(footprint, 1, axis=axis)
+                        jump = (footprint & back & (np.abs(dst.depth_m - np.roll(dst.depth_m, 1, axis=axis))
+                                                   > .012))
+                        smooth &= ~(jump | np.roll(jump, -1, axis=axis))
+                    components, _ = ndimage.label(smooth)
+                    core_component = np.bincount(components[y, x])[1:]
+                    if not len(core_component):
+                        continue
+                    component = 1 + int(np.argmax(core_component))
+                    if (len(ex) >= 24 and np.mean(components[y,x] == component) >= .80
+                            and np.mean(components[ey,ex] == component) >= .60):
+                        enclosing_confirmed = True
+    if enclosing is not None and (len(recovered) < 2 or not enclosing_confirmed):
+        return []
+    return recovered
+
+
 def fuse_multiview_concept_mask_hints(
     frames: Sequence[Any],
     seg_results_by_camera: Mapping[str, MultiConceptSegmentationResult],
     *,
+    segment_text=None,
     primary_threshold: float = 0.35,
     consensus_min_score: float = 0.14,
     min_consensus_views: int = 2,
@@ -1135,11 +1256,37 @@ def fuse_multiview_concept_mask_hints(
                         mask_bool_hw=np.ascontiguousarray(det_c.mask_bool_hw, dtype=np.bool_),
                         bbox_xyxy=det_c.bbox_xyxy,
                         entity_id_hint=eid,
+                        concept_label=base_lbl or None,
+                        observed_instance_mask=det_c.source == "sam3_text",
+                        mask_derivation={"sam3_hybrid_promoted": "reconciled_instances", "sam3_box_prompt": "spatial_prompt"}.get(det_c.source),
                         hint_id=f"sam3_multiview_consensus:{base_lbl}:{idx_c}",
                         source_id=f"{source_id}_multiview_consensus",
                         confidence=round(float(combined_prob), 4),
                     )
                 )
+    if callable(segment_text):
+        hints.extend(_reobserve_single_view_labels(frame_by_cam, hints, segment_text, primary_threshold))
+        # Two nested full-view masks of the same label can be alternate segmentations.
+        # Keep the measured core only when two peers re-detect it and at least one also
+        # sees the same instance beyond the core. A silhouette alone cannot resolve it.
+        groups = {}
+        for hint in hints:
+            if hint.concept_label:
+                groups.setdefault(hint.concept_label, []).append(hint)
+        for group in groups.values():
+            if len(group) != 2 or not all(h.observed_instance_mask for h in group):
+                continue
+            core, outer = sorted(group, key=lambda h: np.count_nonzero(h.mask_bool_hw))
+            if core.camera_id != outer.camera_id or core.mask_bool_hw.shape != outer.mask_bool_hw.shape:
+                continue
+            if np.any(core.mask_bool_hw & ~outer.mask_bool_hw) or not np.any(outer.mask_bool_hw & ~core.mask_bool_hw):
+                continue
+            # Reuse the label's stable detector ID when emitting the corroborated footprint.
+            anchor = replace(core, entity_id_hint=group[0].entity_id_hint)
+            peers = _reobserve_single_view_labels(frame_by_cam, [anchor], segment_text, primary_threshold, enclosing=outer)
+            if peers:
+                hints = [h for h in hints if h is not core and h is not outer]
+                hints.extend([anchor, *peers])
     return hints
 
 

@@ -581,11 +581,93 @@ class ContinuityMixin:
         return verdict
 
 
+    def _observed_patch_comotion(self, before, after, entity_id, robot_id, effector_id):
+        """Compare independently reidentified RGB-D patch points in measured effector coordinates."""
+        import cv2
+
+        if before is None or after is None or before.cursor.epoch != after.cursor.epoch or before.cursor.revision >= after.cursor.revision:
+            return "unknown", "ordered_observation_pair_required", {}
+        bound = before.snapshot.bound_entities.get(entity_id)
+        if bound is None:
+            state = before.snapshot.entity_states_3d.get(entity_id)
+            seed = state.metrics.get("observed_mask_patch") if state is not None else None
+            if (seed and seed["cursor"] == before.cursor.to_dict() and seed["patch_radius"] >= self.patch_radius
+                    and not state.metrics.get("label_ambiguity") and state.visibility == "verified"):
+                bound = self._build_bound_entity_from_views(
+                    entity_id, seed["camera_id"], tuple(seed["pixel_uv"]), before.views, before.supporting,
+                )
+        if bound is None or not bound.has_rgb:
+            return "unknown", "bound_rgbd_surface_patch_required", {}
+        template = np.ascontiguousarray(bound.patch_rgb)
+        if template.size == 0 or np.max(np.std(template, axis=(0, 1))) <= self.color_tolerance:
+            return "unknown", "surface_patch_has_insufficient_texture", {}
+        # A template spanning an object boundary could identify its background instead.
+        if not np.isfinite(bound.patch_depth_m).all() or np.ptp(bound.patch_depth_m) > self.depth_tolerance_m:
+            return "unknown", "surface_patch_spans_depth_boundary", {}
+        points = []
+        poses = []
+        observations = []
+        for record in (before, after):
+            view = record.views.get(bound.camera_id)
+            if view is None or not view.has_rgb:
+                return "unknown", "bound_camera_observation_missing", {}
+            state = record.snapshot.entity_states_3d.get(entity_id)
+            if state is not None and (state.visibility not in ("verified", "partial") or state.metrics.get("label_ambiguity")):
+                return "unknown", "target_occluded_or_ambiguous", {}
+            robot = record.snapshot.robot_states.get(robot_id) or {}
+            eff = (robot.get("effectors") or {}).get(effector_id) or {}
+            pose = eff.get("pose_se3")
+            if (pose is None or not view.sensor_clock_id or view.observation_ns is None
+                    or eff.get("pose_clock_id") != view.sensor_clock_id or eff.get("pose_timestamp_ns") != view.observation_ns):
+                return "unknown", "synchronized_effector_pose_required", {}
+            if view.rgb.shape[0] < template.shape[0] or view.rgb.shape[1] < template.shape[1]:
+                return "unknown", "surface_patch_outside_image", {}
+            scores = cv2.matchTemplate(np.ascontiguousarray(view.rgb), template, cv2.TM_SQDIFF)
+            pixel_rms = np.sqrt(np.maximum(scores, 0) / template.size)
+            hits = np.argwhere(pixel_rms <= self.color_tolerance)
+            if len(hits) != 1:
+                return "unknown", "surface_patch_missing_or_not_unique", {}
+            y, x = map(int, hits[0])
+            h, w = template.shape[:2]
+            region = np.s_[y:y + h, x:x + w]
+            depth = view.depth_m[region]
+            if not view.effective_valid_mask()[region].all() or np.ptp(depth) > self.depth_tolerance_m:
+                return "unknown", "surface_patch_depth_unobservable", {}
+            yy, xx = np.indices((h, w))
+            points.append(view.backproject_pixels(yy.ravel() + y, xx.ravel() + x))
+            transform = np.asarray(pose, dtype=np.float64).reshape(4, 4)
+            rotation = transform[:3, :3]
+            if (not np.allclose(rotation.T @ rotation, np.eye(3), atol=1e-3)
+                    or not np.isclose(np.linalg.det(rotation), 1., atol=1e-3)
+                    or not np.allclose(transform[3], [0., 0., 0., 1.], atol=1e-6)):
+                return "unknown", "invalid_effector_transform", {}
+            poses.append(transform)
+            observations.append((view.sensor_clock_id, view.observation_id, view.observation_ns))
+        if (observations[0][0] != observations[1][0] or observations[0][1] == observations[1][1]
+                or observations[0][2] >= observations[1][2]):
+            return "unknown", "independent_ordered_exposures_required", {}
+        relative = (points[0] - poses[0][:3, 3]) @ poses[0][:3, :3]
+        expected = relative @ poses[1][:3, :3].T + poses[1][:3, 3]
+        expected_motion = float(np.median(np.linalg.norm(expected - points[0], axis=1)))
+        residual = float(np.max(np.linalg.norm(expected - points[1], axis=1)))
+        metrics = {"expected_surface_motion_m": expected_motion, "max_patch_motion_residual_m": residual,
+                   "observation_ids": [o[1] for o in observations], "camera_id": bound.camera_id}
+        if expected_motion <= 3 * self.depth_tolerance_m:
+            return "unknown", "reference_motion_below_resolution", metrics
+        if residual <= self.depth_tolerance_m:
+            return "yes", "bound_surface_comotion_observed", metrics
+        if residual >= 3 * self.depth_tolerance_m:
+            return "no", "bound_surface_diverged_from_reference", metrics
+        return "unknown", "relative_surface_motion_indeterminate", metrics
+
     def assess_grasp_retention(
         self,
         entity_id: str,
         *,
         reference_id: str,
+        require_observed_comotion: bool = False,
+        robot_id: str = "default",
+        effector_id: str | None = None,
         reference_pose_xyz_m: tuple[float, float, float] | None = None,
         region_id: str | None = None,
         cursor: SceneCursor | None = None,
@@ -600,6 +682,11 @@ class ContinuityMixin:
         (``separated == "no"`` -> ``retained == "yes"``, ``separated == "yes"`` -> ``retained == "no"``,
         while ``"unknown"`` and ``"unavailable"`` stay unchanged).
         """
+        if require_observed_comotion:
+            after = self._resolve_record(cursor)
+            robot = after.snapshot.robot_states.get(robot_id, {}) if after else {}
+            pose = (robot.get("effectors", {}).get(effector_id or reference_id, {}) or {}).get("pose_se3")
+            reference_pose_xyz_m = tuple(np.asarray(pose)[:3, 3]) if pose is not None else None
         sep = self.assess_entity_separation(
             entity_id,
             reference_id=reference_id,
@@ -616,6 +703,21 @@ class ContinuityMixin:
             "yes": "object_surface_retained_within_reference_envelope",
             "no": "object_not_present_in_reference_envelope_free_space_measured",
         }.get(mapped, sep.reason)
+        metrics = dict(sep.metrics)
+        missing = sep.missing_evidence
+        if require_observed_comotion:
+            before = self._resolve_record(compare_against_cursor) if compare_against_cursor is not None else None
+            if sep.freshness_status == "fresh":
+                motion, motion_reason, measured = self._observed_patch_comotion(
+                    before, after, entity_id, robot_id, effector_id or reference_id,
+                )
+                metrics.update(measured)
+                metrics["observed_comotion"] = motion
+                # Both a target-specific observation and an occupied effector envelope are required.
+                if motion != "yes" or mapped == "yes":
+                    mapped, reason = motion, motion_reason
+                if mapped == "unknown":
+                    missing = tuple(dict.fromkeys((*missing, reason)))
         return SpatialRelationVerdict(
             relation="retained_by_reference",
             decision=mapped,
@@ -627,8 +729,8 @@ class ContinuityMixin:
             decision_clock_id=sep.decision_clock_id,
             freshness_status=sep.freshness_status,
             reason=reason,
-            metrics=sep.metrics,
-            missing_evidence=sep.missing_evidence,
+            metrics=metrics,
+            missing_evidence=missing,
             reobservation_hint=sep.reobservation_hint,
         )
 

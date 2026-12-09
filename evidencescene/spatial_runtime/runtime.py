@@ -131,6 +131,7 @@ class EvidenceSceneRuntime(
         self._last_obs_ns = 0
         self._last_mapping_obs_ns_by_clock: dict[str, int] = {}
         self._last_track_obs_ns_by_clock: dict[str, int] = {}
+        self._seen_source_observation_ids: set[str] = set()
         self._last_wall_ms = 0.0
         self._last_cameras: list[dict[str, Any]] = []
         self._last_cameras_used: list[str] = []

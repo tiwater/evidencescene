@@ -81,6 +81,7 @@ class WireFrame:
     min_depth_m: float = 0.05
     max_depth_m: float = 5.0
     far_plane_is_free_space: bool = False
+    robot_surface_masks: Mapping[tuple[str, str], Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -94,9 +95,12 @@ class WireMaskHint:
     source_id: str = "external_2d_detector"
     entity_id_hint: str | None = None
     confidence: float = 1.0
+    concept_label: str | None = None
+    observed_instance_mask: bool = False
+    mask_derivation: str | None = None
 
 
-def _extract_frame_fields(frame: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+def _extract_frame_fields(frame: Any, *, rgb_only: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     """Extract JSON metadata and NumPy array payloads from any frame object or mapping."""
     np = _import_numpy()
 
@@ -116,14 +120,14 @@ def _extract_frame_fields(frame: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         raise ValueError("Frame is missing camera_id")
 
     rgb_raw = _get(frame, "rgb_u8", "rgb")
-    depth_raw = _get(frame, "depth_m")
+    depth_raw = None if rgb_only else _get(frame, "depth_m")
     if depth_raw is None:
         if rgb_raw is None:
             raise ValueError(f"Frame {camera_id!r} is missing depth_m")
         rgb_arr = np.ascontiguousarray(np.asarray(rgb_raw, dtype=np.uint8))
         if rgb_arr.ndim < 2:
             raise ValueError(f"Frame {camera_id!r} rgb_u8 must have shape (H, W, 3)")
-        depth_arr = np.zeros(rgb_arr.shape[:2], dtype=np.float32)
+        depth_arr = None if rgb_only else np.zeros(rgb_arr.shape[:2], dtype=np.float32)
     else:
         depth_arr = np.ascontiguousarray(np.asarray(depth_raw, dtype=np.float32))
         if rgb_raw is None:
@@ -144,7 +148,7 @@ def _extract_frame_fields(frame: Any) -> tuple[dict[str, Any], dict[str, Any]]:
 
     arrays: dict[str, Any] = {
         "rgb_u8": rgb_arr,
-        "depth_m": depth_arr,
+        **({"depth_m": depth_arr} if depth_arr is not None else {}),
     }
     valid_mask = _get(frame, "valid_mask")
     if valid_mask is not None:
@@ -153,9 +157,14 @@ def _extract_frame_fields(frame: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     if exclude_mask is not None:
         arrays["exclude_mask"] = np.ascontiguousarray(np.asarray(exclude_mask, dtype=np.bool_))
 
+    owners = []
+    for index, (owner, mask) in enumerate((_get(frame, "robot_surface_masks") or {}).items()):
+        owners.append(list(owner))
+        arrays[f"robot_surface_{index}"] = np.ascontiguousarray(np.asarray(mask, dtype=np.bool_))
     dist_raw = _get(frame, "distortion_coeffs", default=())
     meta: dict[str, Any] = {
         "camera_id": camera_id,
+        "robot_surface_owners": owners,
         "intrinsics_3x3": intr_arr.tolist(),
         "world_from_camera_4x4": (
             np.asarray(T_raw, dtype=np.float64).reshape(4, 4).tolist() if T_raw is not None else None
@@ -196,6 +205,9 @@ def _extract_mask_hint_fields(hint: Any) -> tuple[dict[str, Any], dict[str, Any]
         "hint_id": str(_get(hint, "hint_id", "")),
         "source_id": str(_get(hint, "source_id", "external_2d_detector")),
         "entity_id_hint": _get(hint, "entity_id_hint"),
+        "concept_label": _get(hint, "concept_label"),
+        "mask_derivation": _get(hint, "mask_derivation"),
+        "observed_instance_mask": _get(hint, "observed_instance_mask", False),
         "confidence": float(_get(hint, "confidence", 1.0)),
     }
     arrays: dict[str, Any] = {}
@@ -235,7 +247,7 @@ def _prepare_bundle_layout(
         return spec
 
     for fr in frames:
-        f_meta, f_arrays = _extract_frame_fields(fr)
+        f_meta, f_arrays = _extract_frame_fields(fr, rgb_only=meta.get("mode") == "rgb_ray_plane")
         f_meta["arrays"] = {name: _register_array(arr) for name, arr in f_arrays.items()}
         frame_specs.append(f_meta)
 
@@ -351,7 +363,7 @@ def _decode_from_buffer(header: Mapping[str, Any], buf: memoryview, *, copy_arra
             WireFrame(
                 camera_id=cam_id,
                 rgb_u8=_read_arr(arr_specs["rgb_u8"]),
-                depth_m=_read_arr(arr_specs["depth_m"]),
+                depth_m=_read_arr(arr_specs["depth_m"]) if "depth_m" in arr_specs else None,
                 intrinsics_3x3=np.asarray(f["intrinsics_3x3"], dtype=np.float64).reshape(3, 3),
                 world_from_camera_4x4=(
                     np.asarray(T_raw, dtype=np.float64).reshape(4, 4) if T_raw is not None else None
@@ -378,6 +390,10 @@ def _decode_from_buffer(header: Mapping[str, Any], buf: memoryview, *, copy_arra
                 observation_ns=int(f["observation_ns"]) if f.get("observation_ns") is not None else None,
                 min_depth_m=float(f.get("min_depth_m", 0.05)),
                 max_depth_m=float(f.get("max_depth_m", 5.0)),
+                robot_surface_masks={
+                    tuple(owner): _read_arr(arr_specs[f"robot_surface_{index}"])
+                    for index, owner in enumerate(f.get("robot_surface_owners", ()))
+                },
                 far_plane_is_free_space=bool(f.get("far_plane_is_free_space", False)),
             )
         )
@@ -406,6 +422,9 @@ def _decode_from_buffer(header: Mapping[str, Any], buf: memoryview, *, copy_arra
                 hint_id=str(m.get("hint_id", "")),
                 source_id=str(m.get("source_id", "external_2d_detector")),
                 entity_id_hint=m.get("entity_id_hint"),
+                concept_label=m.get("concept_label"),
+                mask_derivation=m.get("mask_derivation"),
+                observed_instance_mask=m.get("observed_instance_mask", False),
                 confidence=float(m.get("confidence", 1.0)),
             )
         )

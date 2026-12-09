@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import heapq
 import math
+import re
 import time
 from typing import Any, Mapping, Sequence
 
@@ -902,6 +903,25 @@ def _normalize_anti_split_mode(mode: str | bool | None) -> str:
     return norm
 
 
+_INSTANCE_SUFFIX_RE = re.compile(r"_\d+$")
+_ANON_ID_RE = re.compile(r"^(?:obj|res)_\d+$")
+
+
+def _proposal_base_label(item: Mapping[str, Any]) -> str | None:
+    """Normalize a proposal's semantic concept/base label (stripping numeric instance suffixes)."""
+    cl = item.get("concept_label")
+    if isinstance(cl, str) and cl.strip():
+        return cl.strip().casefold()
+    eh = item.get("entity_id_hint")
+    if isinstance(eh, str) and eh.strip():
+        norm = eh.strip().casefold()
+        if _ANON_ID_RE.match(norm):
+            return None
+        stripped = _INSTANCE_SUFFIX_RE.sub("", norm).strip()
+        return stripped if stripped else norm
+    return None
+
+
 def _proposal_vox_set(pts_w: np.ndarray, voxel_size_m: float) -> set[tuple[int, int, int]]:
     if len(pts_w) == 0:
         return set()
@@ -997,13 +1017,100 @@ def detect_and_merge_3d_split_masks(
             x = parent[x]
         return x
 
-    # Track pair metrics for both merged and annotated continuous pairs
-    continuous_pairs: list[tuple[int, int, float, float, float, bool]] = []
+    # Pre-pass: Reconcile redundant single-camera high-overlap lower-confidence same-concept
+    # sub-fragments (e.g. an edge sliver sharing >= 70% of its 3D voxels with a larger, higher-
+    # confidence mask of the exact same concept from the same camera exposure). Genuine side-by-side
+    # touching or separated instances have low voxel overlap (<< 0.70) and stay untouched.
+    suppressed_by: dict[int, tuple[int, float, float, float]] = {}
     for i in range(n):
         ma = meta[i]
         if not ma["valid"]:
             continue
+        va = ma["vox_set"]
+        if not va:
+            continue
+        base_a = _proposal_base_label(items[i])
+        if base_a is None:
+            continue
+        cams_a = {str(c) for c in (items[i].get("camera_ids") or items[i].get("cameras") or ()) if str(c)}
+        conf_a = float(items[i].get("confidence", 1.0))
         for j in range(i + 1, n):
+            mb = meta[j]
+            if not mb["valid"]:
+                continue
+            vb = mb["vox_set"]
+            if not vb:
+                continue
+            base_b = _proposal_base_label(items[j])
+            if base_b != base_a:
+                continue
+            if (
+                ma["hi"][0] < mb["lo"][0]
+                or mb["hi"][0] < ma["lo"][0]
+                or ma["hi"][1] < mb["lo"][1]
+                or mb["hi"][1] < ma["lo"][1]
+                or ma["hi"][2] < mb["lo"][2]
+                or mb["hi"][2] < ma["lo"][2]
+            ):
+                continue
+            inter_v = len(va & vb)
+            min_v = max(1, min(len(va), len(vb)))
+            vox_iomin = float(inter_v) / float(min_v)
+            if vox_iomin < 0.70:
+                continue
+            cams_b = {str(c) for c in (items[j].get("camera_ids") or items[j].get("cameras") or ()) if str(c)}
+            conf_b = float(items[j].get("confidence", 1.0))
+            if (len(va), conf_a) >= (len(vb), conf_b):
+                l_idx, s_idx, l_m, s_m = i, j, ma, mb
+                l_cams, s_cams, l_conf, s_conf = cams_a, cams_b, conf_a, conf_b
+                l_vox_n, s_vox_n = len(va), len(vb)
+            else:
+                l_idx, s_idx, l_m, s_m = j, i, mb, ma
+                l_cams, s_cams, l_conf, s_conf = cams_b, cams_a, conf_b, conf_a
+                l_vox_n, s_vox_n = len(vb), len(va)
+            if not (len(s_cams) == 1 and s_cams.issubset(l_cams)):
+                continue
+            vox_ratio = float(s_vox_n) / float(max(1, l_vox_n))
+            if vox_ratio > 0.45:
+                continue
+            if not (s_conf <= l_conf - 0.15):
+                continue
+            if (
+                abs(s_m["z_p50"] - l_m["z_p50"]) > 0.020
+                or s_m["z_p10"] < l_m["z_min"] - 0.015
+                or s_m["z_p90"] > l_m["z_max"] + 0.015
+            ):
+                continue
+            prev_sup = suppressed_by.get(s_idx)
+            if prev_sup is None or (len(meta[l_idx]["vox_set"]), l_conf) > (
+                len(meta[prev_sup[0]]["vox_set"]),
+                float(items[prev_sup[0]].get("confidence", 1.0)),
+            ):
+                suppressed_by[s_idx] = (l_idx, round(vox_iomin, 5), round(vox_ratio, 4), round(s_conf, 4))
+
+    # Resolve transitive suppression chains cleanly to the ultimate primary proposal
+    reconciled_by_primary: dict[int, list[tuple[int, float, float, float]]] = {}
+    for s_idx in sorted(suppressed_by.keys()):
+        target, viom, vrat, sconf = suppressed_by[s_idx]
+        seen_chain = {s_idx}
+        while target in suppressed_by and target not in seen_chain:
+            seen_chain.add(target)
+            target = suppressed_by[target][0]
+        if target != s_idx and target not in suppressed_by:
+            reconciled_by_primary.setdefault(target, []).append((s_idx, viom, vrat, sconf))
+
+    # Track pair metrics for both merged/annotated continuous pairs and strict nested part-on-parent pairs
+    continuous_pairs: list[tuple[int, int, float, float, float, bool]] = []
+    nested_part_pairs: list[tuple[int, int, float, float, float, float]] = []
+    for i in range(n):
+        if i in suppressed_by:
+            continue
+        ma = meta[i]
+        if not ma["valid"]:
+            continue
+        for j in range(i + 1, n):
+            if j in suppressed_by:
+                continue
             mb = meta[j]
             if not mb["valid"]:
                 continue
@@ -1038,6 +1145,97 @@ def detect_and_merge_3d_split_masks(
                 ov_s_in_l = _xy_overlap_ratio(s_m["pts"], l_obb)
                 if l_m["is_container"] and ov_s_in_l >= 0.45 and l_obb.contains_xy(s_obb.center_xyz_m[:2], margin_m=0.010) and vox_iomin < 0.45:
                     continue
+
+            # Exclusion Guard 1b (es-3c4 / sira-wyea): Strict nested part/aperture enclosed inside a
+            # much larger distinct-concept parent (e.g. recessed slot/hole/part on a parent box).
+            # Prefer voxel-count ordering when one body is >=3x denser in occupied voxels so through-
+            # hole depth bleed inflating a cutout's outer OBB never defeats parent/child ordering.
+            # Same-base-label splits (e.g. "foo" & "foo_1") are NEVER exempted here.
+            vol_a = float(np.prod(np.maximum(obb_a.extents_array(), 0.006)))
+            vol_b = float(np.prod(np.maximum(obb_b.extents_array(), 0.006)))
+            if max(len(va), len(vb)) >= 3 * max(1, min(len(va), len(vb))):
+                if len(va) >= len(vb):
+                    p_idx, c_idx, p_m, c_m, p_obb, c_obb, p_area, c_area = i, j, ma, mb, obb_a, obb_b, area_a, area_b
+                else:
+                    p_idx, c_idx, p_m, c_m, p_obb, c_obb, p_area, c_area = j, i, mb, ma, obb_b, obb_a, area_b, area_a
+            elif max(vol_a, vol_b) >= 2.2 * max(min(vol_a, vol_b), 1e-9):
+                if vol_a >= vol_b:
+                    p_idx, c_idx, p_m, c_m, p_obb, c_obb, p_area, c_area = i, j, ma, mb, obb_a, obb_b, area_a, area_b
+                else:
+                    p_idx, c_idx, p_m, c_m, p_obb, c_obb, p_area, c_area = j, i, mb, ma, obb_b, obb_a, area_b, area_a
+            else:
+                p_idx, c_idx, p_m, c_m, p_obb, c_obb, p_area, c_area = l_idx, s_idx, l_m, s_m, l_obb, s_obb, l_area, s_area
+            if (
+                p_area > 1.15 * max(c_area, 1e-6)
+                or len(p_m["vox_set"]) >= 3 * max(1, len(c_m["vox_set"]))
+                or max(vol_a, vol_b) >= 2.2 * max(min(vol_a, vol_b), 1e-9)
+            ):
+                base_c = _proposal_base_label(items[c_idx])
+                base_p = _proposal_base_label(items[p_idx])
+                if base_c is not None and base_p is not None and base_c != base_p:
+                    ov_c_in_p = _xy_overlap_ratio(c_m["pts"], p_obb)
+                    p_ext = p_obb.extents_array()
+                    c_ext = c_obb.extents_array()
+                    p_vol = float(np.prod(np.maximum(p_ext, 0.006)))
+                    c_vol = float(np.prod(np.maximum(c_ext, 0.006)))
+                    area_ratio = c_area / max(p_area, 1e-9)
+                    vol_ratio = c_vol / max(p_vol, 1e-9)
+                    vox_ratio = len(c_m["vox_set"]) / float(max(1, len(p_m["vox_set"])))
+                    compact_nested = (
+                        area_ratio <= 0.35
+                        and vox_ratio <= 0.35
+                        and (vol_ratio <= 0.25 or (float(p_ext[2]) < 0.025 and area_ratio <= 0.25))
+                    )
+                    sparse_enclosed_part = (
+                        vox_ratio <= 0.25
+                        and area_ratio <= 0.75
+                        and vox_iomin >= 0.40
+                    )
+                    p_c = p_obb.center_array()
+                    p_R = p_obb.rotation_matrix()
+                    p_h_pad = 0.5 * p_ext + max(0.015, 2.0 * eff_vox)
+                    if (
+                        (compact_nested or sparse_enclosed_part)
+                        and ov_c_in_p >= 0.75
+                        and p_obb.contains_xy(c_obb.center_xyz_m[:2], margin_m=0.010)
+                        and c_m["z_p10"] >= p_m["z_min"] - 0.018
+                        and c_m["z_p90"] <= p_m["z_max"] + 0.018
+                    ):
+                        local_c = (c_m["pts"] - p_c[None, :]) @ p_R
+                        in_p_3d_frac = float(np.mean(np.all(np.abs(local_c) <= p_h_pad[None, :], axis=1)))
+                        if in_p_3d_frac >= 0.75:
+                            nested_part_pairs.append(
+                                (
+                                    c_idx,
+                                    p_idx,
+                                    round(vol_ratio, 4),
+                                    round(area_ratio, 4),
+                                    round(ov_c_in_p, 4),
+                                    round(float(c_m["z_min"] - p_m["z_min"]), 5),
+                                )
+                            )
+                            continue
+                    # Exclusion Guard 1b-alcove: Distinct-concept movable item seated inside a much
+                    # larger taller enclosing appliance alcove/bay/dispenser (open-fronted cavity
+                    # where handle/front may protrude partially, and parent mask may or may not
+                    # cover interior pixels). Never exempts same-base-label splits or equal-scale
+                    # side-by-side touching peers.
+                    if (
+                        vol_ratio <= 0.38
+                        and (vox_ratio <= 0.60 or (vox_ratio <= 0.75 and float(p_ext[2]) >= float(c_ext[2]) + 0.06))
+                        and (area_ratio <= 0.55 or float(p_ext[2]) >= float(c_ext[2]) + 0.045)
+                        and p_m["z_max"] >= c_m["z_p90"] + 0.025
+                        and ov_c_in_p >= 0.45
+                        and p_obb.contains_xy(c_obb.center_xyz_m[:2], margin_m=0.025)
+                        and c_m["z_p10"] >= p_m["z_min"] - 0.025
+                        and c_m["z_p90"] <= p_m["z_max"] + 0.018
+                    ):
+                        local_c = (c_m["pts"] - p_c[None, :]) @ p_R
+                        if float(np.mean(np.all(np.abs(local_c) <= p_h_pad[None, :], axis=1))) >= 0.50:
+                            continue
+
+            if l_area > 1.15 * max(s_area, 1e-6):
+                ov_s_in_l = _xy_overlap_ratio(s_m["pts"], l_obb)
                 if (
                     l_area > 1.35 * max(s_area, 1e-6)
                     and ov_s_in_l >= 0.70
@@ -1047,17 +1245,31 @@ def detect_and_merge_3d_split_masks(
                 ):
                     continue
 
-            # Exclusion Guard 2: Vertically stacked objects NEVER merge (use robust z_p10/z_p90
-            # instead of single-pixel z_min/z_max so mask-boundary depth bleed from a resting item
-            # onto its supporting plate/tray never defeats vertical separation).
-            up_m, lo_m, lo_obb = (ma, mb, obb_b) if ma["z_p50"] >= mb["z_p50"] else (mb, ma, obb_a)
-            if (
-                vox_iomin < 0.25
-                and up_m["z_p10"] >= lo_m["z_p90"] - 0.015
-                and up_m["z_p90"] > lo_m["z_p90"] + 0.015
-                and _xy_overlap_ratio(up_m["pts"], lo_obb) >= 0.25
-            ):
-                continue
+            # Exclusion Guard 2: Vertically stacked objects (or distinct-concept items hanging
+            # partly below a taller upper dispenser/sleeve) NEVER merge.
+            up_m, lo_m, up_obb, lo_obb = (
+                (ma, mb, obb_a, obb_b) if ma["z_p50"] >= mb["z_p50"] else (mb, ma, obb_b, obb_a)
+            )
+            if vox_iomin < 0.25:
+                ov_vert = max(_xy_overlap_ratio(up_m["pts"], lo_obb), _xy_overlap_ratio(lo_m["pts"], up_obb))
+                if (
+                    up_m["z_p10"] >= lo_m["z_p90"] - 0.015
+                    and up_m["z_p90"] > lo_m["z_p90"] + 0.015
+                    and ov_vert >= 0.25
+                ):
+                    continue
+                base_i_g2 = _proposal_base_label(items[i])
+                base_j_g2 = _proposal_base_label(items[j])
+                if (
+                    base_i_g2 is not None
+                    and base_j_g2 is not None
+                    and base_i_g2 != base_j_g2
+                    and up_m["z_p10"] >= lo_m["z_p50"] - 0.010
+                    and up_m["z_p90"] > lo_m["z_p90"] + 0.045
+                    and lo_m["z_p10"] < up_m["z_p10"] - 0.015
+                    and _xy_overlap_ratio(lo_m["pts"], up_obb) >= 0.45
+                ):
+                    continue
 
             # Measure pure-3D continuity: voxel overlap OR smooth <= continuity_gap_m cKDTree seam
             if vox_iomin >= 0.25:
@@ -1106,18 +1318,29 @@ def detect_and_merge_3d_split_masks(
                 if ri != rj:
                     parent[rj] = ri
 
-    if not continuous_pairs:
+    if not continuous_pairs and not nested_part_pairs and not suppressed_by:
         return items, summary
 
-    # Group connected components that will be merged
+    # Group connected components that will be merged (excluding reconciled overlap sub-fragments)
     comp_members: dict[int, list[int]] = {}
     for idx in range(n):
+        if idx in suppressed_by:
+            continue
         comp_members.setdefault(_find(idx), []).append(idx)
 
-    # Collect per-component seam stats (both merged internal seams and unmerged peer seams)
+    # Collect nested parent/child maps first so disjoint sibling parts on the same parent container
+    # that only graze via interior through-hole floor rays do not false-trigger peer ambiguity.
     comp_seam_stats: dict[int, list[tuple[float, float, float]]] = {}
     comp_peer_roots: dict[int, set[int]] = {}
     comp_peer_stats: dict[int, list[tuple[float, float, float]]] = {}
+    comp_nested_parents: dict[int, dict[int, tuple[float, float, float, float]]] = {}
+    comp_nested_children: dict[int, set[int]] = {}
+    for s_i, l_i, v_rat, a_rat, ov_xy, v_gap in nested_part_pairs:
+        rs, rl = _find(s_i), _find(l_i)
+        if rs != rl:
+            comp_nested_parents.setdefault(rs, {})[rl] = (v_rat, a_rat, ov_xy, v_gap)
+            comp_nested_children.setdefault(rl, set()).add(rs)
+
     merged_pair_count = 0
     for i, j, s_gap, s_dz, viom, did_merge in continuous_pairs:
         ri, rj = _find(i), _find(j)
@@ -1126,6 +1349,19 @@ def detect_and_merge_3d_split_masks(
             if did_merge:
                 merged_pair_count += 1
         else:
+            par_i = comp_nested_parents.get(ri)
+            par_j = comp_nested_parents.get(rj)
+            if (
+                par_i
+                and par_j
+                and (set(par_i.keys()) & set(par_j.keys()))
+                and viom < 0.15
+                and s_gap > 0.004
+            ):
+                ci_xy = _get_obb(i).center_xyz_m[:2]
+                cj_xy = _get_obb(j).center_xyz_m[:2]
+                if math.hypot(float(ci_xy[0]) - float(cj_xy[0]), float(ci_xy[1]) - float(cj_xy[1])) >= 0.030:
+                    continue
             comp_peer_roots.setdefault(ri, set()).add(rj)
             comp_peer_roots.setdefault(rj, set()).add(ri)
             comp_peer_stats.setdefault(ri, []).append((s_gap, s_dz, viom))
@@ -1160,17 +1396,46 @@ def detect_and_merge_3d_split_masks(
 
         if len(members) == 1:
             single = dict(primary)
-            if peer_labels:
-                p_stats = comp_peer_stats.get(root, [(0.0, 0.0, 0.0)])
+            nested_par = comp_nested_parents.get(root)
+            nested_ch = comp_nested_children.get(root)
+            rec_frags = reconciled_by_primary.get(primary_k)
+            if peer_labels or nested_par or nested_ch or rec_frags:
                 amb_meta = dict(single.get("anti_split_metrics") or {})
-                amb_meta["label_ambiguity"] = True
-                amb_meta["anti_split_merged"] = False
-                amb_meta["physical_continuity_peers"] = peer_labels
-                amb_meta["seam_gap_m"] = round(float(min(s[0] for s in p_stats)), 5)
-                amb_meta["seam_dz_m"] = round(float(min(s[1] for s in p_stats)), 5)
-                amb_meta["overlap_iomin"] = round(float(max(s[2] for s in p_stats)), 5)
+                if peer_labels:
+                    p_stats = comp_peer_stats.get(root, [(0.0, 0.0, 0.0)])
+                    amb_meta["label_ambiguity"] = True
+                    amb_meta["anti_split_merged"] = False
+                    amb_meta["physical_continuity_peers"] = peer_labels
+                    amb_meta["seam_gap_m"] = round(float(min(s[0] for s in p_stats)), 5)
+                    amb_meta["seam_dz_m"] = round(float(min(s[1] for s in p_stats)), 5)
+                    amb_meta["overlap_iomin"] = round(float(max(s[2] for s in p_stats)), 5)
+                    ambiguity_count += 1
+                if rec_frags:
+                    frag_hints = sorted(
+                        {
+                            str(items[fi].get("entity_id_hint")).strip()
+                            if items[fi].get("entity_id_hint") is not None and str(items[fi].get("entity_id_hint")).strip()
+                            else f"proposal_{fi}"
+                            for fi, _, _, _ in rec_frags
+                        }
+                    )
+                    amb_meta["reconciled_overlap_fragment_hints"] = frag_hints
+                    amb_meta["reconciled_overlap_fragment_count"] = int(len(rec_frags))
+                    amb_meta["reconciled_overlap_max_iomin"] = round(float(max(f[1] for f in rec_frags)), 5)
+                if nested_par:
+                    amb_meta["nested_part_of_labels"] = sorted({comp_label_name[pr] for pr in nested_par})
+                    amb_meta["nested_part_of_details"] = {
+                        comp_label_name[pr]: {
+                            "volume_ratio": float(vals[0]),
+                            "area_ratio": float(vals[1]),
+                            "overlap_xy_ratio": float(vals[2]),
+                            "vertical_gap_m": float(vals[3]),
+                        }
+                        for pr, vals in sorted(nested_par.items())
+                    }
+                if nested_ch:
+                    amb_meta["nested_child_part_labels"] = sorted({comp_label_name[cr] for cr in nested_ch})
                 single["anti_split_metrics"] = amb_meta
-                ambiguity_count += 1
             out_items.append(single)
             continue
 
@@ -1245,6 +1510,8 @@ def detect_and_merge_3d_split_masks(
     summary["anti_split_merges"] = int(merges_done)
     summary["anti_split_merged_pairs"] = int(merged_pair_count)
     summary["label_ambiguity_entities"] = int(ambiguity_count)
+    summary["nested_part_pairs"] = int(len(nested_part_pairs))
+    summary["reconciled_overlap_fragments"] = int(len(suppressed_by))
     return out_items, summary
 
 
@@ -1292,13 +1559,28 @@ def _extract_mask_proposals_3d(
                 pts_w = pts_w[fg_sel]
                 rgb = rgb[fg_sel]
 
-        # 3D MAD spatial outlier rejection strips flying boundary / background pixels
+        # 3D MAD spatial outlier rejection strips flying boundary / background pixels,
+        # while retaining continuous surface corners/protrusions (including grazing-angle faces) within <= 28 mm.
         med = np.median(pts_w, axis=0)
         dists = np.linalg.norm(pts_w - med[None, :], axis=1)
         mad = float(np.median(np.abs(dists - float(np.median(dists)))))
         cutoff = max(0.06, float(np.median(dists)) + 3.5 * max(mad, 0.012))
         inliers = dists <= cutoff
         if int(np.sum(inliers)) >= min_cluster_points:
+            out_idx = np.flatnonzero(~inliers)
+            if 0 < len(out_idx) <= 2048:
+                in_pts = pts_w[inliers]
+                for _ in range(3):
+                    rem_idx = np.flatnonzero(~inliers)
+                    if len(rem_idx) == 0:
+                        break
+                    in_tree = cKDTree(in_pts, balanced_tree=False, compact_nodes=False, leafsize=24)
+                    d_adj, _ = in_tree.query(pts_w[rem_idx], k=1, distance_upper_bound=0.028)
+                    adj = np.isfinite(d_adj)
+                    if not np.any(adj):
+                        break
+                    inliers[rem_idx[adj]] = True
+                    in_pts = pts_w[inliers]
             pts_w = pts_w[inliers]
             rgb = rgb[inliers]
 
@@ -1310,6 +1592,7 @@ def _extract_mask_proposals_3d(
                 "rgb_u8": rgb,
                 "cameras": [view.camera_id],
                 "entity_id_hint": hint.entity_id_hint,
+                "concept_label": hint.concept_label,
                 "hint_indices": [idx],
                 "provenance": [f"mask:{hint.source_id}:{hint.hint_id or idx}"],
                 "confidence": float(hint.confidence),
@@ -1356,6 +1639,8 @@ def _extract_mask_proposals_3d(
             mitem["centroid"] = mitem["pts_w"].mean(axis=0)
             if mitem["entity_id_hint"] is None:
                 mitem["entity_id_hint"] = prop["entity_id_hint"]
+            if mitem.get("concept_label") is None:
+                mitem["concept_label"] = prop.get("concept_label")
 
     out: list[dict[str, Any]] = []
     for mitem in merged:
@@ -1367,6 +1652,7 @@ def _extract_mask_proposals_3d(
                 "rgb_u8": mitem["rgb_u8"],
                 "camera_ids": tuple(mitem["cameras"]),
                 "entity_id_hint": mitem["entity_id_hint"],
+                "concept_label": mitem.get("concept_label"),
                 "hint_indices": tuple(mitem["hint_indices"]),
                 "provenance": tuple(mitem["provenance"]),
                 "confidence": float(mitem.get("confidence", 1.0)),

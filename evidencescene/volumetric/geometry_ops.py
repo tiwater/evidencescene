@@ -48,10 +48,22 @@ def fit_oriented_box_3d(
     dz = max(float(min_extent_m), z_hi - z_lo)
     cz = 0.5 * (z_lo + z_hi)
 
-    # Subsample XY for ultra-fast C++ minAreaRect (< 0.03 ms)
+    # Spatially-uniform 4mm XY grid deduplication preserves thin protruding parts (handles/spouts)
+    # regardless of point ordering or dense wrist-camera clustering while rejecting single-pixel
+    # flyaways on dense multi-pixel clouds and keeping cv2.minAreaRect under ~0.05 ms.
     xy = pts[:, :2]
     if len(xy) > 256:
-        xy_sub = xy[np.linspace(0, len(xy) - 1, 256, dtype=np.intp)]
+        grid_m = 0.004
+        gi = np.floor(xy[:, 0] / grid_m).astype(np.int64)
+        gj = np.floor(xy[:, 1] / grid_m).astype(np.int64)
+        keys = (gi << 32) ^ (gj & 0xFFFFFFFF)
+        uniq_keys, idx_first, counts = np.unique(keys, return_index=True, return_counts=True)
+        keep_u = counts >= 2
+        if (len(xy) / max(1, len(uniq_keys))) >= 3.0 and int(np.sum(keep_u)) >= 6:
+            sel = idx_first[keep_u]
+        else:
+            sel = idx_first
+        xy_sub = xy[sel]
     else:
         xy_sub = xy
 
@@ -1461,3 +1473,16 @@ def _classify_swept_collision_phase(
     return phase, dist_goal
 
 
+
+
+
+def depth_consistent_mask_projection(source_view, source_mask, peer_view):
+    """Return observed peer image indices of source surface samples visible at matching depth."""
+    points, _, _, _ = _backproject_view_points_with_rc(source_view, stride=1, pixel_mask=source_mask)
+    u, v, z = peer_view.project_world_points(points)
+    x, y = np.rint(u).astype(int), np.rint(v).astype(int)
+    h, w = peer_view.depth_m.shape
+    valid = (z > 0) & (x >= 0) & (x < w) & (y >= 0) & (y < h)
+    x, y = x[valid], y[valid]
+    matched = peer_view.effective_valid_mask()[y, x] & (np.abs(peer_view.depth_m[y, x]-z[valid]) <= .003)
+    return y[matched], x[matched], len(points)

@@ -262,6 +262,75 @@ class ReachCapabilitySpec:
 
 
 @dataclass(frozen=True)
+class ParallelJawPadCalibration:
+    """Calibrated opposing inner jaw-pad contact surfaces in TCP frame (opening along TCP +X).
+
+    Matches ``EffectorState.jaw_axis_world`` (TCP +X). For synchronized aperture ``w = jaw_width_m``,
+    the two opposing inner contact pad faces lie on ``x_local = ±(0.5 * aperture_scale * w + aperture_offset_m)``,
+    spanning ``y_local in [y_center_local_m ± 0.5 * pad_width_y_m]`` and
+    ``z_local in [z_center_local_m ± 0.5 * pad_length_z_m]``, with outward finger backing thickness
+    ``finger_thickness_m`` and calibrated pad-to-surface spatial error bound ``contact_tol_m``.
+    """
+
+    pad_width_y_m: float
+    pad_length_z_m: float
+    finger_thickness_m: float = 0.012
+    y_center_local_m: float = 0.0
+    z_center_local_m: float = 0.0
+    aperture_scale: float = 1.0
+    aperture_offset_m: float = 0.0
+    contact_tol_m: float = 0.006
+    min_bilateral_pad_load_n: float = 0.5
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "pad_width_y_m", _req_pos("pad_width_y_m", self.pad_width_y_m))
+        object.__setattr__(self, "pad_length_z_m", _req_pos("pad_length_z_m", self.pad_length_z_m))
+        object.__setattr__(self, "finger_thickness_m", _req_pos("finger_thickness_m", self.finger_thickness_m))
+        for fname in ("y_center_local_m", "z_center_local_m", "aperture_offset_m"):
+            v = float(getattr(self, fname))
+            if not math.isfinite(v):
+                raise ValueError(f"{fname} must be finite, got {v!r}")
+            object.__setattr__(self, fname, v)
+        object.__setattr__(self, "aperture_scale", _req_pos("aperture_scale", self.aperture_scale))
+        tol = _req_pos("contact_tol_m", self.contact_tol_m)
+        if tol > 0.020:
+            raise ValueError(f"contact_tol_m ({tol}) must be <= 0.020 m")
+        object.__setattr__(self, "contact_tol_m", tol)
+        object.__setattr__(
+            self,
+            "min_bilateral_pad_load_n",
+            _req_pos("min_bilateral_pad_load_n", self.min_bilateral_pad_load_n),
+        )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "pad_width_y_m": float(self.pad_width_y_m),
+            "pad_length_z_m": float(self.pad_length_z_m),
+            "finger_thickness_m": float(self.finger_thickness_m),
+            "y_center_local_m": float(self.y_center_local_m),
+            "z_center_local_m": float(self.z_center_local_m),
+            "aperture_scale": float(self.aperture_scale),
+            "aperture_offset_m": float(self.aperture_offset_m),
+            "contact_tol_m": float(self.contact_tol_m),
+            "min_bilateral_pad_load_n": float(self.min_bilateral_pad_load_n),
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> ParallelJawPadCalibration:
+        return cls(
+            pad_width_y_m=float(payload["pad_width_y_m"]),
+            pad_length_z_m=float(payload["pad_length_z_m"]),
+            finger_thickness_m=float(payload.get("finger_thickness_m", 0.012)),
+            y_center_local_m=float(payload.get("y_center_local_m", 0.0)),
+            z_center_local_m=float(payload.get("z_center_local_m", 0.0)),
+            aperture_scale=float(payload.get("aperture_scale", 1.0)),
+            aperture_offset_m=float(payload.get("aperture_offset_m", 0.0)),
+            contact_tol_m=float(payload.get("contact_tol_m", 0.006)),
+            min_bilateral_pad_load_n=float(payload.get("min_bilateral_pad_load_n", 0.5)),
+        )
+
+
+@dataclass(frozen=True)
 class EffectorSpec:
     """Static geometric profile for one end-effector on a ``RobotSpec``."""
 
@@ -278,6 +347,7 @@ class EffectorSpec:
     reachable_radius_m: float | None = None
     min_reach_radius_m: float | None = None
     reachable_xy_bounds_local_m: tuple[float, float, float, float] | None = None
+    jaw_pad_calibration: ParallelJawPadCalibration | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "tool_capsules_local", _serialize_capsules_tuple(self.tool_capsules_local))
@@ -302,6 +372,17 @@ class EffectorSpec:
         object.__setattr__(self, "min_reach_radius_m", rmin)
         if self.reachable_xy_bounds_local_m is not None:
             object.__setattr__(self, "reachable_xy_bounds_local_m", _opt_bounds4(self.reachable_xy_bounds_local_m))
+        if self.jaw_pad_calibration is not None:
+            if isinstance(self.jaw_pad_calibration, ParallelJawPadCalibration):
+                pass
+            elif isinstance(self.jaw_pad_calibration, Mapping):
+                object.__setattr__(
+                    self, "jaw_pad_calibration", ParallelJawPadCalibration.from_payload(self.jaw_pad_calibration)
+                )
+            else:
+                raise TypeError(
+                    f"jaw_pad_calibration must be ParallelJawPadCalibration or mapping, got {type(self.jaw_pad_calibration).__name__}"
+                )
 
     def to_gripper_spec(self) -> GripperSpec:
         return GripperSpec(
@@ -326,7 +407,7 @@ class EffectorSpec:
         )
 
     def to_payload(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "tool_capsules_local": [dict(c) for c in self.tool_capsules_local],
             "max_jaw_width_m": _opt_float(self.max_jaw_width_m),
             "open_jaw_span_m": _opt_float(self.open_jaw_span_m),
@@ -343,9 +424,18 @@ class EffectorSpec:
                 list(self.reachable_xy_bounds_local_m) if self.reachable_xy_bounds_local_m is not None else None
             ),
         }
+        if self.jaw_pad_calibration is not None:
+            out["jaw_pad_calibration"] = self.jaw_pad_calibration.to_payload()
+        return out
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> EffectorSpec:
+        raw_pad = payload.get("jaw_pad_calibration")
+        pad_cal = (
+            raw_pad
+            if isinstance(raw_pad, ParallelJawPadCalibration)
+            else (ParallelJawPadCalibration.from_payload(raw_pad) if isinstance(raw_pad, Mapping) else None)
+        )
         return cls(
             tool_capsules_local=_serialize_capsules_tuple(payload.get("tool_capsules_local")),
             max_jaw_width_m=_opt_float(payload.get("max_jaw_width_m")),
@@ -360,6 +450,7 @@ class EffectorSpec:
             reachable_radius_m=_opt_float(payload.get("reachable_radius_m")),
             min_reach_radius_m=_opt_float(payload.get("min_reach_radius_m")),
             reachable_xy_bounds_local_m=_opt_bounds4(payload.get("reachable_xy_bounds_local_m")),
+            jaw_pad_calibration=pad_cal,
         )
 
 
@@ -413,6 +504,8 @@ class EffectorState:
 
     Partial-update semantics (RFC 7396 merge-patch):
       - ``pose_se3=None`` / ``jaw_width_m=None`` preserve previously stored values.
+      - ``pose_observed=False`` keeps a derived pose available for geometry while
+        excluding it from measured effector-motion evidence.
       - ``held_entity_id=UNSET`` (default) preserves the previously stored held binding so
         high-rate pose streaming ``EffectorState(pose_se3=T)`` never silently releases a held item.
       - ``held_entity_id=None`` explicitly releases any currently held entity.
@@ -424,7 +517,12 @@ class EffectorState:
     held_entity_id: str | None | _UnsetType = UNSET
     link_capsules_world: tuple[Mapping[str, Any], ...] | None = None
 
+    pose_observed: bool = True
+    pad_contact_loads_n: tuple[float, float] | None = None
+
     def __post_init__(self) -> None:
+        if not isinstance(self.pose_observed, bool):
+            raise ValueError("pose_observed must be a boolean")
         if self.pose_se3 is not None:
             object.__setattr__(self, "pose_se3", _normalize_se3_opt(self.pose_se3))
         if self.jaw_width_m is not None:
@@ -436,6 +534,13 @@ class EffectorState:
             object.__setattr__(self, "held_entity_id", hid)
         if self.link_capsules_world is not None:
             object.__setattr__(self, "link_capsules_world", _serialize_capsules_tuple(self.link_capsules_world))
+        if self.pad_contact_loads_n is not None:
+            raw_l = self.pad_contact_loads_n
+            if len(raw_l) != 2:
+                raise ValueError(f"pad_contact_loads_n must be a 2-tuple (neg_x_n, pos_x_n), got {raw_l!r}")
+            f_neg = _req_nonneg("pad_contact_loads_n[0]", raw_l[0])
+            f_pos = _req_nonneg("pad_contact_loads_n[1]", raw_l[1])
+            object.__setattr__(self, "pad_contact_loads_n", (f_neg, f_pos))
 
     @property
     def position_xyz_m(self) -> tuple[float, float, float] | None:
@@ -454,10 +559,14 @@ class EffectorState:
             "pose_se3": [list(row) for row in self.pose_se3] if self.pose_se3 is not None else None,
             "jaw_width_m": _opt_float(self.jaw_width_m),
         }
+        if not self.pose_observed:
+            out["pose_observed"] = False
         if self.held_entity_id is not UNSET:
             out["held_entity_id"] = self.held_entity_id
         if self.link_capsules_world is not None:
             out["link_capsules_world"] = [dict(c) for c in self.link_capsules_world]
+        if self.pad_contact_loads_n is not None:
+            out["pad_contact_loads_n"] = [float(self.pad_contact_loads_n[0]), float(self.pad_contact_loads_n[1])]
         return out
 
     @classmethod
@@ -467,11 +576,15 @@ class EffectorState:
         )
         raw_caps = payload.get("link_capsules_world")
         caps = _serialize_capsules_tuple(raw_caps) if raw_caps is not None else None
+        raw_loads = payload.get("pad_contact_loads_n")
+        loads = (float(raw_loads[0]), float(raw_loads[1])) if raw_loads is not None else None
         return cls(
             pose_se3=_normalize_se3_opt(payload.get("pose_se3")),
             jaw_width_m=_opt_float(payload.get("jaw_width_m")),
             held_entity_id=held,
+            pose_observed=payload.get("pose_observed", True),
             link_capsules_world=caps,
+            pad_contact_loads_n=loads,
         )
 
 
@@ -566,6 +679,7 @@ __all__ = [
     "EffectorSpec",
     "EffectorState",
     "GripperSpec",
+    "ParallelJawPadCalibration",
     "ReachCapabilitySpec",
     "RobotSpec",
     "RobotState",

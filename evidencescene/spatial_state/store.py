@@ -94,6 +94,8 @@ class SceneStore:
         self._aux_view_records: dict[tuple[int, int], dict[str, Any]] = {}
         self._aux_view_order: deque[tuple[int, int]] = deque()
         self._aux_max_view_records: int = max(1, int(max_retained_snapshots))
+        self._aux_contact_candidates: dict[tuple[int, int], dict[str, dict[str, Any]]] = {}
+        self._aux_contact_candidates_order: deque[tuple[int, int]] = deque()
         self._pinned_revisions: dict[int, str | None] = {}
 
     @property
@@ -189,6 +191,55 @@ class SceneStore:
                     self._aux_view_order.append(oldest)
                     continue
                 self._aux_view_records.pop(oldest, None)
+
+    def register_contact_candidates(
+        self,
+        cursor: SceneCursor,
+        candidates: Mapping[str, Mapping[str, Any]],
+    ) -> None:
+        """Retain certified affordance contact candidate envelopes strictly bound to ``cursor``."""
+        if not candidates:
+            return
+        with self._lock:
+            if cursor.scene_id != self._head.cursor.scene_id or cursor.epoch != self._head.cursor.epoch:
+                return
+            key = (int(cursor.epoch), int(cursor.revision))
+            bucket = self._aux_contact_candidates.get(key)
+            if bucket is None:
+                bucket = {}
+                self._aux_contact_candidates[key] = bucket
+                self._aux_contact_candidates_order.append(key)
+            for cid, rec in candidates.items():
+                bucket[str(cid)] = dict(rec)
+            cap = self._aux_max_view_records
+            pinned_keys = {(int(self._head.cursor.epoch), int(r)) for r in self._pinned_revisions}
+            protected = {key} | pinned_keys
+            scanned = 0
+            max_scans = len(self._aux_contact_candidates_order)
+            while len(self._aux_contact_candidates) > cap and self._aux_contact_candidates_order and scanned < max_scans:
+                oldest = self._aux_contact_candidates_order.popleft()
+                scanned += 1
+                if oldest not in self._aux_contact_candidates:
+                    continue
+                if oldest in protected:
+                    self._aux_contact_candidates_order.append(oldest)
+                    continue
+                self._aux_contact_candidates.pop(oldest, None)
+
+    def lookup_contact_candidate(
+        self,
+        cursor: SceneCursor,
+        candidate_id: str,
+    ) -> dict[str, Any] | None:
+        """Look up a certified contact candidate strictly bound to ``cursor``."""
+        with self._lock:
+            if cursor.scene_id != self._head.cursor.scene_id or cursor.epoch != self._head.cursor.epoch:
+                return None
+            bucket = self._aux_contact_candidates.get((int(cursor.epoch), int(cursor.revision)))
+            if bucket is None:
+                return None
+            rec = bucket.get(str(candidate_id))
+            return dict(rec) if rec is not None else None
 
     def lookup_view_record_for_snapshot(self, snap: SpatialSnapshot) -> dict[str, Any] | None:
         """Resolve retained standalone RGB-D views & VerifiedDepthBuffers matching ``snap``."""
@@ -1554,6 +1605,8 @@ class SceneStore:
                 self._aux_workspace_bounds_xy_m = None
                 self._aux_view_records.clear()
                 self._aux_view_order.clear()
+                self._aux_contact_candidates.clear()
+                self._aux_contact_candidates_order.clear()
                 self._pinned_revisions.clear()
             else:
                 self._history.append((cursor.revision, change_batch, id_bytes))
@@ -1575,6 +1628,7 @@ class SceneStore:
                 del self._snapshots[evict_idx]
                 if self._snapshots_by_rev.get(old_snap.cursor.revision) is old_snap:
                     del self._snapshots_by_rev[old_snap.cursor.revision]
+                    self._aux_contact_candidates.pop((int(old_snap.cursor.epoch), int(old_snap.cursor.revision)), None)
             self._head = snapshot
             self._published.notify_all()
             return self._head

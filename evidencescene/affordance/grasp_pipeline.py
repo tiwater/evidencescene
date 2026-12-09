@@ -1,5 +1,4 @@
 """Entity affordance query orchestrator coordinating part detectors, grasp modes, and 6-DoF pipeline."""
-
 from __future__ import annotations
 
 import math
@@ -14,20 +13,30 @@ from evidencescene.affordance.grasp_6dof import (
     _synthesize_reach_aware_6dof_proposals,
     _synthesize_rim_pinch_proposals,
 )
+from evidencescene.affordance.grasp_synthesizers import (
+    _build_ready_or_unknown_grasp_verdict,
+    _certify_pregrasp_tool_envelopes,
+    _estimate_mask_base_contact,
+    _find_fov_bounded_approach_height,
+    _synthesize_control_part_proposals,
+    _synthesize_thin_and_spherical_proposals,
+    _validate_standing_mask_base_cone,
+)
 from evidencescene.affordance.parts import (
+    filter_handle_contact_evidence,
     detect_hollow_rim_geometry,
     detect_protruding_handle_geometry,
     detect_tapered_neck_geometry,
-    estimate_local_surface_normal_3d,
 )
 from evidencescene.affordance.side_approach import (
+    _filter_proposals_by_max_tilt,
     _synthesize_handle_proposals,
     _synthesize_horizontal_side_proposals,
 )
 from evidencescene.affordance.specs import ObjectAffordanceSpec, check_prior_consistency
 from evidencescene.affordance.types import (
     GRASP_FRAME_CONVENTION,
-    AffordanceProposal,
+    AffordanceProposal, jaw_aperture_fields,
     AffordanceQueryVerdict,
     GraspRejectionTracker,
     HollowRimGeometry3D,
@@ -45,7 +54,6 @@ from evidencescene.spatial_relations import (
 )
 from evidencescene.spatial_state import SceneCursor
 
-
 CONTACT_MODES: frozenset[str] = frozenset({
     "auto",
     "antipodal",
@@ -54,7 +62,6 @@ CONTACT_MODES: frozenset[str] = frozenset({
     "normal_press",
     "planar_push",
 })
-
 
 def validate_contact_mode(contact_mode: str | None) -> str:
     """Validate a pure geometric 3D contact mode (zero task/NLP verb aliases)."""
@@ -66,132 +73,6 @@ def validate_contact_mode(contact_mode: str | None) -> str:
             f"Unsupported contact_mode {contact_mode!r}; expected one of {sorted(CONTACT_MODES)}"
         )
     return norm
-
-
-def _estimate_mask_base_contact(
-    views: Sequence[Any],
-    entity_mask_by_camera: Mapping[str, np.ndarray] | None,
-    support_z: float,
-) -> list[dict[str, Any]]:
-    """Project each masked camera's bottom-contact band onto the support plane for parallax cone validation (es-q56)."""
-    if not entity_mask_by_camera or not views:
-        return []
-    views_by_id = {str(getattr(v, "camera_id", "")): v for v in views}
-    estimates: list[dict[str, Any]] = []
-    for cid, raw_m in entity_mask_by_camera.items():
-        view = views_by_id.get(str(cid))
-        if view is None or not hasattr(view, "project_pixels_to_z_plane_xy"):
-            continue
-        m_arr = np.asarray(raw_m, dtype=bool)
-        if m_arr.shape != view.depth_m.shape:
-            continue
-        vs_all, us_all = np.nonzero(m_arr)
-        if len(vs_all) < 12:
-            continue
-        # Project world gravity (-Z) into image coordinates so rolled/upside-down wrist cameras stay accurate
-        _, d_ref = view.pixel_rays_world(np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0]))
-        down_u = -(float(d_ref[2, 2]) - float(d_ref[0, 2])) if len(d_ref) == 3 else 0.0
-        down_v = -(float(d_ref[1, 2]) - float(d_ref[0, 2])) if len(d_ref) == 3 else 1.0
-        gn = math.hypot(down_u, down_v)
-        g_proj = (us_all * (down_u / gn) + vs_all * (down_v / gn)) if gn > 1e-6 else vs_all.astype(np.float64)
-        g_min, g_max = float(g_proj.min()), float(g_proj.max())
-        g_span = max(1.0, g_max - g_min)
-        bot_sel = g_proj >= (g_max - max(2.0, 0.10 * g_span))
-        vs_b, us_b = vs_all[bot_sel], us_all[bot_sel]
-        # Respect elevated shelves/stacked objects when bottom mask pixels carry valid elevated depth
-        z_contact = float(support_z)
-        valid_m = view.effective_valid_mask()
-        bot_valid = valid_m[vs_b, us_b]
-        if int(np.count_nonzero(bot_valid)) >= 6:
-            pts_bv = view.backproject_pixels(vs_b[bot_valid], us_b[bot_valid])
-            if len(pts_bv) >= 6:
-                z_b_med = float(np.percentile(pts_bv[:, 2], 25.0))
-                if z_b_med > float(support_z) + 0.035:
-                    z_contact = z_b_med
-        bot_xy = view.project_pixels_to_z_plane_xy(vs_b, us_b, z_contact)
-        if len(bot_xy) < 2:
-            continue
-        base_xy = np.median(bot_xy, axis=0)
-        base_width = float(math.hypot(float(np.ptp(bot_xy[:, 0])), float(np.ptp(bot_xy[:, 1]))))
-        # Estimate implied vertical height above base_xy from the top 5% silhouette pixels
-        top_sel = g_proj <= (g_min + max(1.0, 0.05 * g_span))
-        u_top = float(np.median(us_all[top_sel]))
-        v_top = float(np.median(vs_all[top_sel]))
-        o_w, d_top_arr = view.pixel_rays_world(np.array([v_top]), np.array([u_top]))
-        h_implied = 0.0
-        if len(d_top_arr) == 1:
-            d_top = d_top_arr[0]
-            h_sq = float(d_top[0] * d_top[0] + d_top[1] * d_top[1])
-            if h_sq > 1e-6:
-                t_h = float(((base_xy[0] - o_w[0]) * d_top[0] + (base_xy[1] - o_w[1]) * d_top[1]) / h_sq)
-                if t_h > 0.04:
-                    h_implied = max(0.0, float(o_w[2] + t_h * d_top[2]) - z_contact)
-        cam_vec = base_xy - o_w[:2]
-        cam_dist_xy = float(np.linalg.norm(cam_vec))
-        view_dir_xy = (cam_vec / cam_dist_xy) if cam_dist_xy > 1e-4 else np.array([0.0, 0.0], dtype=np.float64)
-        estimates.append(
-            {
-                "camera_id": str(cid),
-                "base_xy": base_xy,
-                "base_width_m": base_width,
-                "z_contact_m": z_contact,
-                "h_implied_m": h_implied,
-                "view_dir_xy": view_dir_xy,
-                "cam_dist_xy_m": cam_dist_xy,
-            }
-        )
-    return estimates
-
-
-def _validate_standing_mask_base_cone(
-    estimates: Sequence[Mapping[str, Any]],
-    geom: EntityGeometry3D,
-) -> dict[str, Any] | None:
-    """Return mismatch details if reconstructed 3D cluster sits outside the calibrated mask base-to-top cone."""
-    if not estimates:
-        return None
-    bx0, bx1, by0, by1 = (float(v) for v in geom.bounds_xyz_m[:4])
-    ctr_xy = (
-        np.array([float(geom.base_contact_xy_m[0]), float(geom.base_contact_xy_m[1])], dtype=np.float64)
-        if geom.base_contact_xy_m is not None
-        else np.array([float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])], dtype=np.float64)
-    )
-    any_consistent = False
-    worst_mismatch: dict[str, Any] | None = None
-    for est in estimates:
-        base_xy = est["base_xy"]
-        base_w = float(est["base_width_m"])
-        view_dir = est["view_dir_xy"]
-        dx_gap = max(0.0, bx0 - float(base_xy[0]), float(base_xy[0]) - bx1)
-        dy_gap = max(0.0, by0 - float(base_xy[1]), float(base_xy[1]) - by1)
-        min_gap = float(math.hypot(dx_gap, dy_gap))
-        delta_xy = ctr_xy - base_xy
-        ctr_dist = float(np.linalg.norm(delta_xy))
-        along_ray = float(np.dot(delta_xy, view_dir))
-        r_base = max(0.035, 0.5 * base_w)
-        behind_mismatch = (
-            float(est["cam_dist_xy_m"]) >= 0.08
-            and along_ray > max(0.045, r_base + 0.025)
-            and min_gap > max(0.035, 0.5 * base_w + 0.015)
-        )
-        far_cone_mismatch = min_gap > max(0.065, r_base + 0.035) and ctr_dist > max(0.075, r_base + 0.045)
-        if behind_mismatch or far_cone_mismatch:
-            if worst_mismatch is None or min_gap > float(worst_mismatch["min_gap_m"]):
-                worst_mismatch = {
-                    "camera_id": est["camera_id"],
-                    "base_xy": base_xy,
-                    "z_contact_m": float(est["z_contact_m"]),
-                    "h_implied_m": float(est["h_implied_m"]),
-                    "min_gap_m": min_gap,
-                    "ctr_dist_m": ctr_dist,
-                    "along_ray_m": along_ray,
-                }
-        else:
-            any_consistent = True
-    if worst_mismatch is not None and not any_consistent:
-        return worst_mismatch
-    return None
-
 
 def run_entity_affordance_query(
     self,
@@ -234,6 +115,8 @@ def run_entity_affordance_query(
     finger_pad_length_m: float = 0.045,
     wrist_to_tcp_m: float = 0.125,
     push_target_xy_m: Sequence[float] | None = None,
+    tool_capsules_local: Sequence[Any] | None = None,
+    surface_owner: tuple[str, str] | None = None,
 ) -> AffordanceQueryVerdict:
     """Synthesize evidence-grounded 3D affordance proposals for ``entity_id``.
 
@@ -312,7 +195,6 @@ def run_entity_affordance_query(
         )
 
     self.evaluator._verify_registered_depths(rec, active_cams)
-
     # Resolve 3D seed
     raw_seed = seed_world_xyz_m
     if raw_seed is None:
@@ -456,6 +338,11 @@ def run_entity_affordance_query(
         live_views=rec.views,
         use_merged_region_memory=use_merged_region_memory,
     )
+    if entity_mask_by_camera is None:
+        entity_mask_by_camera = {
+            view.camera_id: view.observed_entity_masks[entity_id] for view in rec.views.values()
+            if view.observed_entity_masks and entity_id in view.observed_entity_masks
+        } or None
     isolation_metrics = {
         "support_z_m": round(support_z, 5),
         "support_z_source": ctx["support_z_source"],
@@ -692,6 +579,18 @@ def run_entity_affordance_query(
     )
     eff_min_depth_m = max(0.004, float(min_grasp_depth_m))
     saw_jaw_width_overflow = False
+    approach_height_m = _find_fov_bounded_approach_height(
+        clearance_field=clearance_field,
+        clearance_field_version=clearance_field_version,
+        tool_capsules_local=tool_capsules_local,
+        geom=geom,
+        resolved_obb=resolved_obb,
+        support_z=support_z,
+        min_support_clearance_m=min_support_clearance_m,
+        approach_height_m=approach_height_m,
+        robot_link_capsules_world=eff_robot_caps or None,
+        surface_owner=surface_owner,
+    )
 
     proposals: list[AffordanceProposal] = []
     best_approach: ApproachClearanceVerdict | None = None
@@ -755,91 +654,33 @@ def run_entity_affordance_query(
                 best_approach = push_app
 
     # 0. Precision functional controls from Route-B part_regions_3d (knobs/dials & buttons/switches)
-    knob_key = next((k for k in ("knob", "dial") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
-    if knob_key is not None and mode_norm in ("auto", "antipodal", "handle_wrap"):
-        k_pts = ext_regions[knob_key].reshape(-1, 3)
-        kx, ky, kz = float(np.median(k_pts[:, 0])), float(np.median(k_pts[:, 1])), float(np.percentile(k_pts[:, 2], 80))
-        safe_z = max(kz - 0.008, support_z + float(min_support_clearance_m))
-        if not _near_forbidden((kx, ky, kz)) and safe_z <= kz + 0.015:
-            span_xy = float(np.clip(np.hypot(np.ptp(k_pts[:, 0]), np.ptp(k_pts[:, 1])), 0.015, eff_max_jaw_m))
-            pre_xyz = (kx, ky, float(kz + approach_height_m))
-            app = self.evaluator.assess_approach_clearance(
-                pre_xyz,
-                (kx, ky, float(kz + 0.025)),
-                cursor=rec.cursor,
-                decision_ns=decision_ns,
-                decision_clock_id=decision_clock_id,
-                maximum_age_ns=maximum_age_ns,
-                corridor_radius_m=0.015,
-                step_m=0.020,
-                safety_margin_m=0.010,
-                robot_link_capsules_world=eff_robot_caps,
-            )
-            _note_approach(app)
-            if app.decision == "clear":
-                if best_approach is None:
-                    best_approach = app
-                proposals.append(
-                    AffordanceProposal(
-                        affordance_type="rotate_control",
-                        target_part=knob_key,
-                        approach_mode="top_down",
-                        grasp_xyz_m=(kx, ky, safe_z),
-                        safe_top_reference_xyz_m=(kx, ky, float(safe_z + 0.008)),
-                        pregrasp_xyz_m=pre_xyz,
-                        jaw_yaw_rad=0.0,
-                        required_jaw_width_m=float(min(eff_max_jaw_m, span_xy + 0.015)),
-                        clearance_m=0.05,
-                        table_clearance_m=float(safe_z - support_z),
-                        score=float(0.40 + ext_scores.get(knob_key, 0.0) * 0.20),
-                        reason="external_part_region_rotary_knob_certified",
-                        entity_center_xy_m=(kx, ky),
-                        grasp_offset_from_center_xy_m=(0.0, 0.0),
-                        grasp_mode="control",
-                        approach_axis_xyz=(0.0, 0.0, -1.0),
-                        top_surface_z_m=float(max(kz, safe_z)),
-                        pinch_z_m=float(safe_z),
-                        grasp_depth_below_top_m=round(max(0.0, float(max(kz, safe_z)) - float(safe_z)), 6),
-                    )
-                )
+    ctrl_props, best_approach, ctrl_jaw_overflow, ctrl_norm_unknown = _synthesize_control_part_proposals(
+        evaluator=self.evaluator,
+        rec=rec,
+        primary_cam=primary_cam,
+        mode_norm=mode_norm,
+        ext_regions=ext_regions,
+        ext_scores=ext_scores,
+        blocked_parts=blocked_parts,
+        support_z=support_z,
+        min_support_clearance_m=min_support_clearance_m,
+        approach_height_m=approach_height_m,
+        strict_jaw_gate=strict_jaw_gate,
+        eff_max_jaw_m=eff_max_jaw_m,
+        decision_ns=decision_ns,
+        decision_clock_id=decision_clock_id,
+        maximum_age_ns=maximum_age_ns,
+        eff_robot_caps=eff_robot_caps,
+        near_forbidden=_near_forbidden,
+        note_approach=_note_approach,
+        best_approach=best_approach,
+    )
+    proposals.extend(ctrl_props)
+    if ctrl_jaw_overflow:
+        saw_jaw_width_overflow = True
+    if ctrl_norm_unknown:
+        saw_approach_unknown = True
 
-    btn_key = next((k for k in ("button", "switch") if k in ext_regions and k not in blocked_parts and ext_regions[k].size >= 3), None)
-    if btn_key is not None and mode_norm in ("normal_press", "auto"):
-        b_pts = ext_regions[btn_key].reshape(-1, 3)
-        bx, by, bz = float(np.median(b_pts[:, 0])), float(np.median(b_pts[:, 1])), float(np.median(b_pts[:, 2]))
-        if not _near_forbidden((bx, by, bz)) and (bz - support_z) >= min(float(min_support_clearance_m), 0.004):
-            n3 = estimate_local_surface_normal_3d(
-                list(rec.views.values()), (bx, by, bz), rec.views[primary_cam].camera_position_m, radius_m=0.045
-            )
-            if n3 is None:
-                saw_approach_unknown = True
-            else:
-                pre_xyz = (float(bx + 0.07 * n3[0]), float(by + 0.07 * n3[1]), float(bz + 0.07 * n3[2]))
-                app = self.evaluator.assess_approach_clearance(
-                    pre_xyz,
-                    (float(bx + 0.015 * n3[0]), float(by + 0.015 * n3[1]), float(bz + 0.015 * n3[2])),
-                    cursor=rec.cursor, decision_ns=decision_ns, decision_clock_id=decision_clock_id,
-                    maximum_age_ns=maximum_age_ns, corridor_radius_m=0.015, step_m=0.020,
-                    safety_margin_m=0.010, robot_link_capsules_world=eff_robot_caps,
-                )
-                _note_approach(app)
-                if app.decision == "clear":
-                    if best_approach is None:
-                        best_approach = app
-                    proposals.append(
-                        AffordanceProposal(
-                            affordance_type="press_control", target_part=btn_key, approach_mode="front_normal",
-                            grasp_xyz_m=(bx, by, bz), safe_top_reference_xyz_m=(bx, by, bz), pregrasp_xyz_m=pre_xyz,
-                            jaw_yaw_rad=float(np.arctan2(n3[1], n3[0])), required_jaw_width_m=0.0, clearance_m=0.05,
-                            table_clearance_m=float(bz - support_z), score=float(0.40 + ext_scores.get(btn_key, 0.0) * 0.20),
-                            reason="external_part_region_normal_press_certified", entity_center_xy_m=(bx, by),
-                            grasp_offset_from_center_xy_m=(0.0, 0.0), grasp_mode="control",
-                            approach_axis_xyz=(-float(n3[0]), -float(n3[1]), -float(n3[2])),
-                            top_surface_z_m=float(bz), pinch_z_m=float(bz), grasp_depth_below_top_m=0.0,
-                        )
-                    )
-
-    # 1. Protruding handle grasp (class-agnostic 3D geometry OR Route-B "handle" region)
     if "handle" not in blocked_parts and mode_norm in ("auto", "handle_wrap"):
         h_xyz: tuple[float, float, float] | None = None
         h_dir: tuple[float, float] = (1.0, 0.0)
@@ -866,14 +707,14 @@ def run_entity_affordance_query(
             if strict_jaw_gate and h_req_jaw > eff_max_jaw_m:
                 saw_jaw_width_overflow = True
             else:
-                handle_props, best_approach = _synthesize_handle_proposals(
+                handle_props, best_approach, handle_approaches = _synthesize_handle_proposals(
                     evaluator=self.evaluator,
                     cursor=rec.cursor,
                     entity_id=entity_id,
                     h_xyz=h_xyz,
                     h_dir=h_dir,
                     h_center_xy=h_center_xy,
-                    h_req_jaw=h_req_jaw,
+                    h_req_jaw=h_req_jaw, measured_h_width=h_width,
                     h_reason=h_reason,
                     eff_max_jaw_m=eff_max_jaw_m,
                     eff_min_depth_m=eff_min_depth_m,
@@ -895,7 +736,17 @@ def run_entity_affordance_query(
                     note_approach=_note_approach,
                     best_approach=best_approach,
                 )
-                proposals.extend(handle_props)
+                witnessed, pad_metrics = filter_handle_contact_evidence(
+                    handle_props, rec.views.values(), entity_mask_by_camera, h_dir, h_width, finger_thickness_m,
+                )
+                proposals.extend(witnessed)
+                isolation_metrics.update(pad_metrics, handle_approach_decisions=[a.decision for a in handle_approaches], handle_approach_receipts=[a.to_dict() for a in handle_approaches])
+
+    if mode_norm == "handle_wrap" and "handle" not in blocked_parts and self.part_observer and not proposals:
+        from evidencescene.affordance.side_approach import observed_part_proposals
+        extra = observed_part_proposals(self, rec, entity_id, geom, eff_max_jaw_m, finger_thickness_m,
+                                        support_z, min_support_clearance_m, eff_robot_caps, isolation_metrics, _note_approach)
+        proposals.extend(extra)
 
     # 2. Hollow-vessel thin-wall rim-pinch 6-DoF grasps (class-agnostic 3D hollow detection, es-s9w)
     use_rim = bool((spec is not None and spec.is_hollow) or (hollow is not None and hollow.is_hollow))
@@ -944,235 +795,42 @@ def run_entity_affordance_query(
     # 3. Thin-edge pinch (forks, utensils, flat boards) & Spherical deep wrap (fruits, compact convex objects)
     is_hollow_active = bool(hollow is not None and hollow.is_hollow and "rim" not in blocked_parts)
     is_tapered = bool((neck is not None and neck.is_tapered) or (spec is not None and spec.archetype == "tapered_bottle"))
-    aspect_xy = float(geom.major_length_m) / max(float(geom.minor_width_m), 1e-3)
-    is_thin_or_flat = (
-        not is_hollow_active
-        and not is_tapered
-        and (
-            float(geom.height_m) <= 0.030
-            or (float(geom.height_m) <= 0.038 and aspect_xy >= 2.0)
-        )
+    thin_sph_props, best_approach, thin_sph_jaw_overflow, is_thin_or_flat = _synthesize_thin_and_spherical_proposals(
+        evaluator=self.evaluator,
+        rec=rec,
+        geom=geom,
+        hollow=hollow,
+        entity_mask=entity_mask,
+        zmax=zmax,
+        gx0=gx0,
+        gy0=gy0,
+        pitch=pitch,
+        obs_xy=obs_xy,
+        is_hollow_active=is_hollow_active,
+        is_tapered=is_tapered,
+        blocked_parts=blocked_parts,
+        mode_norm=mode_norm,
+        strict_jaw_gate=strict_jaw_gate,
+        eff_max_jaw_m=eff_max_jaw_m,
+        eff_min_depth_m=eff_min_depth_m,
+        finger_thickness_m=finger_thickness_m,
+        support_z=support_z,
+        min_support_clearance_m=min_support_clearance_m,
+        approach_height_m=approach_height_m,
+        parallax_correction=parallax_correction,
+        ext_scores=ext_scores,
+        decision_ns=decision_ns,
+        decision_clock_id=decision_clock_id,
+        maximum_age_ns=maximum_age_ns,
+        eff_robot_caps=eff_robot_caps,
+        near_forbidden=_near_forbidden,
+        note_approach=_note_approach,
+        cross_span_along_yaw=_cross_span_along_yaw,
+        best_approach=best_approach,
     )
-    # Detect domed/rounded compact fruit-like object directly from the measured 3D heightfield
-    is_spherical_convex = False
-    if (
-        not is_hollow_active
-        and not is_tapered
-        and not is_thin_or_flat
-        and 0.032 <= float(geom.height_m) <= 0.140
-        and aspect_xy <= 1.48
-    ):
-        e_ix, e_iy = np.where(entity_mask)
-        if len(e_ix) >= 12:
-            e_xs = gx0 + (e_ix + 0.5) * pitch
-            e_ys = gy0 + (e_iy + 0.5) * pitch
-            e_zs = zmax[e_ix, e_iy]
-            r_dist = np.hypot(e_xs - float(geom.centroid_xyz_m[0]), e_ys - float(geom.centroid_xyz_m[1]))
-            r_max = max(1e-4, float(np.percentile(r_dist, 95)))
-            inner_z = e_zs[r_dist <= 0.45 * r_max]
-            outer_z = e_zs[r_dist >= 0.72 * r_max]
-            domed = bool(
-                len(inner_z) >= 3
-                and len(outer_z) >= 4
-                and (float(np.median(inner_z)) - float(np.median(outer_z))) >= 0.004
-            )
-            hw_ratio = float(geom.height_m) / max(float(geom.minor_width_m), 1e-3)
-            is_spherical_convex = domed or (0.62 <= hw_ratio <= 1.38 and aspect_xy <= 1.30)
-
-    # 3a. Thin-edge pinch synthesis (forks, knives, thin ~80 mm boards)
-    if is_thin_or_flat and "body" not in blocked_parts and mode_norm in ("auto", "antipodal"):
-        req_thin_w = float(geom.minor_width_m + 0.006)
-        if strict_jaw_gate and req_thin_w > eff_max_jaw_m:
-            # Check if thin board is elevated above support plane enough for a side-edge vertical straddle
-            elev_clr = float(geom.base_z_m - support_z)
-            if elev_clr >= (finger_thickness_m + 0.005) and (float(geom.height_m) + 0.008) <= eff_max_jaw_m:
-                cx_t, cy_t = float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])
-                minor_yaw = float(geom.principal_axis_yaw_rad + 0.5 * math.pi)
-                edge_z = float(0.5 * (geom.base_z_m + geom.top_z_m))
-                for side_sign in (1.0, -1.0):
-                    ux = side_sign * math.cos(minor_yaw)
-                    uy = side_sign * math.sin(minor_yaw)
-                    edge_x = cx_t + 0.5 * float(geom.minor_width_m) * ux
-                    edge_y = cy_t + 0.5 * float(geom.minor_width_m) * uy
-                    if _near_forbidden((edge_x, edge_y, edge_z)):
-                        continue
-                    if len(obs_xy) > 0:
-                        probe_xy = np.array([edge_x + 0.015 * ux, edge_y + 0.015 * uy], dtype=np.float64)
-                        side_clr = float(np.min(np.linalg.norm(obs_xy - probe_xy, axis=1))) - 0.5 * finger_thickness_m
-                        if side_clr < 0.003:
-                            continue
-                    pre_xyz = (float(edge_x + approach_height_m * ux), float(edge_y + approach_height_m * uy), edge_z)
-                    app_side = self.evaluator.assess_approach_clearance(
-                        pre_xyz,
-                        (float(edge_x + 0.015 * ux), float(edge_y + 0.015 * uy), edge_z),
-                        cursor=rec.cursor,
-                        decision_ns=decision_ns,
-                        decision_clock_id=decision_clock_id,
-                        maximum_age_ns=maximum_age_ns,
-                        corridor_radius_m=0.018,
-                        step_m=0.020,
-                        safety_margin_m=0.010,
-                        robot_link_capsules_world=eff_robot_caps,
-                    )
-                    _note_approach(app_side)
-                    if app_side.decision != "clear":
-                        continue
-                    if best_approach is None:
-                        best_approach = app_side
-                    proposals.append(
-                        AffordanceProposal(
-                            affordance_type="grasp_body", target_part="body", approach_mode="side_radial",
-                            grasp_xyz_m=(edge_x, edge_y, edge_z), safe_top_reference_xyz_m=(edge_x, edge_y, float(geom.top_z_m)),
-                            pregrasp_xyz_m=pre_xyz, jaw_yaw_rad=minor_yaw,
-                            required_jaw_width_m=float(min(eff_max_jaw_m, geom.height_m + 0.012)),
-                            clearance_m=float(elev_clr), table_clearance_m=float(edge_z - support_z),
-                            score=float(0.14 + ext_scores.get("body", 0.0) * 0.20),
-                            reason="thin_edge_side_straddle_certified", entity_center_xy_m=(cx_t, cy_t),
-                            grasp_offset_from_center_xy_m=(float(edge_x - cx_t), float(edge_y - cy_t)),
-                            grasp_mode="thin_edge_pinch", approach_axis_xyz=(-ux, -uy, 0.0),
-                            top_surface_z_m=float(max(geom.top_z_m, edge_z)), pinch_z_m=float(edge_z),
-                            grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, edge_z)) - float(edge_z)), 6),
-                        )
-                    )
-            else:
-                saw_jaw_width_overflow = True
-        else:
-            cx_t, cy_t = float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])
-            minor_yaw = float(geom.principal_axis_yaw_rad + 0.5 * math.pi)
-            # For thin forks/utensils resting on a table, engage down to half-height (clamped safely above table)
-            thin_table_floor = min(float(min_support_clearance_m), max(0.004, 0.35 * float(geom.height_m)))
-            safe_z = max(float(geom.top_z_m) - max(eff_min_depth_m, 0.55 * float(geom.height_m)), support_z + thin_table_floor)
-            safe_z = min(safe_z, float(geom.top_z_m) - 0.002) if float(geom.height_m) > 0.004 else float(geom.top_z_m)
-            pre_xyz = (cx_t, cy_t, float(geom.top_z_m + approach_height_m))
-            if not _near_forbidden((cx_t, cy_t, safe_z)):
-                app = self.evaluator.assess_approach_clearance(
-                    pre_xyz,
-                    (cx_t, cy_t, float(geom.top_z_m + 0.015)),
-                    cursor=rec.cursor,
-                    decision_ns=decision_ns,
-                    decision_clock_id=decision_clock_id,
-                    maximum_age_ns=maximum_age_ns,
-                    corridor_radius_m=0.018,
-                    step_m=0.020,
-                    safety_margin_m=0.010,
-                    robot_link_capsules_world=eff_robot_caps,
-                )
-                _note_approach(app)
-                if app.decision == "clear":
-                    if best_approach is None:
-                        best_approach = app
-                    for yaw_off_deg in (0.0, 15.0, -15.0):
-                        cand_yaw = float(minor_yaw + math.radians(yaw_off_deg))
-                        ux, uy = math.cos(cand_yaw), math.sin(cand_yaw)
-                        half_span = 0.5 * float(geom.minor_width_m) + 0.5 * finger_thickness_m + 0.004
-                        p_pos = np.array([cx_t + half_span * ux, cy_t + half_span * uy], dtype=np.float64)
-                        p_neg = np.array([cx_t - half_span * ux, cy_t - half_span * uy], dtype=np.float64)
-                        if len(obs_xy) > 0:
-                            clr_l = float(np.min(np.linalg.norm(obs_xy - p_pos, axis=1))) - 0.5 * finger_thickness_m
-                            clr_r = float(np.min(np.linalg.norm(obs_xy - p_neg, axis=1))) - 0.5 * finger_thickness_m
-                            jaw_clr = min(clr_l, clr_r)
-                        else:
-                            jaw_clr = 0.10
-                        if jaw_clr < 0.003:
-                            continue
-                        yaw_pen = 0.0 if yaw_off_deg == 0.0 else 0.015
-                        proposals.append(
-                            AffordanceProposal(
-                                affordance_type="grasp_body",
-                                target_part="body",
-                                approach_mode="top_down",
-                                grasp_xyz_m=(cx_t, cy_t, float(safe_z)),
-                                safe_top_reference_xyz_m=(cx_t, cy_t, float(geom.top_z_m)),
-                                pregrasp_xyz_m=pre_xyz,
-                                jaw_yaw_rad=cand_yaw,
-                                required_jaw_width_m=float(min(eff_max_jaw_m, geom.minor_width_m + 0.012)),
-                                clearance_m=float(jaw_clr),
-                                table_clearance_m=float(safe_z - support_z),
-                                score=float(jaw_clr + 0.12 - yaw_pen + ext_scores.get("body", 0.0) * 0.20),
-                                reason="thin_edge_pinch_certified",
-                                entity_center_xy_m=(cx_t, cy_t),
-                                grasp_offset_from_center_xy_m=(0.0, 0.0),
-                                grasp_mode="thin_edge_pinch",
-                                approach_axis_xyz=(0.0, 0.0, -1.0),
-                                top_surface_z_m=float(max(geom.top_z_m, safe_z)),
-                                pinch_z_m=float(safe_z),
-                                grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, safe_z)) - float(safe_z)), 6),
-                                base_contact_xy_m=geom.base_contact_xy_m,
-                                standing_axis_xyz=geom.standing_axis_xyz,
-                                parallax_corrected=False,
-                            )
-                        )
-
-    # 3b. Spherical deep wrap synthesis (fruits, balls, compact convex objects)
-    if is_spherical_convex and "body" not in blocked_parts and mode_norm in ("auto", "antipodal"):
-        req_sph_w = float(geom.minor_width_m + 0.006)
-        if strict_jaw_gate and req_sph_w > eff_max_jaw_m:
-            saw_jaw_width_overflow = True
-        else:
-            cx_s, cy_s = float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1])
-            deep_d = max(eff_min_depth_m, 0.45 * float(geom.height_m))
-            safe_z = max(float(geom.top_z_m) - deep_d, support_z + min(float(min_support_clearance_m), 0.014))
-            sph_parallax = False
-            if parallax_correction and geom.parallax_corrected and not (hollow is not None and hollow.is_hollow):
-                from evidencescene.spatial_relations import _shaft_xy_at_z
-
-                sh_xy = _shaft_xy_at_z(geom, safe_z)
-                if sh_xy is not None:
-                    cx_s, cy_s = float(sh_xy[0]), float(sh_xy[1])
-                    sph_parallax = True
-            pre_xyz = (cx_s, cy_s, float(geom.top_z_m + approach_height_m))
-            if not _near_forbidden((cx_s, cy_s, safe_z)):
-                app = self.evaluator.assess_approach_clearance(
-                    pre_xyz,
-                    (cx_s, cy_s, float(geom.top_z_m + 0.018)),
-                    cursor=rec.cursor,
-                    decision_ns=decision_ns,
-                    decision_clock_id=decision_clock_id,
-                    maximum_age_ns=maximum_age_ns,
-                    corridor_radius_m=0.020,
-                    step_m=0.020,
-                    safety_margin_m=0.010,
-                    robot_link_capsules_world=eff_robot_caps,
-                )
-                _note_approach(app)
-                if app.decision == "clear":
-                    if best_approach is None:
-                        best_approach = app
-                    base_yaw = float(geom.principal_axis_yaw_rad + 0.5 * math.pi)
-                    for deg in (0.0, 45.0, 90.0, 135.0):
-                        cand_yaw = float(base_yaw + math.radians(deg))
-                        c_span = _cross_span_along_yaw(cand_yaw)
-                        if strict_jaw_gate and (c_span + 0.006) > eff_max_jaw_m:
-                            continue
-                        ux, uy = math.cos(cand_yaw), math.sin(cand_yaw)
-                        half_span = 0.5 * c_span + 0.5 * finger_thickness_m + 0.005
-                        p_pos = np.array([cx_s + half_span * ux, cy_s + half_span * uy], dtype=np.float64)
-                        p_neg = np.array([cx_s - half_span * ux, cy_s - half_span * uy], dtype=np.float64)
-                        if len(obs_xy) > 0:
-                            clr_l = float(np.min(np.linalg.norm(obs_xy - p_pos, axis=1))) - 0.5 * finger_thickness_m
-                            clr_r = float(np.min(np.linalg.norm(obs_xy - p_neg, axis=1))) - 0.5 * finger_thickness_m
-                            jaw_clr = min(clr_l, clr_r)
-                        else:
-                            jaw_clr = 0.10
-                        if jaw_clr < 0.004:
-                            continue
-                        proposals.append(
-                            AffordanceProposal(
-                                affordance_type="grasp_body", target_part="body", approach_mode="top_down",
-                                grasp_xyz_m=(cx_s, cy_s, float(safe_z)), safe_top_reference_xyz_m=(cx_s, cy_s, float(geom.top_z_m)),
-                                pregrasp_xyz_m=pre_xyz, jaw_yaw_rad=cand_yaw,
-                                required_jaw_width_m=float(min(eff_max_jaw_m, c_span + 0.015)),
-                                clearance_m=float(jaw_clr), table_clearance_m=float(safe_z - support_z),
-                                score=float(jaw_clr + 0.08 + ext_scores.get("body", 0.0) * 0.20),
-                                reason="spherical_deep_wrap_certified", entity_center_xy_m=(cx_s, cy_s),
-                                grasp_offset_from_center_xy_m=(0.0, 0.0), grasp_mode="spherical_deep_wrap",
-                                approach_axis_xyz=(0.0, 0.0, -1.0), top_surface_z_m=float(max(geom.top_z_m, safe_z)),
-                                pinch_z_m=float(safe_z),
-                                grasp_depth_below_top_m=round(max(0.0, float(max(geom.top_z_m, safe_z)) - float(safe_z)), 6),
-                                base_contact_xy_m=geom.base_contact_xy_m, standing_axis_xyz=geom.standing_axis_xyz,
-                                parallax_corrected=bool(sph_parallax),
-                            )
-                        )
+    proposals.extend(thin_sph_props)
+    if thin_sph_jaw_overflow:
+        saw_jaw_width_overflow = True
 
     # 4. Standard solid body / tapered neck grasp via evaluator.assess_grasp_geometry
     # Skip plunging into hollow bowl centers unless rim is explicitly forbidden AND body fits inside max jaw width!
@@ -1220,10 +878,10 @@ def run_entity_affordance_query(
                             continue
                         proposals.append(
                             AffordanceProposal(
-                                affordance_type="grasp_neck", target_part="neck", approach_mode="top_down",
+                                approach_clearance=app_n, affordance_type="grasp_neck", target_part="neck", approach_mode="top_down",
                                 grasp_xyz_m=(nx_c, ny_c, float(neck_z)), safe_top_reference_xyz_m=(nx_c, ny_c, float(geom.top_z_m)),
                                 pregrasp_xyz_m=pre_n, jaw_yaw_rad=float(cyaw),
-                                required_jaw_width_m=float(min(eff_max_jaw_m, body_span_m + 0.015)),
+                                **jaw_aperture_fields(body_span_m, body_span_m + .006, body_span_m + .015, eff_max_jaw_m),
                                 clearance_m=float(jaw_clr_n), table_clearance_m=float(neck_z - support_z),
                                 score=float(jaw_clr_n + 0.06 + ext_boost - (0.01 if idx_y > 0 else 0.0)),
                                 reason="tapered_neck_pinch_certified",
@@ -1270,14 +928,14 @@ def run_entity_affordance_query(
                 for idx_y, (cyaw, cspan) in enumerate(yaw_candidates):
                     proposals.append(
                         AffordanceProposal(
-                            affordance_type=aff_type,
+                            approach_clearance=g_verdict.approach_clearance, affordance_type=aff_type,
                             target_part=part_name,
                             approach_mode="top_down",
                             grasp_xyz_m=g_verdict.grasp_xyz_m,
                             safe_top_reference_xyz_m=g_verdict.safe_top_reference_xyz_m,
                             pregrasp_xyz_m=g_verdict.pregrasp_xyz_m,
                             jaw_yaw_rad=cyaw,
-                            required_jaw_width_m=float(min(eff_max_jaw_m, cspan + 0.015)),
+                            **jaw_aperture_fields(cspan, cspan + .006, cspan + .015, eff_max_jaw_m),
                             clearance_m=float(g_verdict.jaw_clearance_m or 0.0),
                             table_clearance_m=float(g_verdict.table_clearance_m or 0.0),
                             score=float((g_verdict.jaw_clearance_m or 0.0) + ext_boost - (0.01 if idx_y > 0 else 0.0)),
@@ -1332,13 +990,18 @@ def run_entity_affordance_query(
     # 4a. Overhang / standalone-handle horizontal side-approach fallback (es-oun)
     has_body_proposal = any(p.affordance_type == "grasp_body" for p in proposals)
     if (
-        mode_norm in ("auto", "antipodal", "handle_wrap")
+        mode_norm in ("auto", "antipodal")
         and (
             (saw_vertical_approach_blocked and not has_body_proposal)
-            or (not proposals and mode_norm == "handle_wrap" and float(geom.minor_width_m) + 0.014 <= eff_max_jaw_m)
+            or (
+                not proposals
+                and float(geom.height_m) >= 0.045
+                and float(geom.minor_width_m) + 0.014 <= eff_max_jaw_m
+            )
         )
     ):
-        side_props, best_approach, side_jaw_ov = _synthesize_horizontal_side_proposals(
+        side_notes: list[ApproachClearanceVerdict] = []
+        side_props, side_best_app, side_jaw_ov = _synthesize_horizontal_side_proposals(
             evaluator=self.evaluator,
             cursor=rec.cursor,
             entity_id=entity_id,
@@ -1367,10 +1030,14 @@ def run_entity_affordance_query(
             eff_robot_caps=eff_robot_caps,
             near_forbidden=_near_forbidden,
             cross_span_along_yaw=_cross_span_along_yaw,
-            note_approach=_note_approach,
+            note_approach=lambda v: side_notes.append(v) if v is not None else None,
             best_approach=best_approach,
         )
         proposals.extend(side_props)
+        if side_props or saw_vertical_approach_blocked:
+            best_approach = side_best_app
+            for sv in side_notes:
+                _note_approach(sv)
         if side_jaw_ov:
             saw_jaw_width_overflow = True
 
@@ -1450,106 +1117,133 @@ def run_entity_affordance_query(
         clearance_field=clearance_field,
         clearance_field_version=clearance_field_version,
         robot_link_capsules_world=eff_robot_caps or None,
+        surface_owner=surface_owner,
         reach_constrained=reach_constrained,
         rejections=rejections,
     )
-    if eff_max_tilt_rad is not None and mode_norm not in ("normal_press", "planar_push") and proposals:
-        proposals = [
-            p
-            for p in proposals
-            if math.acos(max(-1.0, min(1.0, -float(p.approach_axis_xyz[2])))) <= (eff_max_tilt_rad + 1e-4)
-        ]
-    if proposals:
-        # Epistemic honesty: never certify "ready" when ClearanceField checked neighbors and ALL proposals are "unknown"!
-        if clearance_checked and all(p.neighbor_clearance_decision == "unknown" for p in proposals):
-            return AffordanceQueryVerdict(
-                decision="unknown", entity_id=entity_id, contact_mode=mode_norm, entity_geometry=geom,
-                hollow_rim=hollow, prior_consistency=prior_verdict, proposals=tuple(proposals),
-                approach_clearance=best_approach, scene_cursor=rec.cursor, supporting_observations=supporting,
-                decision_ns=decision_ns, decision_clock_id=decision_clock_id, freshness_status=fresh_status,
-                reason="neighbor_clearance_unknown_requires_reobservation",
-                missing_evidence=(f"unoccluded_grasp_neighborhood:{entity_id}",),
-                reobservation_hint=ReobservationHint(
-                    missing_evidence=(f"unoccluded_grasp_neighborhood:{entity_id}",),
-                    target_entity_id=entity_id, region_id=None, recommended_camera_role="mobile",
-                    recommended_camera_id=self.evaluator._select_mobile_camera_id(rec),
-                    recommended_viewpoint_xyz_m=(float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1]), float(geom.top_z_m + 0.24)),
-                    reason="ClearanceField could not observe neighbor clearance around any candidate grasp; re-observe from an unobstructed viewpoint.",
-                ),
-                metrics={
-                    **fresh_metrics, **prior_verdict.metrics, **mode_metrics,
-                    "neighbor_clearance_checked": True, "neighbor_blocked_count": int(rejections.neighbor_collision),
-                    **reach_metrics, **isolation_metrics, **rejections.to_metrics(),
-                },
-                protruding_handle=handle, tapered_neck=neck, ungraspable_exceeds_jaw_width=False,
-                grasp_frame_convention=GRASP_FRAME_CONVENTION,
-            )
-        top_prop = proposals[0]
-        if publish_anchors:
-            self.evaluator.set_entity_affordance_anchors(
-                entity_id,
-                [
-                    MeasuredAffordanceAnchor(
-                        anchor_id=f"{entity_id}:{top_prop.affordance_type}:grasp",
-                        entity_id=str(entity_id),
-                        kind=str(top_prop.affordance_type),
-                        world_xyz_m=top_prop.grasp_xyz_m,
-                        cursor=rec.cursor,
-                        metadata={"target_part": top_prop.target_part, "grasp_mode": top_prop.grasp_mode, "score": round(float(top_prop.score), 4)},
-                    ),
-                    MeasuredAffordanceAnchor(
-                        anchor_id=f"{entity_id}:{top_prop.affordance_type}:pregrasp",
-                        entity_id=str(entity_id),
-                        kind=f"{top_prop.affordance_type}_approach",
-                        world_xyz_m=top_prop.pregrasp_xyz_m,
-                        cursor=rec.cursor,
-                        metadata={"target_part": top_prop.target_part, "grasp_mode": top_prop.grasp_mode, "score": round(float(top_prop.score), 4)},
-                    ),
-                ],
-            )
+    proposals, tilt_rejected_count = _filter_proposals_by_max_tilt(
+        proposals, eff_max_tilt_rad=eff_max_tilt_rad, mode_norm=mode_norm, keep_upright=bool(keep_upright),
+    )
+    if not proposals and tilt_rejected_count > 0:
         return AffordanceQueryVerdict(
-            decision="ready",
-            entity_id=entity_id,
-            contact_mode=mode_norm,
-            entity_geometry=geom,
-            hollow_rim=hollow,
-            prior_consistency=prior_verdict,
-            proposals=tuple(proposals),
-            approach_clearance=best_approach,
+            decision="blocked", entity_id=entity_id, contact_mode=mode_norm, entity_geometry=geom,
+            hollow_rim=hollow, prior_consistency=prior_verdict, proposals=(), approach_clearance=best_approach,
+            scene_cursor=rec.cursor, supporting_observations=supporting, decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id, freshness_status=fresh_status,
+            reason="all_grasp_proposals_filtered_by_max_tilt_rad", missing_evidence=(),
+            metrics={**fresh_metrics, **prior_verdict.metrics, **mode_metrics, "rejected_max_tilt_rad": int(tilt_rejected_count), **reach_metrics, **isolation_metrics, **rejections.to_metrics()},
+            protruding_handle=handle, tapered_neck=neck, ungraspable_exceeds_jaw_width=False, grasp_frame_convention=GRASP_FRAME_CONVENTION,
+        )
+    proposals, tool_env_metrics, tool_env_unknown = _certify_pregrasp_tool_envelopes(
+        proposals,
+        evaluator=self.evaluator,
+        rec=rec,
+        geom=geom,
+        resolved_obb=resolved_obb,
+        support_z=support_z,
+        min_support_clearance_m=min_support_clearance_m,
+        clearance_field=clearance_field,
+        clearance_field_version=clearance_field_version,
+        tool_capsules_local=tool_capsules_local,
+        robot_link_capsules_world=eff_robot_caps or None,
+        surface_owner=surface_owner,
+        decision_ns=decision_ns,
+        decision_clock_id=decision_clock_id,
+        maximum_age_ns=maximum_age_ns,
+        rejections=rejections,
+    )
+    if tool_env_metrics:
+        isolation_metrics = {**isolation_metrics, **tool_env_metrics}
+    if not proposals and tool_env_unknown is not None:
+        u_cause = str(tool_env_unknown.get("unknown_cause") or "out_of_camera_fov")
+        can_repo = bool(tool_env_unknown.get("camera_repositioning_supported", False))
+        u_ctr = tool_env_unknown.get("unobserved_centroid_xyz_m")
+        u_ctr_t = (float(u_ctr[0]), float(u_ctr[1]), float(u_ctr[2])) if u_ctr is not None else None
+        u_reobs = ReobservationHint(
+            missing_evidence=(f"pregrasp_tool_envelope_visibility:{entity_id}",),
+            target_entity_id=entity_id,
+            region_id=None,
+            recommended_camera_role=tool_env_unknown.get("recommended_camera_role"),
+            recommended_camera_id=tool_env_unknown.get("recommended_camera_id"),
+            recommended_viewpoint_xyz_m=(
+                (float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1]), float(geom.top_z_m + 0.24))
+                if can_repo
+                else None
+            ),
+            reason=(
+                f"Registered tool capsule at every safe pregrasp pose enters unobserved space ({u_cause}); "
+                + (
+                    "re-observe from an unobstructed viewpoint."
+                    if can_repo
+                    else "all active cameras are fixed-mount so active camera repositioning is unavailable."
+                )
+            ),
+            unknown_cause=u_cause,
+            camera_repositioning_supported=can_repo,
+            unobserved_centroid_xyz_m=u_ctr_t,
+        )
+        u_start = (
+            best_approach.start_xyz_m
+            if best_approach is not None
+            else (float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1]), float(geom.top_z_m + approach_height_m))
+        )
+        u_target = (
+            best_approach.target_xyz_m
+            if best_approach is not None
+            else (float(geom.centroid_xyz_m[0]), float(geom.centroid_xyz_m[1]), float(geom.top_z_m))
+        )
+        u_req_dist = float(math.dist(u_start, u_target))
+        u_approach = ApproachClearanceVerdict(
+            decision="unknown",
+            start_xyz_m=u_start,
+            target_xyz_m=u_target,
+            requested_distance_m=u_req_dist,
+            max_safe_distance_m=0.0,
+            first_obstacle_xyz_m=None,
             scene_cursor=rec.cursor,
             supporting_observations=supporting,
             decision_ns=decision_ns,
             decision_clock_id=decision_clock_id,
             freshness_status=fresh_status,
-            reason=f"{top_prop.affordance_type}_affordance_certified",
+            reason=f"pregrasp_tool_envelope_{u_cause}",
+            missing_evidence=(f"pregrasp_tool_envelope_visibility:{entity_id}",),
+            reobservation_hint=u_reobs,
+            metrics={
+                **fresh_metrics,
+                **tool_env_metrics,
+                "unknown_cause": u_cause,
+                "unobserved_centroid_xyz_m": list(u_ctr_t) if u_ctr_t is not None else None,
+                "camera_repositioning_supported": can_repo,
+            },
+            unknown_cause=u_cause,
+            camera_repositioning_supported=can_repo,
+        )
+        return AffordanceQueryVerdict(
+            decision="unknown",
+            entity_id=entity_id,
+            contact_mode=mode_norm,
+            entity_geometry=geom,
+            hollow_rim=hollow,
+            prior_consistency=prior_verdict,
+            proposals=(),
+            approach_clearance=u_approach,
+            scene_cursor=rec.cursor,
+            supporting_observations=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            freshness_status=fresh_status,
+            reason=f"pregrasp_tool_envelope_{u_cause}",
+            missing_evidence=(f"pregrasp_tool_envelope_visibility:{entity_id}",),
+            reobservation_hint=u_reobs,
             metrics={
                 **fresh_metrics,
                 **prior_verdict.metrics,
-                **(g_verdict.metrics if g_verdict is not None else {}),
                 **mode_metrics,
-                "rim_radius_m": hollow.rim_radius_m if hollow is not None else None,
-                "handle_detected": bool(handle is not None and handle.is_detected),
-                "tapered_neck_detected": bool(neck is not None and neck.is_tapered),
-                "avoid_parts": sorted(blocked_parts),
-                "neighbor_clearance_checked": clearance_checked,
-                "neighbor_blocked_count": int(rejections.neighbor_collision),
-                "grasp_frame_convention": GRASP_FRAME_CONVENTION,
-                "base_contact_xy_m": list(geom.base_contact_xy_m) if geom.base_contact_xy_m is not None else None,
-                "standing_axis_xyz": list(geom.standing_axis_xyz) if geom.standing_axis_xyz is not None else None,
-                "parallax_corrected": bool(top_prop.parallax_corrected),
-                "reach_mode": top_prop.reach_mode,
-                "support_clearance_m": top_prop.support_clearance_m,
-                "wall_thickness_m": top_prop.wall_thickness_m,
-                "rim_tangent_xyz": list(top_prop.rim_tangent_xyz) if top_prop.rim_tangent_xyz is not None else None,
-                "radial_inward_normal_xyz": (
-                    list(top_prop.radial_inward_normal_xyz) if top_prop.radial_inward_normal_xyz is not None else None
-                ),
-                "far_plane_free_space_used": bool(
-                    best_approach is not None and bool(best_approach.metrics.get("far_plane_free_space_used", False))
-                ),
-                "fabricated_depth": False,
                 **reach_metrics,
                 **isolation_metrics,
+                "unknown_cause": u_cause,
+                "unobserved_centroid_xyz_m": list(u_ctr_t) if u_ctr_t is not None else None,
+                "camera_repositioning_supported": can_repo,
                 **rejections.to_metrics(),
             },
             protruding_handle=handle,
@@ -1557,43 +1251,43 @@ def run_entity_affordance_query(
             ungraspable_exceeds_jaw_width=False,
             grasp_frame_convention=GRASP_FRAME_CONVENTION,
         )
+    if proposals:
+        return _build_ready_or_unknown_grasp_verdict(
+            evaluator=self.evaluator,
+            rec=rec,
+            entity_id=entity_id,
+            mode_norm=mode_norm,
+            geom=geom,
+            hollow=hollow,
+            handle=handle,
+            neck=neck,
+            prior_verdict=prior_verdict,
+            proposals=proposals,
+            best_approach=best_approach,
+            g_verdict=g_verdict,
+            supporting=supporting,
+            decision_ns=decision_ns,
+            decision_clock_id=decision_clock_id,
+            fresh_status=fresh_status,
+            fresh_metrics=fresh_metrics,
+            mode_metrics=mode_metrics,
+            reach_metrics=reach_metrics,
+            isolation_metrics=isolation_metrics,
+            blocked_parts=blocked_parts,
+            clearance_checked=clearance_checked,
+            rejections=rejections,
+            publish_anchors=publish_anchors,
+        )
 
     return _resolve_empty_grasp_verdict(
-        evaluator=self.evaluator,
-        rec=rec,
-        entity_id=entity_id,
-        contact_mode=mode_norm,
-        geom=geom,
-        hollow=hollow,
-        handle=handle,
-        neck=neck,
-        prior_verdict=prior_verdict,
-        best_approach=best_approach,
-        g_verdict=g_verdict,
-        supporting=supporting,
-        decision_ns=decision_ns,
-        decision_clock_id=decision_clock_id,
-        maximum_age_ns=maximum_age_ns,
-        fresh_status=fresh_status,
-        fresh_metrics=fresh_metrics,
-        reach_metrics=reach_metrics,
-        isolation_metrics=isolation_metrics,
-        blocked_parts=blocked_parts,
-        strict_jaw_gate=strict_jaw_gate,
-        eff_max_jaw_m=eff_max_jaw_m,
-        reach_constrained=reach_constrained,
-        ent_r_ctr=ent_r_ctr if reach_constrained else 0.0,
-        r_vmax=r_vmax if reach_constrained else float("inf"),
-        clearance_checked=clearance_checked,
-        rejections=rejections,
-        mode_metrics=mode_metrics,
-        entity_mask=entity_mask,
-        gx0=gx0,
-        gy0=gy0,
-        pitch=pitch,
-        support_z=support_z,
-        approach_height_m=approach_height_m,
-        robot_link_capsules_world=eff_robot_caps,
-        saw_approach_unknown=saw_approach_unknown,
-        unknown_approach_verdict=unknown_approach_verdict,
+        evaluator=self.evaluator, rec=rec, entity_id=entity_id, contact_mode=mode_norm, geom=geom, hollow=hollow,
+        handle=handle, neck=neck, prior_verdict=prior_verdict, best_approach=best_approach, g_verdict=g_verdict,
+        supporting=supporting, decision_ns=decision_ns, decision_clock_id=decision_clock_id, maximum_age_ns=maximum_age_ns,
+        fresh_status=fresh_status, fresh_metrics=fresh_metrics, reach_metrics=reach_metrics, isolation_metrics=isolation_metrics,
+        blocked_parts=blocked_parts, strict_jaw_gate=strict_jaw_gate, eff_max_jaw_m=eff_max_jaw_m,
+        reach_constrained=reach_constrained, ent_r_ctr=ent_r_ctr if reach_constrained else 0.0,
+        r_vmax=r_vmax if reach_constrained else float("inf"), clearance_checked=clearance_checked, rejections=rejections,
+        mode_metrics=mode_metrics, entity_mask=entity_mask, gx0=gx0, gy0=gy0, pitch=pitch, support_z=support_z,
+        approach_height_m=approach_height_m, robot_link_capsules_world=eff_robot_caps,
+        saw_approach_unknown=saw_approach_unknown, unknown_approach_verdict=unknown_approach_verdict,
     )

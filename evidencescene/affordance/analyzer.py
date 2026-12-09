@@ -42,7 +42,9 @@ class AffordanceAnalyzer(ArticulationMixin):
         evaluator: SpatialRelationEvaluator,
         *,
         registry: ObjectKnowledgeRegistry | None = None,
+        part_observer=None,
     ) -> None:
+        self.part_observer = part_observer
         self.evaluator = evaluator
         self.registry = registry if registry is not None else ObjectKnowledgeRegistry()
         self._local_prismatic_baselines: dict[str, tuple[tuple[float, float, float], tuple[float, float], int, str]] = {}
@@ -294,6 +296,8 @@ class AffordanceAnalyzer(ArticulationMixin):
         finger_pad_length_m: float = 0.045,
         wrist_to_tcp_m: float = 0.125,
         push_target_xy_m: Sequence[float] | None = None,
+        tool_capsules_local: Sequence[Any] | None = None,
+        surface_owner: tuple[str, str] | None = None,
     ) -> AffordanceQueryVerdict:
         """Synthesize and safety-certify 3D affordance proposals for ``entity_id``."""
         return run_entity_affordance_query(
@@ -336,6 +340,8 @@ class AffordanceAnalyzer(ArticulationMixin):
             finger_pad_length_m=finger_pad_length_m,
             wrist_to_tcp_m=wrist_to_tcp_m,
             push_target_xy_m=push_target_xy_m,
+            tool_capsules_local=tool_capsules_local,
+            surface_owner=surface_owner,
         )
 
     def discover_prior_consistent_candidates(

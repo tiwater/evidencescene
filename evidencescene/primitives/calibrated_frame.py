@@ -7,7 +7,7 @@ Pure lower-layer primitives (zero imports from higher EvidenceScene layers, SIRA
 from __future__ import annotations
 
 from collections import OrderedDict
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, replace
 import hashlib
 import math
 import threading
@@ -279,6 +279,7 @@ class CalibratedRGBDFrame:
     aspect: float = 1.7778
     pose_source: str = "calibrated_known"
     far_plane_is_free_space: bool = False
+    robot_surface_masks: Mapping[tuple[str, str], np.ndarray] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.camera_id, str) or not self.camera_id.strip():
@@ -312,6 +313,18 @@ class CalibratedRGBDFrame:
         if em is not None and em.shape != (h, w):
             raise ValueError(f"exclude_mask shape {em.shape} mismatches depth shape {(h, w)}")
 
+        if self.robot_surface_masks:
+            from types import MappingProxyType
+            masks = {}
+            for owner, raw in self.robot_surface_masks.items():
+                if not isinstance(owner, tuple) or len(owner) != 2 or not all(isinstance(s, str) and s.strip() for s in owner):
+                    raise ValueError("invalid robot surface owner")
+                mask = np.array(raw, dtype=bool, copy=True)
+                if mask.shape != dep.shape:
+                    raise ValueError("robot surface mask must match the camera depth")
+                mask.setflags(write=False)
+                masks[owner] = mask
+            object.__setattr__(self, "robot_surface_masks", MappingProxyType(masks))
         object.__setattr__(self, "camera_id", self.camera_id.strip())
         object.__setattr__(self, "depth_m", dep)
         object.__setattr__(self, "intrinsics_3x3", K)
@@ -344,6 +357,7 @@ class CalibratedRGBDFrame:
         max_depth_m: float = 5.0,
         valid_mask: np.ndarray | None = None,
         exclude_mask: np.ndarray | None = None,
+        robot_surface_masks: Mapping[tuple[str, str], np.ndarray] | None = None,
         observation_id: str = "",
         sensor_clock_id: str = "evidencescene-clock",
         observation_ns: int | None = None,
@@ -367,6 +381,7 @@ class CalibratedRGBDFrame:
             max_depth_m=max_depth_m,
             valid_mask=valid_mask,
             exclude_mask=exclude_mask,
+            robot_surface_masks=robot_surface_masks,
             observation_id=observation_id,
             sensor_clock_id=sensor_clock_id,
             observation_ns=observation_ns,
@@ -416,6 +431,7 @@ class CalibratedRGBDFrame:
                 max_depth_m=max_d,
                 valid_mask=vm,
                 exclude_mask=em,
+                robot_surface_masks=getattr(frame, "robot_surface_masks", None),
                 observation_id=obs_id,
                 sensor_clock_id=clk_id,
                 observation_ns=obs_ns,
@@ -440,6 +456,7 @@ class CalibratedRGBDFrame:
                 max_depth_m=max_d,
                 valid_mask=vm,
                 exclude_mask=em,
+                robot_surface_masks=getattr(frame, "robot_surface_masks", None),
                 observation_id=obs_id,
                 sensor_clock_id=clk_id,
                 observation_ns=obs_ns,
@@ -447,6 +464,38 @@ class CalibratedRGBDFrame:
                 far_plane_is_free_space=fp_free,
             )
         raise TypeError(f"Cannot convert {type(frame).__name__} to CalibratedRGBDFrame")
+
+    def with_robot_depth_reference(self, reference: CalibratedRGBDFrame, *, robot_id: str, effector_id: str) -> CalibratedRGBDFrame:
+        """Exclude same-ray returns matching the robot's calibrated mesh projection.
+
+        The reference must represent the same exposure; use NaN outside visible
+        robot surfaces. Mismatched calibration or time preserves the measured frame.
+        Excluded returns carry no free-space evidence behind the robot.
+        """
+        if not robot_id.strip() or not effector_id.strip():
+            raise ValueError("robot and effector identifiers must be nonempty")
+        if (not self.observation_id or not self.sensor_clock_id or self.observation_ns is None
+                or self.camera_id != reference.camera_id or self.observation_id != reference.observation_id
+                or self.observation_ns != reference.observation_ns or self.sensor_clock_id != reference.sensor_clock_id
+                or self.pose_source != "calibrated_known" or reference.pose_source != "calibrated_known"
+                or self.depth_m.shape != reference.depth_m.shape or self.already_rectified != reference.already_rectified
+                or self.distortion_coeffs != reference.distortion_coeffs
+                or not np.array_equal(self.intrinsics_3x3, reference.intrinsics_3x3)
+                or not np.array_equal(self.world_from_camera_4x4, reference.world_from_camera_4x4)):
+            return self
+        # Attribution only within floating-point depth quantization. A foreground
+        # return in front of the CAD stays occupied even when both project to one pixel.
+        measured = self.depth_m.astype(np.float64, copy=False)
+        expected = reference.depth_m.astype(np.float64, copy=False)
+        valid = self.effective_valid_mask() & reference.effective_valid_mask()
+        agreement = np.zeros(valid.shape, dtype=bool)
+        tolerance = 4 * np.finfo(np.float32).eps * np.maximum(np.abs(expected[valid]), np.abs(measured[valid]))
+        agreement[valid] = np.abs(measured[valid] - expected[valid]) <= tolerance
+        if not np.any(agreement):
+            return self
+        masks = dict(self.robot_surface_masks or {})
+        masks[(robot_id, effector_id)] = agreement
+        return replace(self, robot_surface_masks=masks)
 
     def rectified(self) -> CalibratedRGBDFrame:
         """Return a pinhole-rectified frame using the calibration-signature-cached remap table (no-op if undistorted)."""

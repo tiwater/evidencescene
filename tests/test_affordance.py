@@ -339,7 +339,28 @@ def test_protruding_handle_water_filled_mug_and_advisory_prior():
     uv_mug = (int(np.median(mu)), int(np.median(mv)))
 
     ev = SpatialRelationEvaluator("mug-scene", workspace_bounds_xy_m=(-0.35, 0.35, -0.45, 0.45), patch_radius=1)
-    r0 = ev.register_baseline({"overhead": v0}, entity_bindings={"coffee mug": ("overhead", uv_mug)})
+    views = {"overhead": v0}
+    masks = {"overhead": pw[..., 2] > .004}
+    for cid, sign in (("front", 1), ("rear", -1)):
+        v = _render_scene(camera_id=cid, observation_id=cid, cam_pos=(.05, -.10-sign*.32, .068),
+                          cam_quat_wxyz=(.5**.5, sign*.5**.5, 0., 0.), intrinsics=k,
+                          boxes=mug_body+[mug_handle], observation_ns=100)
+        views[cid] = v
+        masks[cid] = v.depth_to_world()[..., 2] > .004
+    from evidencescene.affordance.parts import observed_handle_pad_sides
+    center = (.065, -.100, .060)
+    def pad_faces(active_views):
+        return observed_handle_pad_sides(active_views, masks, center, (0., 1., 0.), .020, .012)
+    assert set(pad_faces(views.values())) == {-1, 1}
+    assert len(pad_faces([views["overhead"], views["front"]])) < 2
+    # A separate measured obstacle inside the negative pad volume vetoes it even
+    # when the other views still appear to show two accessible faces.
+    blocker = ((.054, .077, -.119, -.115, .049, .071), (60,60,60))
+    blocked_view = _render_scene(camera_id="guard", observation_id="guard", cam_pos=(.065,-.42,.06),
+                                 cam_quat_wxyz=(.5**.5,.5**.5,0.,0.), intrinsics=k,
+                                 boxes=mug_body+[mug_handle,blocker], observation_ns=100)
+    assert -1 not in pad_faces([*views.values(), blocked_view])
+    r0 = ev.register_baseline(views, entity_bindings={"coffee mug": ("overhead", uv_mug)})
     analyzer = AffordanceAnalyzer(ev)
 
     # Water-filled mug: caller forbids rim & interior -> MUST select protruding 3D handle!
@@ -347,6 +368,7 @@ def test_protruding_handle_water_filled_mug_and_advisory_prior():
         "coffee mug",
         contact_mode="auto",
         keep_upright=True,
+        entity_mask_by_camera=masks,
         avoid_parts=("rim", "interior"),
         cursor=r0,
         decision_ns=110,
