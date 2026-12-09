@@ -65,6 +65,8 @@ from evidencescene.spatial_runtime import PlaneHint
 from evidencescene.spatial_state import SceneCursor, SceneStore
 from evidencescene.volumetric import Capsule3D
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 def _look_at_opencv(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
     pos = np.asarray(cam_pos, dtype=np.float64)
@@ -662,7 +664,7 @@ def test_first_class_robot_1arg_clearance_whole_arm_and_1arg_drop_slots():
         ents.entity_states_3d.keys(),
         key=lambda k: abs(float(ents.entity_states_3d[k]["obb"]["center_xyz_m"][0]) - (-0.18)),
     )
-    contacts = scene.queries.propose_contacts(mug_eid, keep_upright=True, max_tilt_rad=0.35, max_candidates=4)
+    contacts = scene.queries.propose_contacts(mug_eid, ContactProposalParams(keep_upright=True, max_tilt_rad=0.35, max_candidates=4))
     assert contacts.status == "ready" and 1 <= len(contacts.candidates) <= 4, contacts
 
     scene.writer.update_entity(mug_eid, HoldEntity())

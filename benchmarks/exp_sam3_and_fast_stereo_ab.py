@@ -42,6 +42,8 @@ from evidencescene.service import SceneService
 from evidencescene.spatial_runtime import Capsule3D, PlaneHint
 from benchmarks.tracking import MultiviewRgbdBackend
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 def _render_low_texture_manipulation_stereo(
     width: int = 640,
@@ -289,21 +291,14 @@ def run_experiment_a_and_c(stereo_est: FastFoundationStereoEstimator, sam3_seg: 
                 ),
                 mask_bool_hw=box_mask,
             )
-            aff = sc.queries.propose_contacts(
-                "black_bottle",
-                seed_world_xyz_m=(sc_data["cyl_gt_xy"][0], sc_data["cyl_gt_xy"][1], 0.12),
-                support_plane_z_m=0.0,
-                entity_mask_by_camera={"stereo_head": cyl_mask},
-                gripper_override=GripperSpec(
+            aff = sc.queries.propose_contacts("black_bottle", ContactProposalParams(seed_world_xyz_m=(sc_data["cyl_gt_xy"][0], sc_data["cyl_gt_xy"][1], 0.12), support_plane_z_m=0.0, entity_mask_by_camera={"stereo_head": cyl_mask}, gripper_override=GripperSpec(
                     max_jaw_width_m=0.085,
                     open_jaw_span_m=0.085,
                     finger_thickness_m=0.015,
-                ),
-                reach_override=ReachCapabilitySpec(
+                ), reach_override=ReachCapabilitySpec(
                     base_xy_m=(0.0, -0.45),
                     r_vertical_max_m=0.65,
-                ),
-            )
+                )))
             top = aff.best_candidate
             grasp_err_mm = (
                 round(

@@ -82,6 +82,8 @@ from evidencescene.volumetric.tracking_4d import _scan_workspace_clusters
 from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 # --- Consolidated from test_v4_clearance_hardening.py ---
 
@@ -2476,12 +2478,7 @@ def test_v451_open_backdrop_far_plane_free_space_semantics() -> None:
         assert sw_def.metrics["observed_free_far_plane_probes"] == 0
         assert sw_def.metrics["fabricated_depth"] is False
 
-        aff_def = sc_def.queries.propose_contacts(
-            "cube",
-            gripper_override=GripperSpec(max_jaw_width_m=0.08),
-            seed_world_xyz_m=(0.205, 0.0, 0.045),
-            support_plane_z_m=0.0,
-        )
+        aff_def = sc_def.queries.propose_contacts("cube", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.08), seed_world_xyz_m=(0.205, 0.0, 0.045), support_plane_z_m=0.0))
         assert aff_def.status != "ready", f"Default fail-closed must NOT certify open-sky grasp: {aff_def}"
 
         # (b1) Opt-in via frame flag far_plane_is_free_space=True -> clear & ready!
@@ -2525,12 +2522,7 @@ def test_v451_open_backdrop_far_plane_free_space_semantics() -> None:
         )
         assert sw_oof.status == "unknown", sw_oof
 
-        aff_opt = sc_opt.queries.propose_contacts(
-            "cube",
-            gripper_override=GripperSpec(max_jaw_width_m=0.08),
-            seed_world_xyz_m=(0.205, 0.0, 0.045),
-            support_plane_z_m=0.0,
-        )
+        aff_opt = sc_opt.queries.propose_contacts("cube", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.08), seed_world_xyz_m=(0.205, 0.0, 0.045), support_plane_z_m=0.0))
         assert aff_opt.status == "ready", aff_opt
         assert len(aff_opt.candidates) >= 1
         assert aff_opt.candidates[0]["neighbor_clearance_decision"] == "clear"
@@ -4080,11 +4072,7 @@ def test_self_robot_capsules_never_false_block_approach_clearance_or_entity_affo
         assert v_self_occ.metrics["excluded_robot_capsule_hit_count"] >= 1, v_self_occ.metrics
         assert v_self_occ.metrics["self_robot_occluded_sample_count"] >= 1, v_self_occ.metrics
 
-        aff_self_occ = scene_b.queries.propose_contacts(
-            "target_item",
-            seed_world_xyz_m=(0.30, 0.05, 0.02),
-            entity_mask_by_camera={"cam_oblique": masks_obl["target_item"]},
-        )
+        aff_self_occ = scene_b.queries.propose_contacts("target_item", ContactProposalParams(seed_world_xyz_m=(0.30, 0.05, 0.02), entity_mask_by_camera={"cam_oblique": masks_obl["target_item"]}))
         assert aff_self_occ.status == "unknown", aff_self_occ
         assert aff_self_occ.reobservation_hint is not None
         assert aff_self_occ.metrics["excluded_robot_capsule_hit_count"] >= 1, aff_self_occ.metrics
@@ -4115,10 +4103,7 @@ def test_self_robot_capsules_never_false_block_approach_clearance_or_entity_affo
         assert v_two_cam.status == "clear", v_two_cam
         assert v_two_cam.metrics["excluded_robot_capsule_hit_count"] >= 1, v_two_cam.metrics
 
-        aff_two_cam = scene_c.queries.propose_contacts(
-            "target_item",
-            seed_world_xyz_m=(0.30, 0.05, 0.02),
-        )
+        aff_two_cam = scene_c.queries.propose_contacts("target_item", ContactProposalParams(seed_world_xyz_m=(0.30, 0.05, 0.02)))
         assert aff_two_cam.status == "ready", aff_two_cam
         assert len(aff_two_cam.candidates) >= 1
     finally:

@@ -54,6 +54,8 @@ from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneHTTPServer, SceneService
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 # --- Consolidated from test_v4_stateful_service.py ---
 
@@ -251,7 +253,7 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
         assert c_bound.revision > c1.revision
 
         # Plane 2 (Query): Agent queries contacts on the shared entity (strictly read-only: must NOT bump revision!)
-        aff = agent_scene.queries.propose_contacts(entity_id, contact_mode="auto")
+        aff = agent_scene.queries.propose_contacts(entity_id, ContactProposalParams(contact_mode="auto"))
         assert aff.entity_id == entity_id
         assert aff.status == "ready"
         assert len(aff.candidates) >= 1
@@ -691,7 +693,7 @@ def test_phase1_align_vo_envelope_reference_poses_and_best_proposal(mode: str) -
         assert "obj_0" not in states_after_bind.entity_states_3d
 
         # Item 3: Unified typed receipt & best_candidate on propose_contacts
-        aff = scene.queries.propose_contacts("red_block", contact_mode="auto", expected_cursor=c_bound)
+        aff = scene.queries.propose_contacts("red_block", ContactProposalParams(contact_mode="auto"), expected_cursor=c_bound)
         assert aff.status == "ready"
         assert aff.best_candidate is not None
         assert aff.best_candidate == aff.candidates[0]
@@ -1034,16 +1036,8 @@ def test_consolidated_wire_kwargs_parity_across_http_binary_and_shm(use_shm: boo
             r_vertical_max_m=0.75,
             preferred_reach_range_m=(0.25, 0.65),
         )
-        aff_rem = sc_rem.queries.propose_contacts(
-            "item",
-            contact_mode="antipodal",
-            reach_override=reach_spec,
-        )
-        aff_loc = sc_loc.queries.propose_contacts(
-            "item",
-            contact_mode="antipodal",
-            reach_override=reach_spec,
-        )
+        aff_rem = sc_rem.queries.propose_contacts("item", ContactProposalParams(contact_mode="antipodal", reach_override=reach_spec))
+        aff_loc = sc_loc.queries.propose_contacts("item", ContactProposalParams(contact_mode="antipodal", reach_override=reach_spec))
         assert aff_rem.status == aff_loc.status
 
         # Swept clearance with exclude_goal_radius_m & MVCC RobotState link capsules

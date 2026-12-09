@@ -22,6 +22,8 @@ from evidencescene.server import SceneService
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 from tests.test_v016_plane2_fixes import _render_raycast_boxes
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 def _open_block_scene():
     tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, -0.055), radius_m=0.020)
@@ -70,13 +72,7 @@ def _open_block_scene():
 
 
 def _certified_candidate(scene):
-    receipt = scene.queries.propose_contacts(
-        entity_id="block",
-        contact_mode="antipodal",
-        robot_id="bot",
-        effector_id="arm",
-        support_plane_z_m=0.0,
-    )
+    receipt = scene.queries.propose_contacts("block", ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm", support_plane_z_m=0.0))
     assert receipt.status == "ready", (receipt.status, receipt.reason, receipt.metrics)
     best = receipt.best_candidate
     assert best is not None

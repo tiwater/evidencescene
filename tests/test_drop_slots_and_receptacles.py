@@ -55,6 +55,8 @@ from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneHTTPServer, SceneService
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 def _look_at(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
     c = np.asarray(cam_pos, dtype=np.float64)
     t = np.asarray(target, dtype=np.float64)
@@ -582,7 +584,7 @@ def test_v42_p0_1_deep_bin_wrist_merge_persists_after_retract_and_carves_when_ob
     assert float(reloc.details["added_volume_cm3"]) >= 25.0, reloc
 
     # 4c. `propose_contacts` STILL synthesizes valid 6-DoF grasp on the rim-occluded interior cube!
-    aff = scene.queries.propose_contacts(interior_eid, gripper_override=GripperSpec(max_jaw_width_m=0.085))
+    aff = scene.queries.propose_contacts(interior_eid, ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085)))
     assert aff.best_candidate is not None, aff
     assert aff.metrics["used_merged_region_memory"] is True
     assert aff.metrics["merged_region_id"] == "deep_bin"

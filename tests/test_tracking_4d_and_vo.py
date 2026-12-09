@@ -51,6 +51,8 @@ from evidencescene.spatial_relations import (
     reconstruct_region_from_rgbd,
 )
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 # --- Consolidated from test_v4_m4_tracking_and_vo.py ---
 
@@ -881,7 +883,7 @@ def test_p0_3_track_step_fast_events_latency_and_snapshot_preservation() -> None
     )
     assert clr.status == "clear", clr
 
-    aff = scene.queries.propose_contacts("red_cube", gripper_override=GripperSpec(max_jaw_width_m=0.085))
+    aff = scene.queries.propose_contacts("red_cube", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085)))
     assert aff.best_candidate is not None, aff
     assert aff.metrics["neighbor_clearance_checked"] is True, aff
 

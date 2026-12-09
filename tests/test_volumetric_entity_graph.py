@@ -38,6 +38,8 @@ from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneHTTPServer, SceneService
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 # --- Consolidated from test_v4_m2_volumetric_entity_graph.py ---
 
@@ -985,21 +987,14 @@ def test_p1_4_hybrid_residual_stable_ids_projected_bboxes_and_bind_promotion() -
             assert iou >= 0.45, f"Projected bbox {[x0, y0, x1, y1]} misaligned with GT {gt_box} (IoU={iou:.3f})"
 
     # Direct one-call propose_contacts (+ embedded grasp_geometry) on unbound residual `res_0000` (auto-seed from Pillar 1!)
-    aff_res = scene.queries.propose_contacts(
-        "res_0000",
-        gripper_override=GripperSpec(max_jaw_width_m=0.085),
-        include_grasp_geometry=True,
-    )
+    aff_res = scene.queries.propose_contacts("res_0000", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085), include_grasp_geometry=True))
     assert aff_res.best_candidate is not None, aff_res
     assert aff_res.metrics["obb_source"] == "pillar1_entity_id", aff_res
     gg_res = aff_res.grasp_geometry
     assert gg_res is not None and gg_res["grasp_xyz_m"] is not None, gg_res
 
     # Unknown / absent entity STILL fails closed with `entity_not_bound_and_no_seed_provided`!
-    aff_missing = scene.queries.propose_contacts(
-        "does_not_exist",
-        gripper_override=GripperSpec(max_jaw_width_m=0.085),
-    )
+    aff_missing = scene.queries.propose_contacts("does_not_exist", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085)))
     assert aff_missing.status == "unknown"
     assert aff_missing.reason == "entity_not_bound_and_no_seed_provided"
 

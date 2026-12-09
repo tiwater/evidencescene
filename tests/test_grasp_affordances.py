@@ -29,6 +29,8 @@ from evidencescene.volumetric import EntityMaskHint2D
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneService
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 # --- Consolidated from test_v41_part_a_grasp_and_receptacles.py ---
 
@@ -158,15 +160,11 @@ def test_p0_1_thin_edge_pinch_6dof_frame_and_jaw_width_overflow() -> None:
     )
 
     # Thin fork -> thin_edge_pinch with right-handed 6-DoF pose under plus_z_approach_plus_x_jaw
-    res_fork = scene.queries.propose_contacts(
-        "fork",
-        seed_world_xyz_m=(-0.095, 0.0, 0.008),
-        gripper_override=GripperSpec(
+    res_fork = scene.queries.propose_contacts("fork", ContactProposalParams(seed_world_xyz_m=(-0.095, 0.0, 0.008), gripper_override=GripperSpec(
             max_jaw_width_m=0.080,
             finger_thickness_m=0.014,
             min_grasp_depth_m=0.008,
-        ),
-    )
+        )))
     assert res_fork.status == "ready"
     assert res_fork.ungraspable_exceeds_jaw_width is False
     assert res_fork.metrics["grasp_frame_convention"] == GRASP_FRAME_CONVENTION
@@ -183,24 +181,17 @@ def test_p0_1_thin_edge_pinch_6dof_frame_and_jaw_width_overflow() -> None:
     assert abs(T[1, 0]) > 0.85
 
     # Wide solid block with explicit max_jaw_width_m=0.080 -> ungraspable_exceeds_jaw_width=True
-    res_wide = scene.queries.propose_contacts(
-        "wide_block",
-        seed_world_xyz_m=(0.13, 0.0, 0.055),
-        gripper_override=GripperSpec(
+    res_wide = scene.queries.propose_contacts("wide_block", ContactProposalParams(seed_world_xyz_m=(0.13, 0.0, 0.055), gripper_override=GripperSpec(
             max_jaw_width_m=0.080,
             finger_thickness_m=0.015,
-        ),
-    )
+        )))
     assert res_wide.status == "insufficient_grasp_geometry"
     assert res_wide.ungraspable_exceeds_jaw_width is True
     assert res_wide.reason == "ungraspable_exceeds_jaw_width"
     assert res_wide.candidates == ()
 
     # Tweak #1 backward compatibility: omitting max_jaw_width_m NEVER triggers ungraspable_exceeds_jaw_width
-    res_wide_default = scene.queries.propose_contacts(
-        "wide_block",
-        seed_world_xyz_m=(0.13, 0.0, 0.055),
-    )
+    res_wide_default = scene.queries.propose_contacts("wide_block", ContactProposalParams(seed_world_xyz_m=(0.13, 0.0, 0.055)))
     assert res_wide_default.ungraspable_exceeds_jaw_width is False
 
 
@@ -222,15 +213,11 @@ def test_p0_1_hollow_rim_narrow_jaw_neighbor_pruning_and_unchecked_fallback() ->
     )
 
     # 16 cm bowl with max_jaw_width_m=0.080 MUST still yield rim_pinch (12 mm wall fits 80 mm jaw!)
-    res = scene.queries.propose_contacts(
-        "large_bowl",
-        seed_world_xyz_m=(0.0, 0.0, 0.070),
-        gripper_override=GripperSpec(
+    res = scene.queries.propose_contacts("large_bowl", ContactProposalParams(seed_world_xyz_m=(0.0, 0.0, 0.070), gripper_override=GripperSpec(
             max_jaw_width_m=0.080,
             finger_thickness_m=0.014,
             min_grasp_depth_m=0.014,
-        ),
-    )
+        )))
     assert res.status == "ready"
     assert res.ungraspable_exceeds_jaw_width is False
     best = res.best_candidate
@@ -254,14 +241,10 @@ def test_p0_1_hollow_rim_narrow_jaw_neighbor_pruning_and_unchecked_fallback() ->
         config=IngestConfig(stride=1, enable_clearance_field=True),
         plane_hint=PlaneHint.horizontal(0.0),
     )
-    res_clutter = scene_clutter.queries.propose_contacts(
-        "cube",
-        seed_world_xyz_m=(0.0, 0.0, 0.050),
-        gripper_override=GripperSpec(
+    res_clutter = scene_clutter.queries.propose_contacts("cube", ContactProposalParams(seed_world_xyz_m=(0.0, 0.0, 0.050), gripper_override=GripperSpec(
             max_jaw_width_m=0.080,
             finger_thickness_m=0.015,
-        ),
-    )
+        )))
     assert res_clutter.status == "ready"
     assert res_clutter.metrics["neighbor_blocked_count"] >= 1
     assert res_clutter.best_candidate is not None
@@ -275,11 +258,7 @@ def test_p0_1_hollow_rim_narrow_jaw_neighbor_pruning_and_unchecked_fallback() ->
         config=IngestConfig(stride=1, enable_clearance_field=False),
         plane_hint=PlaneHint.horizontal(0.0),
     )
-    res_nocf = scene_nocf.queries.propose_contacts(
-        "large_bowl",
-        seed_world_xyz_m=(0.0, 0.0, 0.070),
-        gripper_override=GripperSpec(max_jaw_width_m=0.080),
-    )
+    res_nocf = scene_nocf.queries.propose_contacts("large_bowl", ContactProposalParams(seed_world_xyz_m=(0.0, 0.0, 0.070), gripper_override=GripperSpec(max_jaw_width_m=0.080)))
     assert res_nocf.status == "ready"
     assert res_nocf.best_candidate is not None
     assert res_nocf.best_candidate["neighbor_clearance_decision"] == "unchecked"
@@ -300,14 +279,10 @@ def test_p0_1_spherical_deep_wrap_on_fruit() -> None:
         plane_hint=PlaneHint.horizontal(0.0),
     )
 
-    res = scene.queries.propose_contacts(
-        "apple",
-        seed_world_xyz_m=(0.0, 0.0, 0.055),
-        gripper_override=GripperSpec(
+    res = scene.queries.propose_contacts("apple", ContactProposalParams(seed_world_xyz_m=(0.0, 0.0, 0.055), gripper_override=GripperSpec(
             max_jaw_width_m=0.080,
             min_grasp_depth_m=0.018,
-        ),
-    )
+        )))
     assert res.status == "ready"
     best = res.best_candidate
     assert best is not None
@@ -520,12 +495,7 @@ def test_v42_p0_2_explicit_grasp_z_fields_across_modes() -> None:
     )
 
     # Check solid body top-down (propose_contacts AND embedded grasp_geometry)
-    aff_solid = scene.queries.propose_contacts(
-        "solid_blk",
-        seed_world_xyz_m=(-0.155, 0.0, 0.055),
-        gripper_override=GripperSpec(max_jaw_width_m=0.085),
-        include_grasp_geometry=True,
-    )
+    aff_solid = scene.queries.propose_contacts("solid_blk", ContactProposalParams(seed_world_xyz_m=(-0.155, 0.0, 0.055), gripper_override=GripperSpec(max_jaw_width_m=0.085), include_grasp_geometry=True))
     assert aff_solid.status == "ready" and aff_solid.best_candidate is not None, aff_solid
     _assert_explicit_grasp_z_fields(aff_solid.best_candidate, expected_top_z=0.060)
     assert float(aff_solid.best_candidate["grasp_depth_below_top_m"]) >= 0.014
@@ -537,33 +507,21 @@ def test_v42_p0_2_explicit_grasp_z_fields_across_modes() -> None:
     _assert_explicit_grasp_z_fields(gg_solid, expected_top_z=0.060)
 
     # Check thin-edge pinch
-    aff_thin = scene.queries.propose_contacts(
-        "thin_utensil",
-        seed_world_xyz_m=(0.04, 0.0, 0.014),
-        gripper_override=GripperSpec(max_jaw_width_m=0.085),
-    )
+    aff_thin = scene.queries.propose_contacts("thin_utensil", ContactProposalParams(seed_world_xyz_m=(0.04, 0.0, 0.014), gripper_override=GripperSpec(max_jaw_width_m=0.085)))
     assert aff_thin.status == "ready" and aff_thin.best_candidate is not None, aff_thin
     assert aff_thin.best_candidate["grasp_mode"] == "thin_edge_pinch", aff_thin.best_candidate
     _assert_explicit_grasp_z_fields(aff_thin.best_candidate, expected_top_z=0.016, tol_top=0.006)
     assert float(aff_thin.best_candidate["grasp_depth_below_top_m"]) > 0.001
 
     # Check spherical deep wrap
-    aff_sph = scene.queries.propose_contacts(
-        "apple",
-        seed_world_xyz_m=(0.0, 0.14, 0.055),
-        gripper_override=GripperSpec(max_jaw_width_m=0.085),
-    )
+    aff_sph = scene.queries.propose_contacts("apple", ContactProposalParams(seed_world_xyz_m=(0.0, 0.14, 0.055), gripper_override=GripperSpec(max_jaw_width_m=0.085)))
     assert aff_sph.status == "ready" and aff_sph.best_candidate is not None, aff_sph
     assert aff_sph.best_candidate["grasp_mode"] == "spherical_deep_wrap", aff_sph.best_candidate
     _assert_explicit_grasp_z_fields(aff_sph.best_candidate, expected_top_z=0.064, tol_top=0.010)
     assert float(aff_sph.best_candidate["grasp_depth_below_top_m"]) >= 0.018
 
     # Check hollow rim pinch
-    aff_bowl = scene.queries.propose_contacts(
-        "bowl",
-        seed_world_xyz_m=(0.18, 0.0, 0.055),
-        gripper_override=GripperSpec(max_jaw_width_m=0.085),
-    )
+    aff_bowl = scene.queries.propose_contacts("bowl", ContactProposalParams(seed_world_xyz_m=(0.18, 0.0, 0.055), gripper_override=GripperSpec(max_jaw_width_m=0.085)))
     assert aff_bowl.status == "ready" and aff_bowl.best_candidate is not None, aff_bowl
     assert aff_bowl.best_candidate["grasp_mode"] == "rim_pinch", aff_bowl.best_candidate
     _assert_explicit_grasp_z_fields(aff_bowl.best_candidate, expected_top_z=0.065, tol_top=0.008)
@@ -765,10 +723,7 @@ def test_v43_p0_1_tall_standing_vertical_cylinder_parallax_correction() -> None:
         assert math.hypot(st["base_contact_xy_m"][0] - true_xy[0], st["base_contact_xy_m"][1] - true_xy[1]) <= 0.012
         assert st["standing_axis_xyz"][2] >= 0.98
 
-        aff_on = scene.queries.propose_contacts(
-            eid,
-            include_grasp_geometry=True,
-        )
+        aff_on = scene.queries.propose_contacts(eid, ContactProposalParams(include_grasp_geometry=True))
         assert aff_on.status == "ready"
         bp_on = aff_on.best_candidate
         assert bp_on is not None
@@ -834,10 +789,7 @@ def test_v43_p0_1_leaning_shaft_and_thin_carton_no_overshoot() -> None:
         assert math.hypot(st["base_contact_xy_m"][0] - base_xy[0], st["base_contact_xy_m"][1] - base_xy[1]) <= 0.015
         assert st["standing_axis_xyz"][0] >= 0.20, f"Expected +x lean axis, got {st['standing_axis_xyz']}"
 
-        aff = scene_lean.queries.propose_contacts(
-            eid,
-            gripper_override=GripperSpec(min_grasp_depth_m=0.055),
-        )
+        aff = scene_lean.queries.propose_contacts(eid, ContactProposalParams(gripper_override=GripperSpec(min_grasp_depth_m=0.055)))
         assert aff.status == "ready"
         bp = aff.best_candidate
         assert bp is not None
@@ -1061,19 +1013,13 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_a = sc_a.queries.propose_contacts(
-            "fork_prox",
-            seed_world_xyz_m=(0.46, 0.0, 0.006),
-            gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.060, wrist_to_tcp_m=0.125),
-            reach_override=ReachCapabilitySpec(
+        aff_a = sc_a.queries.propose_contacts("fork_prox", ContactProposalParams(seed_world_xyz_m=(0.46, 0.0, 0.006), gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.060, wrist_to_tcp_m=0.125), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.42,
                 max_approach_tilt_rad=0.55,
                 open_jaw_span_m=0.060,
                 wrist_to_tcp_m=0.125,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_a.status == "ready", aff_a
         p_a = aff_a.candidates[0]
         assert p_a["reach_mode"] == "vertical_proximal", p_a
@@ -1090,19 +1036,13 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_b = sc_b.queries.propose_contacts(
-            "fork_tilt",
-            seed_world_xyz_m=(0.49, 0.0, 0.006),
-            gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.060, wrist_to_tcp_m=0.125),
-            reach_override=ReachCapabilitySpec(
+        aff_b = sc_b.queries.propose_contacts("fork_tilt", ContactProposalParams(seed_world_xyz_m=(0.49, 0.0, 0.006), gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.060, wrist_to_tcp_m=0.125), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.42,
                 max_approach_tilt_rad=0.60,
                 open_jaw_span_m=0.060,
                 wrist_to_tcp_m=0.125,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_b.status == "ready", aff_b
         p_b = aff_b.candidates[0]
         assert p_b["reach_mode"] == "tilted_approach", p_b
@@ -1124,19 +1064,13 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_c = sc_c.queries.propose_contacts(
-            "cube_far",
-            seed_world_xyz_m=(0.47, 0.0, 0.030),
-            gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125),
-            reach_override=ReachCapabilitySpec(
+        aff_c = sc_c.queries.propose_contacts("cube_far", ContactProposalParams(seed_world_xyz_m=(0.47, 0.0, 0.030), gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.42,
                 max_approach_tilt_rad=0.55,
                 open_jaw_span_m=0.075,
                 wrist_to_tcp_m=0.125,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_c.status == "ready", aff_c
         p_c = aff_c.candidates[0]
         assert p_c["reach_mode"] == "tilted_approach", p_c
@@ -1158,19 +1092,12 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_d = sc_d.queries.propose_contacts(
-            "cube_unreach",
-            seed_world_xyz_m=(0.65, 0.0, 0.030),
-            gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.125),
-            reach_override=ReachCapabilitySpec(
+        aff_d = sc_d.queries.propose_contacts("cube_unreach", ContactProposalParams(seed_world_xyz_m=(0.65, 0.0, 0.030), gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.125), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.42,
                 max_approach_tilt_rad=0.55,
                 wrist_to_tcp_m=0.125,
-            ),
-            include_grasp_geometry=True,
-            support_plane_z_m=0.0,
-        )
+            ), include_grasp_geometry=True, support_plane_z_m=0.0))
         assert aff_d.status == "ready", aff_d
         assert len(aff_d.candidates) >= 1
         assert all(c["reach_mode"] == "outside_coarse_reach" for c in aff_d.candidates), aff_d.candidates
@@ -1187,19 +1114,13 @@ def test_v44_es_2j2_reach_aware_6dof_grasp_proximal_tilted_and_unreachable() -> 
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_e = sc_e.queries.propose_contacts(
-            "fork_tang",
-            seed_world_xyz_m=(0.47, 0.0, 0.006),
-            gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125),
-            reach_override=ReachCapabilitySpec(
+        aff_e = sc_e.queries.propose_contacts("fork_tang", ContactProposalParams(seed_world_xyz_m=(0.47, 0.0, 0.006), gripper_override=GripperSpec(max_jaw_width_m=0.080, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.42,
                 max_approach_tilt_rad=0.55,
                 open_jaw_span_m=0.075,
                 wrist_to_tcp_m=0.125,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_e.status == "ready", aff_e
         assert len(aff_e.candidates) >= 1
         assert all(c["reach_mode"] == "outside_coarse_reach" for c in aff_e.candidates), aff_e.candidates
@@ -1239,25 +1160,17 @@ def test_v441_ephemeral_cursor_affordance_skew_and_unreachable_precedence() -> N
         assert tf.cursor_kind == "ephemeral_substep" and tf.pinnable is False
 
         # 1. at_cursor=None (latest head is ephemeral!) -> steps back consistently to full_cur (NO OBB-vs-depth skew!)
-        aff_default = scene.queries.propose_contacts(
-            eid,
-            gripper_override=GripperSpec(max_jaw_width_m=0.08),
-            include_grasp_geometry=True,
-        )
+        aff_default = scene.queries.propose_contacts(eid, ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.08), include_grasp_geometry=True))
         assert aff_default.status == "ready", aff_default
         assert aff_default.cursor.revision == full_cur.revision
         assert aff_default.metrics.get("resolved_from_ephemeral_cursor") is True
 
         # 2. Same call with tight coarse vertical envelope (r_vertical_max_m=0.12, max_approach_tilt_rad=0.0) retains pure-geometry Top-K (NEVER unreachable or insufficient_grasp_geometry!)
-        aff_unr = scene.queries.propose_contacts(
-            eid,
-            gripper_override=GripperSpec(max_jaw_width_m=0.08),
-            reach_override=ReachCapabilitySpec(
+        aff_unr = scene.queries.propose_contacts(eid, ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.08), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.12,
                 max_approach_tilt_rad=0.0,
-            ),
-        )
+            )))
         assert aff_unr.status == "ready", aff_unr
         assert len(aff_unr.candidates) >= 1
         assert all(c["reach_mode"] == "outside_coarse_reach" for c in aff_unr.candidates), aff_unr.candidates
@@ -1276,17 +1189,11 @@ def test_v441_ephemeral_cursor_affordance_skew_and_unreachable_precedence() -> N
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_w = sc_w.queries.propose_contacts(
-            "wide_box",
-            seed_world_xyz_m=(0.26, 0.0, 0.03),
-            gripper_override=GripperSpec(max_jaw_width_m=0.08),
-            reach_override=ReachCapabilitySpec(
+        aff_w = sc_w.queries.propose_contacts("wide_box", ContactProposalParams(seed_world_xyz_m=(0.26, 0.0, 0.03), gripper_override=GripperSpec(max_jaw_width_m=0.08), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.12,
                 max_approach_tilt_rad=0.0,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_w.status == "insufficient_grasp_geometry", aff_w
         assert aff_w.ungraspable_exceeds_jaw_width is True
     finally:
@@ -1445,13 +1352,7 @@ def test_v45_es_s9w_wide_hollow_vessel_rim_pinch_vs_solid_wide_block() -> None:
             config=IngestConfig(stride=1, enable_entity_graph=True, enable_clearance_field=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff = sc_b.queries.propose_contacts(
-            "wide_bowl",
-            seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075),
-            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
-            reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.45, open_jaw_span_m=0.095),
-            support_plane_z_m=0.0,
-        )
+        aff = sc_b.queries.propose_contacts("wide_bowl", ContactProposalParams(seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075), gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095), reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.45, open_jaw_span_m=0.095), support_plane_z_m=0.0))
         assert aff.status == "ready", aff
         assert aff.ungraspable_exceeds_jaw_width is False
         best = aff.candidates[0]
@@ -1472,12 +1373,7 @@ def test_v45_es_s9w_wide_hollow_vessel_rim_pinch_vs_solid_wide_block() -> None:
         assert math.hypot(best["grasp_xyz_m"][0], best["grasp_xyz_m"][1]) <= 0.45 + 1e-3
 
         # 2. Same wide bowl passing ONLY open_jaw_span_m=0.095 (no max_jaw_width_m) -> still ready + rim_pinch!
-        aff_oj = sc_b.queries.propose_contacts(
-            "wide_bowl",
-            seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075),
-            gripper_override=GripperSpec(open_jaw_span_m=0.095),
-            support_plane_z_m=0.0,
-        )
+        aff_oj = sc_b.queries.propose_contacts("wide_bowl", ContactProposalParams(seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075), gripper_override=GripperSpec(open_jaw_span_m=0.095), support_plane_z_m=0.0))
         assert aff_oj.status == "ready" and aff_oj.candidates[0]["grasp_mode"] == "rim_pinch"
 
         # 3. Solid wide block (25 cm x 20 cm x 14.5 cm, NO concave rim) -> MUST fail closed!
@@ -1487,12 +1383,7 @@ def test_v45_es_s9w_wide_hollow_vessel_rim_pinch_vs_solid_wide_block() -> None:
             config=IngestConfig(stride=1, enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_s = sc_s.queries.propose_contacts(
-            "solid_block",
-            seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075),
-            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
-            support_plane_z_m=0.0,
-        )
+        aff_s = sc_s.queries.propose_contacts("solid_block", ContactProposalParams(seed_world_xyz_m=(bowl_cx, bowl_cy, 0.075), gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095), support_plane_z_m=0.0))
         assert aff_s.status == "insufficient_grasp_geometry", aff_s
         assert aff_s.ungraspable_exceeds_jaw_width is True
         assert aff_s.candidates == ()
@@ -1699,13 +1590,7 @@ def test_v451_es_2j2_thin_utensil_proximal_and_oblique_tilted_refinement() -> No
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_a = sc_a.queries.propose_contacts(
-            "utensil_a",
-            seed_world_xyz_m=(0.455, 0.0, 0.006),
-            gripper_override=gripper_spec,
-            reach_override=reach_spec,
-            support_plane_z_m=0.0,
-        )
+        aff_a = sc_a.queries.propose_contacts("utensil_a", ContactProposalParams(seed_world_xyz_m=(0.455, 0.0, 0.006), gripper_override=gripper_spec, reach_override=reach_spec, support_plane_z_m=0.0))
         assert aff_a.status == "ready", aff_a
         top_a = aff_a.candidates[0]
         assert top_a["reach_mode"] == "vertical_proximal", top_a
@@ -1721,13 +1606,7 @@ def test_v451_es_2j2_thin_utensil_proximal_and_oblique_tilted_refinement() -> No
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_b = sc_b.queries.propose_contacts(
-            "utensil_b",
-            seed_world_xyz_m=(0.469, 0.0, 0.006),
-            gripper_override=gripper_spec,
-            reach_override=reach_spec,
-            support_plane_z_m=0.0,
-        )
+        aff_b = sc_b.queries.propose_contacts("utensil_b", ContactProposalParams(seed_world_xyz_m=(0.469, 0.0, 0.006), gripper_override=gripper_spec, reach_override=reach_spec, support_plane_z_m=0.0))
         assert aff_b.status == "ready", aff_b
         top_b = aff_b.candidates[0]
         assert top_b["reach_mode"] == "tilted_approach", top_b
@@ -1747,13 +1626,7 @@ def test_v451_es_2j2_thin_utensil_proximal_and_oblique_tilted_refinement() -> No
             config=IngestConfig(enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_far = sc_far.queries.propose_contacts(
-            "utensil_far",
-            seed_world_xyz_m=(0.500, 0.0, 0.006),
-            gripper_override=gripper_spec,
-            reach_override=reach_spec,
-            support_plane_z_m=0.0,
-        )
+        aff_far = sc_far.queries.propose_contacts("utensil_far", ContactProposalParams(seed_world_xyz_m=(0.500, 0.0, 0.006), gripper_override=gripper_spec, reach_override=reach_spec, support_plane_z_m=0.0))
         assert aff_far.status == "ready", aff_far
         assert len(aff_far.candidates) >= 1
         assert all(c["reach_mode"] == "outside_coarse_reach" for c in aff_far.candidates), aff_far.candidates
@@ -1980,14 +1853,10 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
         sc_bowl.writer.bind_entity("green_bowl", camera_id="head", pixel_uv=(int(np.median(xs_b)), int(np.median(ys_b))))
 
         with pytest.raises(InvalidRequestError, match="Unsupported contact_mode"):
-            sc_bowl.queries.propose_contacts("green_bowl", contact_mode="pour")
+            sc_bowl.queries.propose_contacts("green_bowl", ContactProposalParams(contact_mode="pour"))
 
         for mode in ("auto", "rim_pinch"):
-            ver = sc_bowl.queries.propose_contacts(
-                "green_bowl",
-                contact_mode=mode,
-                gripper_override=GripperSpec(max_jaw_width_m=0.080),
-            )
+            ver = sc_bowl.queries.propose_contacts("green_bowl", ContactProposalParams(contact_mode=mode, gripper_override=GripperSpec(max_jaw_width_m=0.080)))
             assert ver.status == "ready", f"contact_mode={mode!r} failed: {ver}"
             assert ver.contact_mode == mode
             assert ver.metrics["contact_mode"] == mode
@@ -2012,7 +1881,7 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
         ys_m, xs_m = np.nonzero(m_mug["mug"])
         sc_mug.writer.bind_entity("pink_cup", camera_id="head", pixel_uv=(int(np.median(xs_m)), int(np.median(ys_m))))
 
-        silhouette = sc_mug.queries.propose_contacts("pink_cup", contact_mode="handle_wrap")
+        silhouette = sc_mug.queries.propose_contacts("pink_cup", ContactProposalParams(contact_mode="handle_wrap"))
         assert silhouette.status == "unknown" and not silhouette.candidates
         # Opposing camera returns observe the two pad faces of the narrow rectangular handle.
         frames = [f_mug]
@@ -2031,7 +1900,7 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
                 EntityMaskHint2D(camera_id=cid, mask_bool_hw=mask, entity_id_hint="pink_cup",
                                  concept_label="vessel", observed_instance_mask=True)
                 for cid, mask in masks.items()])
-        ver_h = sc_mug.queries.propose_contacts("pink_cup", contact_mode="handle_wrap")
+        ver_h = sc_mug.queries.propose_contacts("pink_cup", ContactProposalParams(contact_mode="handle_wrap"))
         assert ver_h.status == "ready", ver_h
         assert ver_h.contact_mode == "handle_wrap"
         assert ver_h.metrics["contact_mode"] == "handle_wrap"
@@ -2039,12 +1908,7 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
         assert ver_h.best_candidate["affordance_type"] == "grasp_handle", ver_h.best_candidate
         assert ver_h.best_candidate["grasp_mode"] == "handle_radial"
 
-        ver_up = sc_mug.queries.propose_contacts(
-            "pink_cup",
-            contact_mode="auto",
-            keep_upright=True,
-            max_tilt_rad=0.15,
-        )
+        ver_up = sc_mug.queries.propose_contacts("pink_cup", ContactProposalParams(contact_mode="auto", keep_upright=True, max_tilt_rad=0.15))
         assert ver_up.status == "ready", ver_up
         assert ver_up.metrics["keep_upright"] is True
         assert ver_up.metrics["max_tilt_rad"] == pytest.approx(0.15)
@@ -2070,7 +1934,7 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
         sc_coin.writer.bind_entity("gold_coin", camera_id="head", pixel_uv=(int(np.median(xs_c)), int(np.median(ys_c))))
 
         for mode in ("auto", "antipodal"):
-            ver = sc_coin.queries.propose_contacts("gold_coin", contact_mode=mode)
+            ver = sc_coin.queries.propose_contacts("gold_coin", ContactProposalParams(contact_mode=mode))
             assert ver.status == "ready", f"contact_mode={mode!r} failed: {ver}"
             assert ver.contact_mode == mode
             assert ver.metrics["contact_mode"] == mode
@@ -2094,7 +1958,7 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
         sc_fruit.writer.bind_entity("red_apple", camera_id="head", pixel_uv=(int(np.median(xs_f)), int(np.median(ys_f))))
 
         for mode in ("auto", "antipodal"):
-            ver = sc_fruit.queries.propose_contacts("red_apple", contact_mode=mode)
+            ver = sc_fruit.queries.propose_contacts("red_apple", ContactProposalParams(contact_mode=mode))
             assert ver.status == "ready", f"contact_mode={mode!r} failed: {ver}"
             assert ver.contact_mode == mode
             assert any(p["grasp_mode"] == "spherical_deep_wrap" for p in ver.candidates), ver.candidates
@@ -2142,25 +2006,11 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
             open_jaw_span_m=0.075,
             wrist_to_tcp_m=0.125,
         )
-        res_tilt_ok = sc_tilt.queries.propose_contacts(
-            "cube_far",
-            seed_world_xyz_m=(0.47, 0.0, 0.030),
-            max_tilt_rad=0.55,
-            gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125),
-            reach_override=reach_far,
-            support_plane_z_m=0.0,
-        )
+        res_tilt_ok = sc_tilt.queries.propose_contacts("cube_far", ContactProposalParams(seed_world_xyz_m=(0.47, 0.0, 0.030), max_tilt_rad=0.55, gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125), reach_override=reach_far, support_plane_z_m=0.0))
         assert res_tilt_ok.status == "ready" and res_tilt_ok.best_candidate is not None
         assert res_tilt_ok.best_candidate["reach_mode"] == "tilted_approach"
 
-        res_tilt_strict = sc_tilt.queries.propose_contacts(
-            "cube_far",
-            seed_world_xyz_m=(0.47, 0.0, 0.030),
-            max_tilt_rad=0.05,
-            gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125),
-            reach_override=reach_far,
-            support_plane_z_m=0.0,
-        )
+        res_tilt_strict = sc_tilt.queries.propose_contacts("cube_far", ContactProposalParams(seed_world_xyz_m=(0.47, 0.0, 0.030), max_tilt_rad=0.05, gripper_override=GripperSpec(max_jaw_width_m=0.085, open_jaw_span_m=0.075, wrist_to_tcp_m=0.125), reach_override=reach_far, support_plane_z_m=0.0))
         # Tight max_tilt_rad excludes tilted_approach candidates while retaining vertical pure-geometry candidates (annotated outside_coarse_reach)
         assert res_tilt_strict.status == "ready" and len(res_tilt_strict.candidates) >= 1
         assert all(c["reach_mode"] == "outside_coarse_reach" for c in res_tilt_strict.candidates), res_tilt_strict.candidates
@@ -2349,13 +2199,7 @@ def test_v410_es_q56_standing_parallax_cone_guard_and_reobservation_hint() -> No
             config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=False),
             plane_hint=PlaneHint.horizontal(z_sup),
         )
-        ver_air = sc_air.queries.propose_contacts(
-            "res_0007",
-            contact_mode="auto",
-            seed_world_xyz_m=(-0.22, 0.065, z_sup + 0.025),
-            entity_mask_by_camera={"head": m_bottle},
-            support_plane_z_m=z_sup,
-        )
+        ver_air = sc_air.queries.propose_contacts("res_0007", ContactProposalParams(contact_mode="auto", seed_world_xyz_m=(-0.22, 0.065, z_sup + 0.025), entity_mask_by_camera={"head": m_bottle}, support_plane_z_m=z_sup))
         assert ver_air.status == "unknown", f"Air-miss falsely certified ready: {ver_air}"
         assert ver_air.reason == "standing_object_parallax_mask_base_mismatch", ver_air
         assert ver_air.metrics["parallax_mask_cone_consistent"] is False
@@ -2372,13 +2216,7 @@ def test_v410_es_q56_standing_parallax_cone_guard_and_reobservation_hint() -> No
             config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=False),
             plane_hint=PlaneHint.horizontal(z_sup),
         )
-        ver_ok = sc_ok.queries.propose_contacts(
-            "standing_target",
-            contact_mode="auto",
-            seed_world_xyz_m=(-0.22, -0.08, z_sup + 0.10),
-            entity_mask_by_camera={"head": m_bottle},
-            support_plane_z_m=z_sup,
-        )
+        ver_ok = sc_ok.queries.propose_contacts("standing_target", ContactProposalParams(contact_mode="auto", seed_world_xyz_m=(-0.22, -0.08, z_sup + 0.10), entity_mask_by_camera={"head": m_bottle}, support_plane_z_m=z_sup))
         assert ver_ok.status == "ready", ver_ok
         assert ver_ok.metrics["parallax_mask_cone_consistent"] is True
 
@@ -2399,13 +2237,7 @@ def test_v410_es_q56_standing_parallax_cone_guard_and_reobservation_hint() -> No
             config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=False),
             plane_hint=PlaneHint.horizontal(z_sup),
         )
-        ver_lie = sc_lie.queries.propose_contacts(
-            "fallen_bottle",
-            contact_mode="auto",
-            seed_world_xyz_m=(-0.22, 0.01, z_sup + 0.03),
-            entity_mask_by_camera={"head": m_lie["lying"]},
-            support_plane_z_m=z_sup,
-        )
+        ver_lie = sc_lie.queries.propose_contacts("fallen_bottle", ContactProposalParams(contact_mode="auto", seed_world_xyz_m=(-0.22, 0.01, z_sup + 0.03), entity_mask_by_camera={"head": m_lie["lying"]}, support_plane_z_m=z_sup))
         assert ver_lie.status == "ready", ver_lie
         assert ver_lie.metrics["parallax_mask_cone_consistent"] is True
 
@@ -2429,13 +2261,7 @@ def test_v410_es_q56_standing_parallax_cone_guard_and_reobservation_hint() -> No
             config=IngestConfig(stride=1, enable_entity_graph=False, enable_clearance_field=False),
             plane_hint=PlaneHint.horizontal(z_sup),
         )
-        ver_none = sc_z.queries.propose_contacts(
-            "missing_bottle",
-            contact_mode="auto",
-            seed_world_xyz_m=(-0.22, -0.08, z_sup + 0.06),
-            entity_mask_by_camera={"head": m_bottle},
-            support_plane_z_m=z_sup,
-        )
+        ver_none = sc_z.queries.propose_contacts("missing_bottle", ContactProposalParams(contact_mode="auto", seed_world_xyz_m=(-0.22, -0.08, z_sup + 0.06), entity_mask_by_camera={"head": m_bottle}, support_plane_z_m=z_sup))
         assert ver_none.status == "unknown", ver_none
         assert ver_none.reason == "entity_3d_geometry_not_reconstructible", ver_none
         assert ver_none.reobservation_hint is not None, ver_none
@@ -2644,25 +2470,18 @@ def test_es_niz_isolated_cylinder_mask_offset_and_multicam_certified_centered() 
                 config=IngestConfig(enable_entity_graph=True),
                 plane_hint=PlaneHint.horizontal(0.0),
             )
-            aff = sc.queries.propose_contacts(
-                "target_cyl",
-                seed_world_xyz_m=(cyl_xy[0], cyl_xy[1], 0.12),
-                entity_mask_by_camera={"cam_high": offset_mask},
-                gripper_override=GripperSpec(
+            aff = sc.queries.propose_contacts("target_cyl", ContactProposalParams(seed_world_xyz_m=(cyl_xy[0], cyl_xy[1], 0.12), entity_mask_by_camera={"cam_high": offset_mask}, gripper_override=GripperSpec(
                     max_jaw_width_m=0.080,
                     open_jaw_span_m=0.080,
                     finger_thickness_m=0.015,
                     wrist_to_tcp_m=0.125,
-                ),
-                reach_override=ReachCapabilitySpec(
+                ), reach_override=ReachCapabilitySpec(
                     base_xy_m=(0.0, 0.0),
                     r_vertical_max_m=0.58,
                     max_approach_tilt_rad=0.45,
                     open_jaw_span_m=0.080,
                     wrist_to_tcp_m=0.125,
-                ),
-                support_plane_z_m=0.0,
-            )
+                ), support_plane_z_m=0.0))
             assert aff.status == "ready", (tag, aff)
             top = aff.candidates[0]
             assert top["reason"] == "3d_grasp_geometry_and_approach_corridor_certified", (tag, top)
@@ -2716,25 +2535,18 @@ def test_es_niz_genuine_close_neighbors_blocked_not_jaw_width_and_no_stage_a_hij
             config=IngestConfig(enable_entity_graph=False),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff = sc.queries.propose_contacts(
-            "target_cyl",
-            seed_world_xyz_m=(cx, cy, 0.14),
-            entity_mask_by_camera={"cam_high": m_high["target_cyl"]},
-            gripper_override=GripperSpec(
+        aff = sc.queries.propose_contacts("target_cyl", ContactProposalParams(seed_world_xyz_m=(cx, cy, 0.14), entity_mask_by_camera={"cam_high": m_high["target_cyl"]}, gripper_override=GripperSpec(
                 max_jaw_width_m=0.080,
                 open_jaw_span_m=0.080,
                 finger_thickness_m=0.015,
                 wrist_to_tcp_m=0.125,
-            ),
-            reach_override=ReachCapabilitySpec(
+            ), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.58,
                 max_approach_tilt_rad=0.45,
                 open_jaw_span_m=0.080,
                 wrist_to_tcp_m=0.125,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff.status == "blocked", aff
         assert aff.reason == "lateral_jaw_clearance_blocked_by_neighboring_obstacle", aff
         assert aff.candidates == (), aff
@@ -2756,22 +2568,15 @@ def test_es_niz_genuine_close_neighbors_blocked_not_jaw_width_and_no_stage_a_hij
             config=IngestConfig(enable_entity_graph=False),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_w = sc_w.queries.propose_contacts(
-            "wide_block",
-            seed_world_xyz_m=(0.43, 0.0, 0.04),
-            entity_mask_by_camera={"cam_high": m_wide["wide_block"]},
-            gripper_override=GripperSpec(
+        aff_w = sc_w.queries.propose_contacts("wide_block", ContactProposalParams(seed_world_xyz_m=(0.43, 0.0, 0.04), entity_mask_by_camera={"cam_high": m_wide["wide_block"]}, gripper_override=GripperSpec(
                 max_jaw_width_m=0.080,
                 open_jaw_span_m=0.080,
-            ),
-            reach_override=ReachCapabilitySpec(
+            ), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.58,
                 max_approach_tilt_rad=0.45,
                 open_jaw_span_m=0.080,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_w.status == "insufficient_grasp_geometry", aff_w
         assert aff_w.reason == "ungraspable_exceeds_jaw_width", aff_w
         assert aff_w.ungraspable_exceeds_jaw_width is True, aff_w
@@ -3025,13 +2830,7 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
 
         # 1. Without preferred_reach_range_m: zero hardcoded 0.22 m cutoff so compact desktop arms
         #    (e.g. SO-101) can legitimately pick near-side arcs inside 0.14-0.22 m!
-        aff_none = sc.queries.propose_contacts(
-            "pot",
-            seed_world_xyz_m=(0.28, 0.0, 0.06),
-            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
-            reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.50, open_jaw_span_m=0.095),
-            support_plane_z_m=0.0,
-        )
+        aff_none = sc.queries.propose_contacts("pot", ContactProposalParams(seed_world_xyz_m=(0.28, 0.0, 0.06), gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095), reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.50, open_jaw_span_m=0.095), support_plane_z_m=0.0))
         assert aff_none.status == "ready", aff_none
         best_none = aff_none.candidates[0]
         assert best_none["grasp_mode"] == "rim_pinch", best_none
@@ -3039,18 +2838,12 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
         assert r_none <= 0.23, f"Without preferred_reach_range_m, near-side rim should remain selectable, got r={r_none:.4f} m"
 
         # 2. Explicit Franka/UR-style preferred_reach_range_m=(0.26, 0.42) steers rim_pinch cleanly out of <0.22 m!
-        aff_pref = sc.queries.propose_contacts(
-            "pot",
-            seed_world_xyz_m=(0.28, 0.0, 0.06),
-            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
-            reach_override=ReachCapabilitySpec(
+        aff_pref = sc.queries.propose_contacts("pot", ContactProposalParams(seed_world_xyz_m=(0.28, 0.0, 0.06), gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.50,
                 preferred_reach_range_m=(0.26, 0.42),
                 open_jaw_span_m=0.095,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_pref.status == "ready", aff_pref
         assert aff_pref.metrics["preferred_reach_range_m"] == [0.26, 0.42]
         best_pref = aff_pref.candidates[0]
@@ -3067,34 +2860,22 @@ def test_v4110_es_isv_reach_spec_validation_and_rim_pinch_comfort() -> None:
             config=IngestConfig(stride=1, enable_entity_graph=True),
             plane_hint=PlaneHint.horizontal(0.0),
         )
-        aff_large = sc_vc.queries.propose_contacts(
-            "vclose_pot",
-            seed_world_xyz_m=(0.20, 0.0, 0.06),
-            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
-            reach_override=ReachCapabilitySpec(
+        aff_large = sc_vc.queries.propose_contacts("vclose_pot", ContactProposalParams(seed_world_xyz_m=(0.20, 0.0, 0.06), gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.50,
                 preferred_reach_range_m=(0.24, 0.40),
                 open_jaw_span_m=0.095,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_large.status == "ready", aff_large
         r_large = math.hypot(aff_large.candidates[0]["grasp_xyz_m"][0], aff_large.candidates[0]["grasp_xyz_m"][1])
         assert r_large >= 0.24, f"Expected preferred_reach_range_m=(0.24,0.40) to pick outer arc >=0.24 m, got r={r_large:.4f} m"
 
-        aff_desktop = sc_vc.queries.propose_contacts(
-            "vclose_pot",
-            seed_world_xyz_m=(0.20, 0.0, 0.06),
-            gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095),
-            reach_override=ReachCapabilitySpec(
+        aff_desktop = sc_vc.queries.propose_contacts("vclose_pot", ContactProposalParams(seed_world_xyz_m=(0.20, 0.0, 0.06), gripper_override=GripperSpec(max_jaw_width_m=0.095, open_jaw_span_m=0.095), reach_override=ReachCapabilitySpec(
                 base_xy_m=(0.0, 0.0),
                 r_vertical_max_m=0.32,
                 preferred_reach_range_m=(0.14, 0.22),
                 open_jaw_span_m=0.095,
-            ),
-            support_plane_z_m=0.0,
-        )
+            ), support_plane_z_m=0.0))
         assert aff_desktop.status == "ready", aff_desktop
         r_desk = math.hypot(aff_desktop.candidates[0]["grasp_xyz_m"][0], aff_desktop.candidates[0]["grasp_xyz_m"][1])
         assert 0.13 <= r_desk <= 0.23, f"Expected desktop arm preferred range [0.14,0.22] m, got r={r_desk:.4f} m"
@@ -3154,7 +2935,7 @@ def test_jaw_axis_xyz_contact_modes_planar_push_and_bimanual_pair_proposals() ->
         )
 
         # 1. jaw_axis_xyz present, unit length, orthogonal to approach_axis_xyz, matches T[:3, 0]
-        aff = scene.queries.propose_contacts("small_bar", gripper_override=GripperSpec(max_jaw_width_m=0.085))
+        aff = scene.queries.propose_contacts("small_bar", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085)))
         assert aff.status == "ready" and aff.best_candidate is not None
         p = aff.best_candidate
         assert "jaw_axis_xyz" in p and p["jaw_axis_xyz"] is not None
@@ -3166,11 +2947,7 @@ def test_jaw_axis_xyz_contact_modes_planar_push_and_bimanual_pair_proposals() ->
         assert np.allclose(j_ax, T[:3, 0], atol=1e-4)
 
         # 2. Pure-3D planar push contact opposite push_target_xy_m
-        aff_push = scene.queries.propose_contacts(
-            "small_bar",
-            contact_mode="planar_push",
-            push_target_xy_m=(0.05, 0.0),
-        )
+        aff_push = scene.queries.propose_contacts("small_bar", ContactProposalParams(contact_mode="planar_push", push_target_xy_m=(0.05, 0.0)))
         assert aff_push.status == "ready" and aff_push.best_candidate is not None, aff_push
         pp = aff_push.best_candidate
         assert pp["affordance_type"] == "planar_push" and pp["grasp_mode"] == "planar_push"
@@ -3179,7 +2956,7 @@ def test_jaw_axis_xyz_contact_modes_planar_push_and_bimanual_pair_proposals() ->
         assert pp["pregrasp_xyz_m"][0] < pp["grasp_xyz_m"][0]
 
         # 3. Opposing bimanual pair proposals when ungraspable_exceeds_jaw_width=True
-        aff_wide = scene.queries.propose_contacts("wide_block", gripper_override=GripperSpec(max_jaw_width_m=0.060))
+        aff_wide = scene.queries.propose_contacts("wide_block", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.060)))
         assert aff_wide.status == "insufficient_grasp_geometry", aff_wide
         assert aff_wide.ungraspable_exceeds_jaw_width is True
         bi_pairs = aff_wide.metrics.get("bimanual_pair_proposals")
@@ -3224,13 +3001,7 @@ def test_flat_beveled_object_lower_skirt_never_false_blocks_lateral_jaw_clearanc
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m0["flat_core"] | m0["flat_skirt"], entity_id_hint="flat_utensil"),
             ],
         )
-        res = scene.queries.propose_contacts(
-            "flat_utensil",
-            seed_world_xyz_m=(0.0, 0.0, 0.012),
-            entity_mask_by_camera={"cam_top": m0["flat_core"] | m0["flat_skirt"]},
-            gripper_override=GripperSpec(max_jaw_width_m=0.080, finger_thickness_m=0.012),
-            include_grasp_geometry=True,
-        )
+        res = scene.queries.propose_contacts("flat_utensil", ContactProposalParams(seed_world_xyz_m=(0.0, 0.0, 0.012), entity_mask_by_camera={"cam_top": m0["flat_core"] | m0["flat_skirt"]}, gripper_override=GripperSpec(max_jaw_width_m=0.080, finger_thickness_m=0.012), include_grasp_geometry=True))
         assert res.status == "ready", res
         assert res.grasp_geometry is not None and res.grasp_geometry["status"] == "ready", res.grasp_geometry
 
@@ -3275,13 +3046,7 @@ def test_flat_beveled_object_lower_skirt_never_false_blocks_lateral_jaw_clearanc
                 EntityMaskHint2D(camera_id="cam_top", mask_bool_hw=m1["flat_sq"], entity_id_hint="flat_sq"),
             ],
         )
-        res_blk = scene.queries.propose_contacts(
-            "flat_sq",
-            seed_world_xyz_m=(0.0, 0.0, 0.012),
-            entity_mask_by_camera={"cam_top": m1["flat_sq"]},
-            gripper_override=GripperSpec(max_jaw_width_m=0.080, finger_thickness_m=0.012),
-            include_grasp_geometry=True,
-        )
+        res_blk = scene.queries.propose_contacts("flat_sq", ContactProposalParams(seed_world_xyz_m=(0.0, 0.0, 0.012), entity_mask_by_camera={"cam_top": m1["flat_sq"]}, gripper_override=GripperSpec(max_jaw_width_m=0.080, finger_thickness_m=0.012), include_grasp_geometry=True))
         assert res_blk.grasp_geometry is not None and res_blk.grasp_geometry["status"] == "blocked", res_blk.grasp_geometry
         assert res_blk.grasp_geometry["reason"] == "lateral_jaw_clearance_blocked_by_neighboring_obstacle"
 
@@ -3342,11 +3107,7 @@ def test_overhang_horizontal_side_approach_and_handle_side_radial_es_oun() -> No
                 EntityMaskHint2D(camera_id="cam_side", mask_bool_hw=m_side["target_cup"], entity_id_hint="target_cup"),
             ],
         )
-        res = sc.queries.propose_contacts(
-            "target_cup",
-            contact_mode="auto",
-            gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012),
-        )
+        res = sc.queries.propose_contacts("target_cup", ContactProposalParams(contact_mode="auto", gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012)))
         assert res.status == "ready", res
         assert res.best_candidate is not None
         assert res.best_candidate["approach_mode"] == "side_radial", res.best_candidate
@@ -3382,12 +3143,7 @@ def test_overhang_horizontal_side_approach_and_handle_side_radial_es_oun() -> No
             plane_hint=PlaneHint.horizontal(0.0),
             mask_hints=[EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m_b["boxed_obj"], entity_id_hint="boxed_obj")],
         )
-        res_blk = sc_blk.queries.propose_contacts(
-            "boxed_obj",
-            contact_mode="auto",
-            seed_world_xyz_m=(0.0, 0.0, 0.05),
-            gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012),
-        )
+        res_blk = sc_blk.queries.propose_contacts("boxed_obj", ContactProposalParams(contact_mode="auto", seed_world_xyz_m=(0.0, 0.0, 0.05), gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012)))
         assert res_blk.status in ("blocked", "unknown"), res_blk
         assert not res_blk.candidates
     finally:
@@ -3429,19 +3185,13 @@ def test_handle_wrap_and_keep_upright_horizontal_side_grasp_respects_max_tilt_ra
         )
 
         # A plain cuboid below an overhang has no observed handle.
-        handle = sc.queries.propose_contacts("carafe_like", contact_mode="handle_wrap", keep_upright=True)
+        handle = sc.queries.propose_contacts("carafe_like", ContactProposalParams(contact_mode="handle_wrap", keep_upright=True))
         assert not handle.candidates
         assert handle.metrics.get("used_entity_mask") is True, handle
         assert handle.status == "unknown" and handle.reobservation_hint
 
         # Body contact preserves the horizontal approach under the same tilt constraint.
-        res_ok = sc.queries.propose_contacts(
-            "carafe_like",
-            contact_mode="antipodal",
-            keep_upright=True,
-            max_tilt_rad=0.08,
-            gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012),
-        )
+        res_ok = sc.queries.propose_contacts("carafe_like", ContactProposalParams(contact_mode="antipodal", keep_upright=True, max_tilt_rad=0.08, gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012)))
         assert res_ok.status == "ready" and len(res_ok.candidates) >= 1, res_ok
         assert abs(float(res_ok.best_candidate["approach_axis_xyz"][2])) <= 0.08 + 1e-4
         corridors = set()
@@ -3460,13 +3210,7 @@ def test_handle_wrap_and_keep_upright_horizontal_side_grasp_respects_max_tilt_ra
 
 
         # Negative control: auto + keep_upright=False + max_tilt_rad=0.08 enforces top-down tilt and reports honest reason
-        res_filt = sc.queries.propose_contacts(
-            "carafe_like",
-            contact_mode="auto",
-            keep_upright=False,
-            max_tilt_rad=0.08,
-            gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012),
-        )
+        res_filt = sc.queries.propose_contacts("carafe_like", ContactProposalParams(contact_mode="auto", keep_upright=False, max_tilt_rad=0.08, gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012)))
         assert res_filt.status == "blocked", res_filt
         assert res_filt.reason == "all_grasp_proposals_filtered_by_max_tilt_rad", res_filt
         assert res_filt.ungraspable_exceeds_jaw_width is False

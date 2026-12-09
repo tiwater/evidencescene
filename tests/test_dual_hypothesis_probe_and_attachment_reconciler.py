@@ -40,6 +40,8 @@ from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneService
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D, OrientedBox3D
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 def _look_at_opencv(
     cam_pos: Sequence[float],
@@ -1414,23 +1416,13 @@ def test_10_pregrasp_tool_envelope_excludes_own_surface_owner_only_never_sibling
         # 4. End-to-end propose_contacts via SceneClient:
         #    right_arm MUST keep the +X approach candidate (app_x > 0.7) while blocking -X (where sibling left_arm sits!),
         #    and left_arm MUST keep the -X approach candidate (app_x < -0.7) while blocking +X (where sibling right_arm sits!)!
-        pc_right = sc.queries.propose_contacts(
-            "cup",
-            contact_mode="auto",
-            robot_id="default",
-            effector_id="right_arm",
-        )
+        pc_right = sc.queries.propose_contacts("cup", ContactProposalParams(contact_mode="auto", robot_id="default", effector_id="right_arm"))
         assert pc_right.status == "ready", pc_right.to_dict()
         r_app_xs = [float(c["approach_axis_xyz"][0]) for c in pc_right.candidates]
         assert any(ax > 0.90 for ax in r_app_xs), f"right_arm lost +X approach to self-mask: {r_app_xs}"
         assert not any(ax < -0.90 for ax in r_app_xs), f"right_arm ignored sibling left_arm obstacle: {r_app_xs}"
 
-        pc_left = sc.queries.propose_contacts(
-            "cup",
-            contact_mode="auto",
-            robot_id="default",
-            effector_id="left_arm",
-        )
+        pc_left = sc.queries.propose_contacts("cup", ContactProposalParams(contact_mode="auto", robot_id="default", effector_id="left_arm"))
         assert pc_left.status == "ready", pc_left.to_dict()
         l_app_xs = [float(c["approach_axis_xyz"][0]) for c in pc_left.candidates]
         assert any(ax < -0.90 for ax in l_app_xs), f"left_arm lost -X approach to self-mask: {l_app_xs}"
@@ -2805,9 +2797,7 @@ def test_19_multi_concept_enclosing_fixture_overlap_preserves_handle_wrap_and_ke
             assert ents_res.entity_states_3d["handled_vessel"]["concept_label"] == "handled_vessel", mode_lbl
 
             # 1) handle_wrap must stay status="ready" with opposing pad witnesses (NOT opposing_handle_contacts_require_reobservation!)
-            cq = sc.queries.propose_contacts(
-                "handled_vessel", contact_mode="handle_wrap", robot_id="arm0", effector_id="ee0"
-            )
+            cq = sc.queries.propose_contacts("handled_vessel", ContactProposalParams(contact_mode="handle_wrap", robot_id="arm0", effector_id="ee0"))
             assert cq.status == "ready" and len(cq.candidates) >= 1, f"{mode_lbl}: {cq.to_dict()}"
 
             # 2) Extracting handled_vessel out of the alcove must clear (no parent mask contesting child voxels!),

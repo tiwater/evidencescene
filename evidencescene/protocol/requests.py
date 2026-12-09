@@ -1093,7 +1093,102 @@ class DropSlotQueryParams:
         )
 
 
+@dataclass(frozen=True)
+class ContactProposalParams:
+    """Layer-0 spec for ``SceneQueries.propose_contacts``.
+
+    ``propose_contacts`` used to take 22 flat keyword-only parameters -- the only Plane-2
+    method that did not use a spec object, while ``check_clearance`` / ``verify`` /
+    ``measure_precision`` all take closed frozen dataclass unions. Cursor arguments stay
+    on the method: they are the MVCC envelope, not proposal parameters.
+    """
+
+    contact_mode: str = "auto"
+    keep_upright: bool = False
+    max_tilt_rad: float | None = None
+    max_candidates: int = 8
+    robot_id: str = "default"
+    effector_id: str = "default"
+    gripper_override: Any = None
+    reach_override: Any = None
+    include_grasp_geometry: bool = False
+    seed_world_xyz_m: tuple[float, float, float] | None = None
+    push_target_xy_m: tuple[float, float] | None = None
+    entity_obb: Any = None
+    support_plane_z_m: float | None = None
+    avoid_parts: tuple[str, ...] = ()
+    part_regions_3d: Mapping[str, Any] | None = None
+    external_part_scores: Mapping[str, Any] | None = None
+    prior_label_or_spec_id: str | None = None
+    prior_spec: Mapping[str, Any] | None = None
+    entity_mask_by_camera: Mapping[str, Any] | None = None
+    mask_hints: tuple[Any, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.seed_world_xyz_m is not None:
+            object.__setattr__(self, "seed_world_xyz_m", _opt_xyz(self.seed_world_xyz_m))
+        if self.push_target_xy_m is not None:
+            object.__setattr__(self, "push_target_xy_m", _opt_xy(self.push_target_xy_m))
+        object.__setattr__(self, "avoid_parts", tuple(str(x) for x in self.avoid_parts))
+        object.__setattr__(self, "mask_hints", tuple(self.mask_hints))
+        for name in ("part_regions_3d", "external_part_scores", "prior_spec", "entity_mask_by_camera"):
+            val = getattr(self, name)
+            if val is not None:
+                object.__setattr__(self, name, _freeze_mappings(val))
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "contact_mode": str(self.contact_mode),
+            "keep_upright": bool(self.keep_upright),
+            "max_tilt_rad": None if self.max_tilt_rad is None else float(self.max_tilt_rad),
+            "max_candidates": int(self.max_candidates),
+            "robot_id": str(self.robot_id),
+            "effector_id": str(self.effector_id),
+            "gripper_override": self.gripper_override,
+            "reach_override": self.reach_override,
+            "include_grasp_geometry": bool(self.include_grasp_geometry),
+            "seed_world_xyz_m": list(self.seed_world_xyz_m) if self.seed_world_xyz_m is not None else None,
+            "push_target_xy_m": list(self.push_target_xy_m) if self.push_target_xy_m is not None else None,
+            "entity_obb": self.entity_obb,
+            "support_plane_z_m": None if self.support_plane_z_m is None else float(self.support_plane_z_m),
+            "avoid_parts": list(self.avoid_parts),
+            "part_regions_3d": None if self.part_regions_3d is None else dict(self.part_regions_3d),
+            "external_part_scores": None if self.external_part_scores is None else dict(self.external_part_scores),
+            "prior_label_or_spec_id": _opt_str(self.prior_label_or_spec_id),
+            "prior_spec": None if self.prior_spec is None else dict(self.prior_spec),
+            "entity_mask_by_camera": None if self.entity_mask_by_camera is None else dict(self.entity_mask_by_camera),
+            "mask_hints": list(self.mask_hints),
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> ContactProposalParams:
+        return cls(
+            contact_mode=str(payload.get("contact_mode", "auto")),
+            keep_upright=bool(payload.get("keep_upright", False)),
+            max_tilt_rad=_opt_float(payload.get("max_tilt_rad")),
+            max_candidates=int(payload.get("max_candidates", 8)),
+            robot_id=str(payload.get("robot_id", "default")),
+            effector_id=str(payload.get("effector_id", "default")),
+            gripper_override=payload.get("gripper_override"),
+            reach_override=payload.get("reach_override"),
+            include_grasp_geometry=bool(payload.get("include_grasp_geometry", False)),
+            seed_world_xyz_m=_opt_xyz(payload.get("seed_world_xyz_m")),
+            push_target_xy_m=_opt_xy(payload.get("push_target_xy_m")),
+            entity_obb=payload.get("entity_obb"),
+            support_plane_z_m=_opt_float(payload.get("support_plane_z_m")),
+            avoid_parts=tuple(str(x) for x in (payload.get("avoid_parts") or ())),
+            part_regions_3d=payload.get("part_regions_3d"),
+            external_part_scores=payload.get("external_part_scores"),
+            prior_label_or_spec_id=_opt_str(payload.get("prior_label_or_spec_id")),
+            prior_spec=payload.get("prior_spec"),
+            entity_mask_by_camera=payload.get("entity_mask_by_camera"),
+            mask_hints=tuple(payload.get("mask_hints") or ()),
+        )
+
+
+
 __all__ = [
+    "ContactProposalParams",
     "CONTACT_MODES",
     "DropSlotQueryParams",
     "EntityUpdateSpec",

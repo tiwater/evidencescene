@@ -140,6 +140,10 @@ ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
         # generic helpers that accept any JSON-ish object by contract
         ("protocol/types.py", "freeze_mappings.obj"),
         ("protocol/types.py", "json_sanitize.obj"),
+        # ContactProposalParams: gripper/reach overrides and OBB accept several shapes
+        ("protocol/requests.py", "ContactProposalParams.gripper_override"),
+        ("protocol/requests.py", "ContactProposalParams.reach_override"),
+        ("protocol/requests.py", "ContactProposalParams.entity_obb"),
     }
 )
 

@@ -51,6 +51,7 @@ from evidencescene.protocol.receipts import (
 )
 from evidencescene.protocol.requests import (
     CONTACT_MODES,
+    ContactProposalParams,
     DropSlotQueryParams,
     EntityUpdateSpec,
     FixtureSpec,
@@ -583,39 +584,26 @@ class SceneQueries:
     def propose_contacts(
         self,
         entity_id: str,
+        params: ContactProposalParams | None = None,
         *,
-        contact_mode: str = "auto",
-        keep_upright: bool = False,
-        max_tilt_rad: float | None = None,
-        max_candidates: int = 8,
-        robot_id: str = "default",
-        effector_id: str = "default",
-        gripper_override: GripperSpec | None = None,
-        reach_override: ReachCapabilitySpec | None = None,
-        include_grasp_geometry: bool = False,
-        seed_world_xyz_m: Sequence[float] | None = None,
-        push_target_xy_m: Sequence[float] | None = None,
-        entity_obb: Any = None,
-        support_plane_z_m: float | None = None,
-        avoid_parts: Sequence[str] = (),
-        part_regions_3d: Mapping[str, Any] | None = None,
-        external_part_scores: Mapping[str, Any] | None = None,
-        prior_label_or_spec_id: str | None = None,
-        prior_spec: Mapping[str, Any] | None = None,
-        entity_mask_by_camera: Mapping[str, Any] | None = None,
-        mask_hints: Sequence[Any] = (),
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> ContactProposalsReceipt:
-        """Synthesize ranked Top-K 6-DoF geometric contact proposals using registered MVCC robot geometry."""
-        cmode = str(contact_mode or "auto").strip().lower()
+        """Synthesize ranked Top-K 6-DoF geometric contact proposals using registered MVCC robot geometry.
+
+        Proposal parameters live in the closed :class:`ContactProposalParams` spec. This
+        used to be a 22-parameter flat keyword-only signature -- the only Plane-2 method
+        that did not take a spec object.
+        """
+        q = params if params is not None else ContactProposalParams()
+        cmode = str(q.contact_mode or "auto").strip().lower()
         if cmode not in CONTACT_MODES:
             raise InvalidRequestError(
-                f"Unsupported contact_mode {contact_mode!r}; expected one of {sorted(CONTACT_MODES)}"
+                f"Unsupported contact_mode {q.contact_mode!r}; expected one of {sorted(CONTACT_MODES)}"
             )
-        eff_masks: list[Any] = list(mask_hints or ())
-        if entity_mask_by_camera:
-            for cid_e, m_e in entity_mask_by_camera.items():
+        eff_masks: list[Any] = list(q.mask_hints or ())
+        if q.entity_mask_by_camera:
+            for cid_e, m_e in q.entity_mask_by_camera.items():
                 if m_e is not None:
                     eff_masks.append(
                         {
@@ -625,38 +613,43 @@ class SceneQueries:
                             "source_id": "propose_contacts",
                         }
                     )
-        obb_payload = (
-            entity_obb.to_dict()
-            if hasattr(entity_obb, "to_dict") and callable(entity_obb.to_dict)
-            else (dict(entity_obb) if isinstance(entity_obb, Mapping) else entity_obb)
-        )
+        obb_payload: Any = None
+        if q.entity_obb is not None:
+            if hasattr(q.entity_obb, "to_dict") and callable(q.entity_obb.to_dict):
+                obb_payload = dict(q.entity_obb.to_dict())
+            elif isinstance(q.entity_obb, Mapping):
+                obb_payload = dict(q.entity_obb)
+            else:
+                obb_payload = q.entity_obb
         payload: dict[str, Any] = {
             "entity_id": str(entity_id),
             "contact_mode": cmode,
-            "keep_upright": bool(keep_upright),
-            "max_tilt_rad": float(max_tilt_rad) if max_tilt_rad is not None else None,
-            "max_candidates": max(1, int(max_candidates)),
-            "robot_id": str(robot_id),
-            "effector_id": str(effector_id),
-            "gripper_override": gripper_override.to_payload() if gripper_override is not None else None,
-            "reach_override": reach_override.to_payload() if reach_override is not None else None,
-            "include_grasp_geometry": bool(include_grasp_geometry),
-            "seed_world_xyz_m": [float(v) for v in seed_world_xyz_m] if seed_world_xyz_m is not None else None,
+            "keep_upright": bool(q.keep_upright),
+            "max_tilt_rad": float(q.max_tilt_rad) if q.max_tilt_rad is not None else None,
+            "max_candidates": max(1, int(q.max_candidates)),
+            "robot_id": str(q.robot_id),
+            "effector_id": str(q.effector_id),
+            "gripper_override": q.gripper_override.to_payload() if q.gripper_override is not None else None,
+            "reach_override": q.reach_override.to_payload() if q.reach_override is not None else None,
+            "include_grasp_geometry": bool(q.include_grasp_geometry),
+            "seed_world_xyz_m": [float(v) for v in q.seed_world_xyz_m] if q.seed_world_xyz_m is not None else None,
             "push_target_xy_m": (
-                [float(push_target_xy_m[0]), float(push_target_xy_m[1])] if push_target_xy_m is not None else None
+                [float(q.push_target_xy_m[0]), float(q.push_target_xy_m[1])]
+                if q.push_target_xy_m is not None
+                else None
             ),
             "entity_obb": obb_payload,
-            "support_plane_z_m": float(support_plane_z_m) if support_plane_z_m is not None else None,
-            "avoid_parts": [str(a) for a in avoid_parts],
-            "part_regions_3d": dict(part_regions_3d) if part_regions_3d is not None else None,
-            "external_part_scores": dict(external_part_scores) if external_part_scores is not None else None,
+            "support_plane_z_m": float(q.support_plane_z_m) if q.support_plane_z_m is not None else None,
+            "avoid_parts": [str(a) for a in q.avoid_parts],
+            "part_regions_3d": dict(q.part_regions_3d) if q.part_regions_3d is not None else None,
+            "external_part_scores": dict(q.external_part_scores) if q.external_part_scores is not None else None,
             "prior_label_or_spec_id": (
-                str(prior_label_or_spec_id) if prior_label_or_spec_id is not None else None
+                str(q.prior_label_or_spec_id) if q.prior_label_or_spec_id is not None else None
             ),
             "prior_spec": (
-                prior_spec.to_dict()
-                if hasattr(prior_spec, "to_dict") and callable(prior_spec.to_dict)
-                else (dict(prior_spec) if isinstance(prior_spec, Mapping) else None)
+                q.prior_spec.to_dict()
+                if hasattr(q.prior_spec, "to_dict") and callable(q.prior_spec.to_dict)
+                else (dict(q.prior_spec) if isinstance(q.prior_spec, Mapping) else None)
             ),
             "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
             "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),

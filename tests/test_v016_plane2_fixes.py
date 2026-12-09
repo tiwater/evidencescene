@@ -39,6 +39,8 @@ from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneService
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 def _look_at_opencv(
     cam_pos: Sequence[float],
@@ -665,12 +667,7 @@ def test_propose_contacts_pregrasp_tool_capsule_fov_adjustment_and_swept_clearan
     assert clr_high.to_dict()["unknown_cause"] == "out_of_camera_fov"
 
     # Now call propose_contacts: must certify a lowered pregrasp whose tool capsule passes SweptPathQuery!
-    prop_rcpt = scene.queries.propose_contacts(
-        entity_id="target",
-        contact_mode="antipodal",
-        robot_id="bot",
-        effector_id="arm",
-    )
+    prop_rcpt = scene.queries.propose_contacts("target", ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm"))
     assert prop_rcpt.status == "ready", (prop_rcpt.status, prop_rcpt.reason, prop_rcpt.metrics)
     best = prop_rcpt.best_candidate
     assert best is not None
@@ -715,12 +712,7 @@ def test_propose_contacts_pregrasp_tool_capsule_fov_adjustment_and_swept_clearan
             EntityMaskHint2D("fixed_cam", mask_bool_hw=masks_edge["target"], entity_id_hint="target", concept_label="target", observed_instance_mask=True),
         ],
     )
-    edge_rcpt = scene_edge.queries.propose_contacts(
-        entity_id="target",
-        contact_mode="antipodal",
-        robot_id="bot",
-        effector_id="arm",
-    )
+    edge_rcpt = scene_edge.queries.propose_contacts("target", ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm"))
     assert edge_rcpt.status == "unknown", (edge_rcpt.status, edge_rcpt.reason, edge_rcpt.metrics)
     assert edge_rcpt.best_candidate is None
     assert edge_rcpt.reobservation_hint is not None
@@ -754,12 +746,7 @@ def test_propose_contacts_pregrasp_tool_capsule_fov_adjustment_and_swept_clearan
             EntityMaskHint2D("fixed_cam", mask_bool_hw=masks_occ["target"], entity_id_hint="target", concept_label="target", observed_instance_mask=True),
         ],
     )
-    occ_rcpt = scene_occ.queries.propose_contacts(
-        entity_id="target",
-        contact_mode="antipodal",
-        robot_id="bot",
-        effector_id="arm",
-    )
+    occ_rcpt = scene_occ.queries.propose_contacts("target", ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm"))
     assert occ_rcpt.status in ("unknown", "blocked"), (occ_rcpt.status, occ_rcpt.reason, occ_rcpt.metrics)
     assert occ_rcpt.best_candidate is None
 

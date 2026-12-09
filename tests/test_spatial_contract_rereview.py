@@ -39,6 +39,8 @@ from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneService
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D, OrientedBox3D
 
+from evidencescene.protocol.requests import ContactProposalParams
+
 
 def _look_at_T_wc(
     cam_pos: Sequence[float],
@@ -728,11 +730,7 @@ def test_propose_contacts_opaque_entity_id_invariance_and_explicit_prior_opt_in(
                     plane_hint=PlaneHint.horizontal(0.0),
                 )
                 sc.writer.bind_entity(eid, camera_id="cam_front", pixel_uv=uv)
-                res = sc.queries.propose_contacts(
-                    eid,
-                    gripper_override=GripperSpec(max_jaw_width_m=0.085),
-                    support_plane_z_m=0.0,
-                )
+                res = sc.queries.propose_contacts(eid, ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085), support_plane_z_m=0.0))
                 assert res.status == "ready", (eid, res)
                 assert len(res.candidates) >= 1, (eid, res)
                 assert res.metrics.get("prior_consistency_status", "no_prior") in ("no_prior", None)
@@ -755,27 +753,17 @@ def test_propose_contacts_opaque_entity_id_invariance_and_explicit_prior_opt_in(
 
             # Explicit opt-in prior via prior_label_or_spec_id catches height contradiction -> unknown + hint
             sc_exp = client.scene("opaque_id_0")
-            bad_label = sc_exp.queries.propose_contacts(
-                "ent_opaque_001",
-                prior_label_or_spec_id="alphabet soup",
-                gripper_override=GripperSpec(max_jaw_width_m=0.085),
-                support_plane_z_m=0.0,
-            )
+            bad_label = sc_exp.queries.propose_contacts("ent_opaque_001", ContactProposalParams(prior_label_or_spec_id="alphabet soup", gripper_override=GripperSpec(max_jaw_width_m=0.085), support_plane_z_m=0.0))
             assert bad_label.status == "unknown", bad_label
             assert bad_label.reobservation_hint is not None
             assert "prior" in str(bad_label.reason).lower(), bad_label.reason
 
             # Explicit opt-in custom prior_spec dict also enforces strict physical check
-            bad_spec = sc_exp.queries.propose_contacts(
-                "ent_opaque_001",
-                prior_spec={
+            bad_spec = sc_exp.queries.propose_contacts("ent_opaque_001", ContactProposalParams(prior_spec={
                     "spec_id": "flat_coaster",
                     "height_range_m": [0.004, 0.020],
                     "constraint_strength": "strict",
-                },
-                gripper_override=GripperSpec(max_jaw_width_m=0.085),
-                support_plane_z_m=0.0,
-            )
+                }, gripper_override=GripperSpec(max_jaw_width_m=0.085), support_plane_z_m=0.0))
             assert bad_spec.status == "unknown", bad_spec
             assert bad_spec.reobservation_hint is not None
     finally:
@@ -814,27 +802,16 @@ def test_propose_contacts_coarse_reach_non_censoring_and_geometric_rejections() 
             cube_eid = eids[0]
 
             # Generous radius -> vertical_center
-            res_wide = sc_cube.queries.propose_contacts(
-                cube_eid,
-                gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.12),
-                reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.80),
-                support_plane_z_m=0.0,
-            )
+            res_wide = sc_cube.queries.propose_contacts(cube_eid, ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.12), reach_override=ReachCapabilitySpec(base_xy_m=(0.0, 0.0), r_vertical_max_m=0.80), support_plane_z_m=0.0))
             assert res_wide.status == "ready" and len(res_wide.candidates) >= 1, res_wide
             assert res_wide.best_candidate["reach_mode"] == "vertical_center"
 
             # Very small coarse radius + zero tilt -> STILL ready (NEVER unreachable or empty!)
-            res_tight = sc_cube.queries.propose_contacts(
-                cube_eid,
-                gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.12),
-                reach_override=ReachCapabilitySpec(
+            res_tight = sc_cube.queries.propose_contacts(cube_eid, ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085, wrist_to_tcp_m=0.12), reach_override=ReachCapabilitySpec(
                     base_xy_m=(0.0, 0.0),
                     r_vertical_max_m=0.15,
                     max_approach_tilt_rad=0.0,
-                ),
-                include_grasp_geometry=True,
-                support_plane_z_m=0.0,
-            )
+                ), include_grasp_geometry=True, support_plane_z_m=0.0))
             assert res_tight.status == "ready", res_tight
             assert len(res_tight.candidates) >= 1, res_tight
             assert all(c["reach_mode"] == "outside_coarse_reach" for c in res_tight.candidates), res_tight.candidates
@@ -859,13 +836,7 @@ def test_propose_contacts_coarse_reach_non_censoring_and_geometric_rejections() 
                 plane_hint=PlaneHint.horizontal(0.0),
             )
             big_eid = next(iter(sc_big.queries.entities().entity_states_3d.keys()))
-            res_big = sc_big.queries.propose_contacts(
-                big_eid,
-                contact_mode="antipodal",
-                gripper_override=GripperSpec(max_jaw_width_m=0.080),
-                reach_override=ReachCapabilitySpec(base_xy_m=(-0.5, 0.0), r_vertical_max_m=0.15, max_approach_tilt_rad=0.0),
-                support_plane_z_m=0.0,
-            )
+            res_big = sc_big.queries.propose_contacts(big_eid, ContactProposalParams(contact_mode="antipodal", gripper_override=GripperSpec(max_jaw_width_m=0.080), reach_override=ReachCapabilitySpec(base_xy_m=(-0.5, 0.0), r_vertical_max_m=0.15, max_approach_tilt_rad=0.0), support_plane_z_m=0.0))
             assert res_big.status == "insufficient_grasp_geometry", res_big
             assert res_big.candidates == ()
             assert res_big.ungraspable_exceeds_jaw_width is True
@@ -913,11 +884,7 @@ def test_propose_contacts_coarse_reach_non_censoring_and_geometric_rejections() 
                 ],
                 plane_hint=PlaneHint.horizontal(0.0),
             )
-            res_blk = sc_blk.queries.propose_contacts(
-                "boxed_cube",
-                gripper_override=GripperSpec(max_jaw_width_m=0.085, finger_thickness_m=0.015),
-                support_plane_z_m=0.0,
-            )
+            res_blk = sc_blk.queries.propose_contacts("boxed_cube", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085, finger_thickness_m=0.015), support_plane_z_m=0.0))
             assert res_blk.status == "blocked", res_blk
             assert res_blk.candidates == ()
             assert "neighbor" in str(res_blk.reason).lower(), res_blk.reason
