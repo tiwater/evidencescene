@@ -1255,6 +1255,37 @@ class ViewerReceipt(_FrozenReceiptBase):
         )
 
 
+@dataclass(frozen=True)
+class PinnedCursorsReceipt(_FrozenReceiptBase):
+    """Typed receipt for ``SceneHandle.pinned_cursors``.
+
+    This used to return a bare ``list[dict[str, Any]]``, so the handle plane was the one
+    read that escaped the frozen-Receipt contract.
+    """
+
+    cursor: SceneCursor
+    status: str = "ok"
+    pinned_cursors: tuple[Mapping[str, Any], ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "cursor": self.cursor.to_dict(),
+            "status": str(self.status),
+            "pinned_cursors": json_sanitize(self.pinned_cursors),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any], *, default_scene_id: str = "") -> PinnedCursorsReceipt:
+        raw = payload.get("pinned_cursors") or ()
+        items = tuple(dict(item) for item in raw if isinstance(item, Mapping))
+        return cls(
+            cursor=_parse_cursor(payload, default_scene_id=default_scene_id),
+            status=_extract_status(payload, default="ok"),
+            pinned_cursors=items,
+        )
+
+
+
 __all__ = [
     "ArticulationReceipt",
     "ChangeReceipt",
@@ -1263,6 +1294,7 @@ __all__ = [
     "DropSlotsReceipt",
     "EntitiesReceipt",
     "IngestReceipt",
+    "PinnedCursorsReceipt",
     "PixelsReceipt",
     "PrecisionReceipt",
     "ReceptacleReceipt",

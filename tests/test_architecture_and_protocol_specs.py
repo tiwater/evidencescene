@@ -476,7 +476,7 @@ def test_v013_orthogonal_closed_surface_and_zero_var_keyword():
         ing.status = "mutated"  # type: ignore[misc]
     with pytest.raises(TypeError):
         _ = ing["status"]  # type: ignore[index]
-    assert len(receipt_names) == 17
+    assert len(receipt_names) == 18
 
     # Pure geometric contact modes reject NLP/task verbs
     assert CONTACT_MODES == frozenset({"auto", "antipodal", "rim_pinch", "handle_wrap", "normal_press", "planar_push"})

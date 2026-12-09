@@ -67,6 +67,51 @@ class SceneCursor:
 
 
 @dataclass(frozen=True)
+class ServiceHealth:
+    """Typed result of ``SceneClient.health``.
+
+    Deliberately NOT a ``Receipt``: health is a connection-level liveness probe with no
+    scene cursor, so the one-cursor-per-receipt invariant does not apply. It is still a
+    frozen typed value rather than a bare ``dict[str, Any]``.
+    """
+
+    status: str = "ok"
+    protocol_version: str = ""
+    api_version: str = ""
+    capabilities: tuple[str, ...] = ()
+    scene_count: int = 0
+    scene_ids: tuple[str, ...] = ()
+    uptime_s: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": str(self.status),
+            "protocol_version": str(self.protocol_version),
+            "api_version": str(self.api_version),
+            "capabilities": list(self.capabilities),
+            "scene_count": int(self.scene_count),
+            "scene_ids": list(self.scene_ids),
+            "uptime_s": float(self.uptime_s),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> ServiceHealth:
+        if not isinstance(payload, Mapping):
+            raise TypeError(f"health payload must be a mapping, got {type(payload).__name__}")
+        caps = payload.get("capabilities") or ()
+        ids = payload.get("scene_ids") or ()
+        return cls(
+            status=str(payload.get("status", "ok")),
+            protocol_version=str(payload.get("protocol_version", "")),
+            api_version=str(payload.get("api_version", "")),
+            capabilities=tuple(str(c) for c in caps),
+            scene_count=int(payload.get("scene_count", 0) or 0),
+            scene_ids=tuple(str(i) for i in ids),
+            uptime_s=float(payload.get("uptime_s", 0.0) or 0.0),
+        )
+
+
+@dataclass(frozen=True)
 class SceneInfo:
     """Metadata and operational summary of a live managed scene."""
 

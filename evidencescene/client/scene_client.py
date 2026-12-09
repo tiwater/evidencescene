@@ -37,6 +37,7 @@ from evidencescene.protocol.receipts import (
     DropSlotsReceipt,
     EntitiesReceipt,
     IngestReceipt,
+    PinnedCursorsReceipt,
     PixelsReceipt,
     PrecisionReceipt,
     ReceptacleReceipt,
@@ -68,7 +69,7 @@ from evidencescene.protocol.robot import (
     RobotState,
 )
 from evidencescene.protocol.transport import LocalServiceDispatch, ServiceTransport
-from evidencescene.protocol.types import ChangeEventBatch, SceneCursor, SceneInfo
+from evidencescene.protocol.types import ChangeEventBatch, SceneCursor, SceneInfo, ServiceHealth
 
 
 def _cursor_opt(
@@ -1015,10 +1016,10 @@ class SceneHandle:
         )
         return WriteReceipt.from_dict(raw, default_scene_id=self._scene_id)
 
-    def pinned_cursors(self) -> list[dict[str, Any]]:
+    def pinned_cursors(self) -> PinnedCursorsReceipt:
         """List currently pinned milestone cursors for this scene."""
         res = self._transport.query(self._scene_id, "pinned_cursors", {})
-        return list(res.get("pinned_cursors", []))
+        return PinnedCursorsReceipt.from_dict(res, default_scene_id=self._scene_id)
 
     def reset(
         self,
@@ -1074,8 +1075,9 @@ class SceneClient:
     def is_local(self) -> bool:
         return self._transport.is_local
 
-    def health(self) -> dict[str, Any]:
-        return self._transport.health()
+    def health(self) -> ServiceHealth:
+        """Typed service liveness probe (connection-level, so not a scene Receipt)."""
+        return ServiceHealth.from_dict(self._transport.health())
 
     def list_scenes(self) -> list[SceneInfo]:
         return [SceneInfo.from_dict(item) for item in self._transport.list_scenes()]

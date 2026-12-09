@@ -148,10 +148,10 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
             agent_client = SceneClient.connect(server.url, use_shm=True)
 
         health = cam_client.health()
-        assert health["status"] == "ok"
-        assert health["protocol_version"] == "es.service.v2"
-        assert health["api_version"] == "v2"
-        assert "mvcc_robot" in health["capabilities"]
+        assert health.status == "ok"
+        assert health.protocol_version == "es.service.v2"
+        assert health.api_version == "v2"
+        assert "mvcc_robot" in health.capabilities
 
         # Multi-scene lifecycle & attach semantics
         cam_scene = cam_client.open_scene("cell_a", frame_id="world", if_exists="error")
@@ -781,7 +781,7 @@ def test_phase1_pin_and_unpin_cursor_protects_long_horizon_milestones() -> None:
 
             # Bounded pin limit enforced (max_pinned_cursors=2)
             scene.pin_cursor(cursors[-1], label="post_move")
-            assert len(scene.pinned_cursors()) == 2
+            assert len(scene.pinned_cursors().pinned_cursors) == 2
             with pytest.raises(SceneCapacityError):
                 scene.pin_cursor(cursors[-2], label="too_many")
 
@@ -789,7 +789,7 @@ def test_phase1_pin_and_unpin_cursor_protects_long_horizon_milestones() -> None:
             unp = scene.unpin_cursor(c1)
             assert unp.data["unpinned"] is True and unp.data["pinned_count"] == 1
             scene.reset()
-            assert scene.pinned_cursors() == []
+            assert scene.pinned_cursors().pinned_cursors == ()
     finally:
         service.shutdown()
 
@@ -1418,7 +1418,7 @@ def test_http_shm_cursor_pin_unpin_reclamation_and_eviction_boundaries() -> None
             unp = sc.unpin_cursor(c_pin)
             assert unp.data["unpinned"] is True
             assert unp.data["pinned_count"] == 0
-            assert sc.pinned_cursors() == []
+            assert sc.pinned_cursors().pinned_cursors == ()
 
             # Ingest one more distinct frame so byte budget definitely reclaims formerly pinned c_pin (no leak).
             sc.writer.ingest_frames(

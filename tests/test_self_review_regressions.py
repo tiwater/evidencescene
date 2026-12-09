@@ -306,10 +306,10 @@ def test_wave1_unpin_label_none_and_reset_expected_cursor():
     cur1 = rec.cursor
 
     scene.pin_cursor(cur1)  # label=None
-    assert any(p["cursor"]["revision"] == cur1.revision for p in scene.pinned_cursors())
+    assert any(p["cursor"]["revision"] == cur1.revision for p in scene.pinned_cursors().pinned_cursors)
     unpin_res = scene.unpin_cursor(cur1)
     assert unpin_res.data.get("unpinned") is True
-    assert not any(p["cursor"]["revision"] == cur1.revision for p in scene.pinned_cursors())
+    assert not any(p["cursor"]["revision"] == cur1.revision for p in scene.pinned_cursors().pinned_cursors)
 
     # Stale expected_cursor must fail with RevisionConflict without bumping epoch
     with pytest.raises(RevisionConflict):

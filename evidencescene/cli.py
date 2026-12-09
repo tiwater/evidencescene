@@ -595,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
         except (ServiceTransportError, SceneStateError) as exc:
             print(f"Error querying EvidenceScene service at {args.url}: {exc}", file=sys.stderr)
             return 1
-        report = {"url": args.url, "health": health, "scenes": scenes}
+        report = {"url": args.url, "health": health.to_dict(), "scenes": scenes}
         if args.json:
             print(json.dumps(report, indent=2))
         else:
