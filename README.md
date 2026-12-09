@@ -41,14 +41,17 @@ The same thin client API (`evidencescene.SceneClient`) runs zero-copy in-process
 # loads no numpy/cv2/scipy. Server entrypoints live in `evidencescene.server`, and
 # numpy-backed geometric value types in their own subpackages.
 from evidencescene import (
-    EffectorSpec, IngestConfig, PixelQueryItem, PlaneHint, RobotSpec, RobotState, SceneClient,
+    ContactProposalParams, EffectorSpec, IngestConfig, PixelQueryItem, PlaneHint,
+    RobotSpec, RobotState, SceneClient, SceneOpenParams,
 )
 from evidencescene.server import SceneService
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
 robot = RobotSpec(effectors={"default": EffectorSpec(max_jaw_width_m=0.08, tool_capsules_local=(Capsule3D((0, 0, 0), (0, 0, 0.08), 0.02),))})
-scene = SceneClient.in_process(SceneService()).open_scene("cell_01", frame_id="world", robot=robot)
+scene = SceneClient.in_process(SceneService()).open_scene(
+    "cell_01", SceneOpenParams(frame_id="world", robot=robot)
+)
 
 # 1. Ingest calibrated RGB-D + frame-synced robot state + optional 2D mask (`auto` -> `hybrid`)
 ing = scene.writer.ingest_frames(
@@ -62,7 +65,9 @@ cur = ing.cursor
 
 # 2. Query 3D surface XYZ + PCA normal, 6-DoF contacts, Minkowski drop slots, and 1-arg swept clearance
 px    = scene.queries.query_pixels([PixelQueryItem("cam0", 160, 120, patch_radius_px=2)], at_cursor=cur)
-grasp = scene.queries.propose_contacts("mug", contact_mode="auto", keep_upright=True, expected_cursor=cur)
+grasp = scene.queries.propose_contacts(
+    "mug", ContactProposalParams(contact_mode="auto", keep_upright=True), expected_cursor=cur
+)
 slots = scene.queries.propose_drop_slots("tray", item=(0.14, 0.05))
 clear = scene.queries.check_clearance([start_xyz, via_xyz, goal_xyz])
 ```
