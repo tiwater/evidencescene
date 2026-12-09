@@ -27,6 +27,30 @@ class LocalTransport:
 
     def __init__(self, service: LocalServiceDispatch) -> None:
         self._service = service
+        self._verify_protocol_version()
+
+    def _verify_protocol_version(self) -> None:
+        """Fail closed on a version mismatch.
+
+        `LocalServiceDispatch` is a structural Protocol, so any object with matching
+        method names is accepted. In-process client and server normally share one
+        `PROTOCOL_VERSION` constant, but an application pinning an old wheel for its
+        controller while upgrading the service half must not silently misread responses.
+        """
+        try:
+            health = self._service.health()
+        except Exception as exc:  # pragma: no cover - defensive
+            raise ServiceTransportError(f"Cannot verify local service protocol version: {exc}") from exc
+        if not isinstance(health, Mapping):
+            raise ServiceTransportError(
+                "Local service health() must return a mapping carrying 'protocol_version'"
+            )
+        server_proto = health.get("protocol_version")
+        if str(server_proto) != PROTOCOL_VERSION:
+            raise ServiceTransportError(
+                f"Protocol version mismatch with local service: server={server_proto!r}, "
+                f"client={PROTOCOL_VERSION!r}"
+            )
 
     @property
     def is_local(self) -> bool:
@@ -212,9 +236,12 @@ class HttpTransport:
             self._unregister_conn(conn)
             conn.close()
 
-        if server_proto and server_proto != PROTOCOL_VERSION:
+        # Fail closed: an ABSENT header is a mismatch, not a pass. A proxy or a future
+        # server that drops the header must not silently disable version negotiation.
+        if server_proto != PROTOCOL_VERSION:
             raise ServiceTransportError(
-                f"Protocol version mismatch with {self._base_url}: server={server_proto!r}, client={PROTOCOL_VERSION!r}"
+                f"Protocol version mismatch with {self._base_url}: server={server_proto or '<absent>'!r}, "
+                f"client={PROTOCOL_VERSION!r}"
             )
 
         parsed: Any = None
@@ -225,6 +252,15 @@ class HttpTransport:
                 parsed = {"error": {"message": raw.decode("utf-8", errors="replace")}}
         if status >= 400:
             raise error_from_payload(status, parsed if isinstance(parsed, Mapping) else None)
+        # The body carries its own protocol_version; validate it too, so a response that
+        # slipped past the header check cannot be misread by an old client.
+        if isinstance(parsed, Mapping):
+            body_proto = parsed.get("protocol_version")
+            if body_proto is not None and str(body_proto) != PROTOCOL_VERSION:
+                raise ServiceTransportError(
+                    f"Protocol version mismatch in response body from {self._base_url}: "
+                    f"server={body_proto!r}, client={PROTOCOL_VERSION!r}"
+                )
         return parsed
 
     def _send_json(
@@ -360,9 +396,10 @@ class HttpTransport:
             )
             resp = conn.getresponse()
             server_proto = (resp.getheader("X-EvidenceScene-Protocol") or "").strip()
-            if server_proto and server_proto != PROTOCOL_VERSION:
+            if server_proto != PROTOCOL_VERSION:
                 raise ServiceTransportError(
-                    f"Protocol version mismatch with {self._base_url}: server={server_proto!r}, client={PROTOCOL_VERSION!r}"
+                    f"Protocol version mismatch with {self._base_url}: server={server_proto or '<absent>'!r}, "
+                    f"client={PROTOCOL_VERSION!r}"
                 )
             if resp.status >= 400:
                 raw = resp.read()

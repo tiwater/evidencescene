@@ -707,7 +707,7 @@ def test_v013_review_hardening_robot_merge_snapshot_immutability_and_entities_mv
         # Finding #4: /v1 routes fail loudly at handshake; mismatched protocol header fails fast
         conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5.0)
         try:
-            conn.request("GET", "/v1/health")
+            conn.request("GET", "/v1/health", headers={"X-EvidenceScene-Protocol": PROTOCOL_VERSION})
             resp_v1 = conn.getresponse()
             body_v1 = resp_v1.read().decode("utf-8")
             assert resp_v1.status == 404

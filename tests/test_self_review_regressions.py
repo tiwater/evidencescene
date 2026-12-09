@@ -16,6 +16,7 @@ import pytest
 
 import evidencescene
 from evidencescene.client import SceneClient
+from evidencescene.protocol.types import PROTOCOL_VERSION
 from evidencescene.client.transports import HttpTransport
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.protocol import (
@@ -664,13 +665,21 @@ def test_wave5_wire_validation_http_errors_and_watch_close():
         conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=5.0)
         try:
             # Non-finite wait_s -> 400
-            conn.request("GET", "/v2/scenes/http_hardening/changes?epoch=1&revision=0&wait_s=nan")
+            conn.request(
+                "GET",
+                "/v2/scenes/http_hardening/changes?epoch=1&revision=0&wait_s=nan",
+                headers={"X-EvidenceScene-Protocol": PROTOCOL_VERSION},
+            )
             resp = conn.getresponse()
             resp.read()
             assert resp.status == 400
 
             # Negative timeout_s on watch -> 400
-            conn.request("GET", "/v2/scenes/http_hardening/watch?timeout_s=-5")
+            conn.request(
+                "GET",
+                "/v2/scenes/http_hardening/watch?timeout_s=-5",
+                headers={"X-EvidenceScene-Protocol": PROTOCOL_VERSION},
+            )
             resp = conn.getresponse()
             resp.read()
             assert resp.status == 400
@@ -681,7 +690,11 @@ def test_wave5_wire_validation_http_errors_and_watch_close():
                 "POST",
                 "/v2/scenes/http_hardening/write/ingest_frames",
                 body=bad_shm,
-                headers={"Content-Type": SHM_FRAMES_MIME, "Content-Length": str(len(bad_shm))},
+                headers={
+                    "Content-Type": SHM_FRAMES_MIME,
+                    "Content-Length": str(len(bad_shm)),
+                    "X-EvidenceScene-Protocol": PROTOCOL_VERSION,
+                },
             )
             resp = conn.getresponse()
             resp.read()
@@ -693,7 +706,11 @@ def test_wave5_wire_validation_http_errors_and_watch_close():
                 "POST",
                 "/v2/scenes/http_hardening/write/bind_entity",
                 body=big_body,
-                headers={"Content-Type": "application/json", "Content-Length": str(len(big_body))},
+                headers={
+                    "Content-Type": "application/json",
+                    "Content-Length": str(len(big_body)),
+                    "X-EvidenceScene-Protocol": PROTOCOL_VERSION,
+                },
             )
             resp = conn.getresponse()
             resp.read()

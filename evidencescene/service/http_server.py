@@ -89,10 +89,13 @@ def _make_handler(
                 )
 
         def _check_protocol_header(self) -> None:
+            # Fail closed: a request that omits the header is rejected rather than
+            # silently accepted, so an unversioned client cannot misread a v2 server.
             client_proto = (self.headers.get("X-EvidenceScene-Protocol") or "").strip()
-            if client_proto and client_proto != PROTOCOL_VERSION:
+            if client_proto != PROTOCOL_VERSION:
                 raise InvalidRequestError(
-                    f"Protocol version mismatch: client requested {client_proto!r}, server speaks {PROTOCOL_VERSION!r}"
+                    f"Protocol version mismatch: client sent {client_proto or '<absent>'!r}, "
+                    f"server speaks {PROTOCOL_VERSION!r}"
                 )
 
         def _send_unknown_route(self, path: str, parts: list[str]) -> None:
