@@ -445,12 +445,10 @@ def test_v013_orthogonal_closed_surface_and_zero_var_keyword():
         "measure_precision",
     }
     assert _public_methods(SceneViewer) == {
-        "snapshot",
         "surfels",
         "surface_target_view",
         "views_metadata",
         "project_active_entities",
-        "observe_roi",
     }
     assert _public_methods(SceneWatcher) == {
         "changes_since",

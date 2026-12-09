@@ -580,12 +580,10 @@ def test_phase1_signature_and_default_contract_freeze() -> None:
     assert actual_queries == expected_queries
 
     expected_viewer = {
-        "snapshot",
         "surfels",
         "surface_target_view",
         "views_metadata",
         "project_active_entities",
-        "observe_roi",
     }
     actual_viewer = {m for m in dir(SceneViewer) if not m.startswith("_")}
     assert actual_viewer == expected_viewer
@@ -1067,7 +1065,7 @@ def test_consolidated_wire_kwargs_parity_across_http_binary_and_shm(use_shm: boo
         roi_rem = sc_rem.queries.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
         roi_loc = sc_loc.queries.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
         assert roi_rem.status == "ok" and roi_rem.crop_intrinsics_3x3 == roi_loc.crop_intrinsics_3x3
-        roi_view_rem = sc_rem.viewer.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0)
+        roi_view_rem = sc_rem.queries.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0, include_rgb_crop=True)
         assert roi_view_rem.status == "ok" and isinstance(roi_view_rem.rgb_png_b64, str)
 
         art_rem = sc_rem.queries.query_articulation("box0", kind="prismatic")
@@ -1171,7 +1169,7 @@ def test_observe_roi_query_and_viewer_intrinsics_depth_quantiles_entities_and_pn
         assert K_crop[0][0] == pytest.approx(float(fx0) * 2.0, rel=1e-4)
         assert K_crop[0][2] == pytest.approx((float(cx0) - 40.0) * 2.0, rel=1e-4)
 
-        v_roi = scene.viewer.observe_roi("cam_head", bbox_px=[40, 20, 120, 100], zoom=2.0, at_cursor=short_cur)
+        v_roi = scene.queries.observe_roi("cam_head", bbox_px=[40, 20, 120, 100], zoom=2.0, at_cursor=short_cur, include_rgb_crop=True)
         assert v_roi.status == "ok" and isinstance(v_roi.rgb_png_b64, str)
         raw_png = base64.b64decode(v_roi.rgb_png_b64)
         img = cv2.imdecode(np.frombuffer(raw_png, dtype=np.uint8), cv2.IMREAD_COLOR)

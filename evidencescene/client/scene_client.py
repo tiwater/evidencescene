@@ -795,27 +795,19 @@ class SceneQueries:
 
 
 class SceneViewer:
-    """Plane 3 (View): decoupled cursor-pinned geometry & projection endpoints for human UIs."""
+    """Plane 3 (View): decoupled cursor-pinned geometry & projection endpoints for human UIs.
+
+    ``snapshot`` and ``observe_roi`` are deliberately NOT here: both planes used to expose
+    them with identical signatures and return types, differing only in the transport verb
+    and (for ``observe_roi``) the ``include_rgb_crop`` default. The server handlers called
+    the same runtime method either way, so the duplication bought nothing and broke plane
+    orthogonality. Use ``scene.queries.snapshot()`` and
+    ``scene.queries.observe_roi(..., include_rgb_crop=True)``.
+    """
 
     def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
         self._transport = transport
         self._scene_id = str(scene_id)
-
-    def snapshot(
-        self,
-        *,
-        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
-        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
-    ) -> SnapshotReceipt:
-        raw = self._transport.view(
-            self._scene_id,
-            "snapshot",
-            {
-                "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
-                "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
-            },
-        )
-        return SnapshotReceipt.from_dict(raw, default_scene_id=self._scene_id)
 
     def surfels(
         self,
@@ -888,40 +880,6 @@ class SceneViewer:
             },
         )
         return ViewerReceipt.from_dict(raw, default_scene_id=self._scene_id)
-
-    def observe_roi(
-        self,
-        camera_id: str,
-        *,
-        bbox_px: Sequence[float] | None = None,
-        zoom: float = 1.0,
-        include_rgb_crop: bool = True,
-        reference_rgb_patch: Any | None = None,
-        reference_lab: Sequence[float] | None = None,
-        read_symbols: bool = False,
-        max_keypoints: int = 12,
-        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
-        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
-    ) -> RoiObservationReceipt:
-        """Plane-3 viewer ROI crop returning zoomed PNG RGB crop, crop intrinsics, depth stats, appearance, keypoints, and entities."""
-        ref_patch_payload = reference_rgb_patch.tolist() if hasattr(reference_rgb_patch, "tolist") else reference_rgb_patch
-        raw = self._transport.view(
-            self._scene_id,
-            "observe_roi",
-            {
-                "camera_id": str(camera_id),
-                "bbox_px": [float(v) for v in bbox_px] if bbox_px is not None else None,
-                "zoom": float(zoom),
-                "include_rgb_crop": bool(include_rgb_crop),
-                "reference_rgb_patch": ref_patch_payload,
-                "reference_lab": [float(v) for v in reference_lab] if reference_lab is not None else None,
-                "read_symbols": bool(read_symbols),
-                "max_keypoints": int(max_keypoints),
-                "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
-                "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
-            },
-        )
-        return RoiObservationReceipt.from_dict(raw, default_scene_id=self._scene_id)
 
 
 class SceneWatcher:
