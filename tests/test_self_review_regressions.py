@@ -376,7 +376,7 @@ def test_wave2_read_only_queries_do_not_mutate_store_and_atomic_region_robot_sta
     )
 
     store = svc._get_scene("mvcc_read_purity").runtime.store
-    aux_before = dict(store._aux_regions)
+    aux_before = dict(store.regions)
     _ = scene.queries.propose_drop_slots(
         DropSlotQueryParams(
             region_id="tray",
@@ -384,7 +384,7 @@ def test_wave2_read_only_queries_do_not_mutate_store_and_atomic_region_robot_sta
             direction="left",
         )
     )
-    assert dict(store._aux_regions) == aux_before
+    assert dict(store.regions) == aux_before
 
     # changes(roi=...) without before_cursor MUST raise InvalidRequestError
     with pytest.raises(InvalidRequestError):

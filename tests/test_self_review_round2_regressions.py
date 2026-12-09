@@ -218,7 +218,7 @@ def test_wave2_deep_freeze_metadata_and_view_cache_bound() -> None:
     store.store_view_record(c0, {"views": {}}, max_retained=3, is_baseline=True)
     for i in range(1, 10):
         store.store_view_record(SceneCursor("s_views", 0, i), {"views": {}}, max_retained=3)
-    assert len(store._aux_view_records) <= 4  # baseline + at most 3 recent
+    assert store.retained_view_record_count <= 4  # baseline + at most 3 recent
 
 
 def test_wave2_calibration_id_and_depth_only_has_rgb_and_non_finite_ingest_guard() -> None:

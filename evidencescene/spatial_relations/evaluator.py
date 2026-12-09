@@ -111,62 +111,62 @@ class SpatialRelationEvaluator(
 
     @property
     def _regions(self) -> Mapping[str, WorkspaceRegion3D]:
-        return self.store._aux_regions
+        return self.store.regions
 
 
     @property
     def _receptacles(self) -> Mapping[str, ReceptacleModel3D]:
-        return self.store._aux_receptacles
+        return self.store.receptacles
 
 
     @property
     def _region_baseline_heightfields(self) -> Mapping[str, tuple[np.ndarray, np.ndarray]]:
-        return self.store._aux_region_baseline_heightfields
+        return self.store.region_baseline_heightfields
 
 
     @property
     def _region_cursor_baselines(self) -> dict[tuple[str, int, int], dict[str, Any]]:
-        return self.store._aux_region_cursor_baselines
+        return self.store.region_cursor_baselines
 
 
     @property
     def _region_interiors(self) -> Mapping[str, RegionInteriorMemory3D]:
-        return self.store._aux_region_interiors
+        return self.store.region_interiors
 
 
     @property
     def _bound_entities(self) -> Mapping[str, BoundEntitySurface]:
-        return self.store._aux_bound_entities
+        return self.store.bound_entities
 
 
     @property
     def _baseline_clusters(self) -> list[SurfaceCluster3D]:
-        return self.store._aux_baseline_clusters
+        return self.store.baseline_clusters
 
 
     @_baseline_clusters.setter
     def _baseline_clusters(self, value: Sequence[SurfaceCluster3D]) -> None:
-        self.store._aux_baseline_clusters[:] = list(value)
+        self.store.replace_baseline_clusters(value)
 
 
     @property
     def _workspace_bounds_xy_m(self) -> tuple[float, float, float, float] | None:
         if self._explicit_workspace_bounds is not None:
             return self._explicit_workspace_bounds
-        bounds = self.store._aux_workspace_bounds_xy_m
+        bounds = self.store.workspace_bounds_xy_m
         if bounds is not None:
             return bounds
         rec = self._resolve_record(None)
         if rec is not None and rec.views:
             inferred = infer_workspace_bounds_xy(rec.views)
-            self.store._aux_workspace_bounds_xy_m = inferred
+            self.store.set_workspace_bounds_xy_m(inferred)
             return inferred
         return None
 
 
     @_workspace_bounds_xy_m.setter
     def _workspace_bounds_xy_m(self, value: tuple[float, float, float, float] | None) -> None:
-        self.store._aux_workspace_bounds_xy_m = value
+        self.store.set_workspace_bounds_xy_m(value)
 
 
     @property

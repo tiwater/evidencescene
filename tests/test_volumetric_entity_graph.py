@@ -2388,7 +2388,7 @@ def test_v47_es_c7c_lru_eviction_400_transient_clusters_protects_bound_held_and_
         assert len(snap.entity_lifecycles) <= 256
         assert len(snap.entity_tracks_4d) <= 256
         assert "held_mug" in snap.entity_lifecycles and snap.entity_lifecycles["held_mug"].state == "held_by_effector"
-        assert "bowl" in rt._store._aux_bound_entities
+        assert "bowl" in rt._store.bound_entities
         assert len(last_station_visible_ids) >= 4
         for active_eid in last_station_visible_ids:
             assert active_eid in snap.entity_states_3d
@@ -2404,7 +2404,7 @@ def test_v47_es_c7c_lru_eviction_400_transient_clusters_protects_bound_held_and_
         assert len(snap_after_ts.entity_states_3d) <= 256
         assert len(snap_after_ts.entity_lifecycles) <= 256
         assert "held_mug" in snap_after_ts.entity_lifecycles
-        assert "bowl" in rt._store._aux_bound_entities
+        assert "bowl" in rt._store.bound_entities
 
         # Verify SceneStore STILL fails closed when >max_entities protected user-named entities are committed directly
         tiny_store = SceneStore("cap_check", max_entities=4)

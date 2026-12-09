@@ -63,15 +63,15 @@ class AffordanceAnalyzer(ArticulationMixin):
     @property
     def _prismatic_baselines(self) -> Mapping[str, Any]:
         store = getattr(self.evaluator, "store", None)
-        if store is not None and hasattr(store, "_aux_prismatic_baselines"):
-            return store._aux_prismatic_baselines
+        if store is not None and hasattr(store, "prismatic_baselines"):
+            return store.prismatic_baselines
         return self._local_prismatic_baselines
 
     @property
     def _revolute_baselines(self) -> Mapping[str, Any]:
         store = getattr(self.evaluator, "store", None)
-        if store is not None and hasattr(store, "_aux_revolute_baselines"):
-            return store._aux_revolute_baselines
+        if store is not None and hasattr(store, "revolute_baselines"):
+            return store.revolute_baselines
         return self._local_revolute_baselines
 
     def query_articulation(

@@ -98,33 +98,79 @@ class SceneStore:
         self._aux_contact_candidates_order: deque[tuple[int, int]] = deque()
         self._pinned_revisions: dict[int, str | None] = {}
 
+    # ------------------------------------------------------------------
+    # Auxiliary world state.
+    #
+    # This used to be reached into as `_aux_*` from four external modules
+    # (spatial_relations.evaluator, spatial_runtime.rgbd_pool, spatial_runtime.runtime,
+    # affordance.analyzer), including in-place mutation and direct attribute assignment.
+    # That made the store's auxiliary state an undocumented private contract and let
+    # writes bypass any named operation. These are now formal accessors: reads go through
+    # properties, writes go through explicit methods.
+    # ------------------------------------------------------------------
+
     @property
-    def _aux_regions(self) -> Mapping[str, Any]:
+    def regions(self) -> Mapping[str, Any]:
+        """Registered workspace regions at HEAD."""
         return self._head.regions
 
     @property
-    def _aux_receptacles(self) -> Mapping[str, Any]:
+    def receptacles(self) -> Mapping[str, Any]:
+        """Registered receptacle models at HEAD."""
         return self._head.receptacles
 
     @property
-    def _aux_region_baseline_heightfields(self) -> Mapping[str, Any]:
+    def region_baseline_heightfields(self) -> Mapping[str, Any]:
+        """Per-region baseline heightfields at HEAD."""
         return self._head.region_baseline_heightfields
 
     @property
-    def _aux_region_interiors(self) -> Mapping[str, Any]:
+    def region_interiors(self) -> Mapping[str, Any]:
+        """Per-region interior memory at HEAD."""
         return self._head.region_interiors
 
     @property
-    def _aux_bound_entities(self) -> Mapping[str, Any]:
+    def bound_entities(self) -> Mapping[str, Any]:
+        """Entities bound to a measured surface at HEAD."""
         return self._head.bound_entities
 
     @property
-    def _aux_prismatic_baselines(self) -> Mapping[str, Any]:
+    def prismatic_baselines(self) -> Mapping[str, Any]:
+        """Prismatic fixture baselines at HEAD."""
         return self._head.prismatic_baselines
 
     @property
-    def _aux_revolute_baselines(self) -> Mapping[str, Any]:
+    def revolute_baselines(self) -> Mapping[str, Any]:
+        """Revolute fixture baselines at HEAD."""
         return self._head.revolute_baselines
+
+    @property
+    def region_cursor_baselines(self) -> dict[tuple[str, int, int], dict[str, Any]]:
+        """Archived per-region baselines keyed by ``(region_id, epoch, revision)``."""
+        return self._aux_region_cursor_baselines
+
+    @property
+    def baseline_clusters(self) -> list[Any]:
+        """Live baseline surface clusters (mutate via :meth:`replace_baseline_clusters`)."""
+        return self._aux_baseline_clusters
+
+    def replace_baseline_clusters(self, clusters: Sequence[Any]) -> None:
+        """Replace the baseline cluster list in place, preserving the list identity."""
+        self._aux_baseline_clusters[:] = list(clusters)
+
+    @property
+    def workspace_bounds_xy_m(self) -> tuple[float, float, float, float] | None:
+        """Cached workspace XY bounds, or ``None`` when not yet inferred."""
+        return self._aux_workspace_bounds_xy_m
+
+    def set_workspace_bounds_xy_m(self, bounds: tuple[float, float, float, float] | None) -> None:
+        """Cache inferred workspace XY bounds."""
+        self._aux_workspace_bounds_xy_m = bounds
+
+    @property
+    def retained_view_record_count(self) -> int:
+        """Number of retained RGB-D view records (retention-budget observability)."""
+        return len(self._aux_view_records)
 
     @property
     def scene_id(self) -> str:

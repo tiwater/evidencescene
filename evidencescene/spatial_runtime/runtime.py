@@ -244,8 +244,8 @@ class EvidenceSceneRuntime(
                 self._require_cursor(old_head, expected_cursor)
             old_epoch = int(old_head.cursor.epoch)
             next_epoch = old_epoch + 1
-            old_rev = dict(self._store._aux_revolute_baselines)
-            old_pri = dict(self._store._aux_prismatic_baselines)
+            old_rev = dict(self._store.revolute_baselines)
+            old_pri = dict(self._store.prismatic_baselines)
             old_vo_views = list(self._last_volumetric_views)
             if not old_vo_views and self._last_camera_views:
                 old_vo_views = self._to_volumetric_views(self._last_camera_views) or []

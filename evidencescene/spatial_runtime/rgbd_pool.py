@@ -232,7 +232,7 @@ class RgbdPoolMixin:
 
     def _archive_region_baselines_before_eviction_locked(self, rev_key: tuple[int, int]) -> None:
         """Archive lightweight 5 mm cavity heightfields before evicting heavy RGB-D buffers (es-wk8)."""
-        receptacles = getattr(self._store, "_aux_receptacles", None)
+        receptacles = getattr(self._store, "receptacles", None)
         if not receptacles:
             return
         views = self._rgbd_views_by_cursor.get(rev_key)
@@ -242,7 +242,7 @@ class RgbdPoolMixin:
         head = self._store.snapshot()
         if ep != int(head.cursor.epoch):
             return
-        archive = self._store._aux_region_cursor_baselines
+        archive = self._store.region_cursor_baselines
         from evidencescene.spatial_relations.geometry import build_world_heightfield
 
         views_list = list(views.values())
@@ -677,7 +677,7 @@ class RgbdPoolMixin:
                 "evicted_for_window": int(self._rgbd_evicted_for_window),
                 "shared_observation_hits": int(self._rgbd_shared_hits),
                 "total_stored_observations": int(self._rgbd_total_stored_obs),
-                "archived_region_baselines": len(getattr(self._store, "_aux_region_cursor_baselines", ())),
+                "archived_region_baselines": len(getattr(self._store, "region_cursor_baselines", ())),
             }
 
 
