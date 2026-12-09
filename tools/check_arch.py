@@ -43,7 +43,9 @@ FORBIDDEN_BENCHMARK_AND_SIM_TOKENS: tuple[str, ...] = (
     "_check_success",
 )
 
-# Core packages checked strictly for ALL intra-package cycles (including function-local imports)
+# Core packages checked strictly for ALL intra-package cycles (including function-local imports).
+# Every subpackage is strict: the previous gap let `tracking` hide two real cycles because
+# non-strict packages were only cycle-checked on top-level imports.
 STRICT_INTRA_DAG_PACKAGES: frozenset[str] = frozenset(
     {
         "protocol",
@@ -53,29 +55,107 @@ STRICT_INTRA_DAG_PACKAGES: frozenset[str] = frozenset(
         "affordance",
         "spatial_relations",
         "spatial_runtime",
+        "spatial_state",
         "service",
+        "perception",
+        "observability",
+        "runtime",
+        "metrics",
+        "teleop",
+        "surface",
     }
 )
 
-# Per-package module line-count ceilings (prevents monolith regression across all packages)
+# Per-node module line-count ceilings. EVERY node has one: the previous dict covered only
+# 14 of 25, leaving 1000+ line root modules (`contact_verification`, `dynamic_tracking`)
+# free to grow, and `spatial_state` carried a 2700 ceiling against a 1680-line reality, so
+# it could silently re-monolithise by 60%.
 REFACTORED_PACKAGE_LINE_LIMITS: dict[str, int] = {
-    "protocol": 1600,
-    "client": 1600,
-    "service": 1600,
-    "primitives": 1600,
-    "perception": 1600,
-    "observability": 1600,
-    "runtime": 1600,
-    "metrics": 1600,
-    "teleop": 1600,
+    "__init__": 200,
+    "_accel": 250,
     "affordance": 1600,
+    "cli": 750,
+    "client": 1250,
+    "contact_verification": 1150,
+    "datasets": 800,
+    "dynamic_tracking": 1150,
+    "explore_rgb": 400,
+    "explore_sequence": 120,
+    "metrics": 700,
+    "observability": 1250,
+    "perception": 1600,
+    "primitives": 1350,
+    "protocol": 1600,
+    "runtime": 1100,
+    "scene_handoff": 100,
+    "server": 50,
+    "service": 1350,
+    "spatial_export": 150,
     "spatial_relations": 1600,
     "spatial_runtime": 1600,
-    "volumetric": 2000,
-    # Non-regression ratchets on pre-existing large modules pending dedicated splits
+    "spatial_state": 1800,
     "surface": 2600,
-    "spatial_state": 2700,
+    "teleop": 1000,
+    "volumetric": 2000,
 }
+
+# The package root may only re-export the thin client and Layer-0 protocol types. Its
+# `_LAZY_SYMBOLS` table is string-keyed, so the AST import scan records ZERO edges for it --
+# which previously let 11 exports reach into Layer-3 subpackages and drag numpy/cv2/scipy
+# into `import evidencescene`.
+ROOT_EXPORT_ALLOWED_PACKAGES: frozenset[str] = frozenset({"client", "protocol"})
+
+# Bare `Any` in a public Layer-0/client contract is an escape hatch. These are the
+# pre-existing ones, each either a numpy-shaped buffer (unavoidable in a stdlib-only
+# layer), a thread primitive, or a documented multi-shape union. This is a RATCHET: adding
+# a new bare `Any` requires editing this list, which forces the decision to be explicit.
+ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
+    {
+        # numpy-shaped buffers in a pure-stdlib layer
+        ("client/scene_client.py", "ingest_frames.plane_hint"),
+        ("client/scene_client.py", "align_vo_frame.frame"),
+        ("client/scene_client.py", "propose_contacts.entity_obb"),
+        ("client/scene_client.py", "project_active_entities.camera_obs_or_id"),
+        ("client/scene_client.py", "watch.stop_event"),
+        ("client/transports.py", "watch.stop_event"),
+        ("protocol/transport.py", "watch.stop_event"),
+        ("protocol/frame_wire.py", "WireFrame.rgb_u8"),
+        ("protocol/frame_wire.py", "WireFrame.depth_m"),
+        ("protocol/frame_wire.py", "WireFrame.intrinsics_3x3"),
+        ("protocol/queries.py", "SweptPathQuery.tool_capsule"),
+        ("protocol/queries.py", "SweptPathQuery.held_obb"),
+        ("protocol/queries.py", "CorridorQuery.held_obb"),
+        ("protocol/queries.py", "WholeArmTrajectoryQuery.held_obb"),
+        ("protocol/queries.py", "ContactCheck.contact"),
+        ("protocol/queries.py", "MatingAlignmentQuery.male_pose_or_feature"),
+        ("protocol/queries.py", "MatingAlignmentQuery.female_feature_or_roi"),
+        ("protocol/queries.py", "MatingAlignmentQuery.contact_receipt"),
+        # cursor unions; should be narrowed to SceneCursor | Mapping[str, Any] | None
+        ("protocol/queries.py", "RelocationCheck.before_cursor"),
+        ("protocol/queries.py", "ContainmentCheck.compare_against_cursor"),
+        ("protocol/queries.py", "GraspRetentionCheck.compare_against_cursor"),
+        ("protocol/queries.py", "SeparationCheck.compare_against_cursor"),
+        ("protocol/queries.py", "LiftEvacuationCheck.before_cursor"),
+        ("protocol/queries.py", "LiftEvacuationCheck.after_cursor"),
+        # generic helpers that accept any JSON-ish object by contract
+        ("protocol/types.py", "freeze_mappings.obj"),
+        ("protocol/types.py", "json_sanitize.obj"),
+    }
+)
+
+# A single object may not accumulate this many public methods ACROSS ITS WHOLE MRO.
+# The file-size ceiling does not catch mixin-assembled god objects: splitting a class into
+# mixins satisfies the per-file check while the composed object keeps growing.
+#
+# 65 is a RATCHET, not an endorsement: `EvidenceSceneRuntime` already sits at 64 across 8
+# mixins and `SpatialRelationEvaluator` at 42 across 7. Decomposing them is outstanding
+# debt; until then this forbids the composed surface from growing at all.
+MAX_COMPOSED_PUBLIC_METHODS = 65
+
+# Objects above this are reported as decomposition debt (warning, not failure) so the
+# remaining work stays visible in `--report-sizes` instead of being forgotten.
+GOD_OBJECT_DEBT_THRESHOLD = 40
+
 
 
 def _find_cycles(graph: dict[str, set[str]]) -> list[list[str]]:
@@ -117,6 +197,9 @@ def main(argv: list[str] | None = None) -> int:
     intra_edges_all: dict[str, dict[str, set[str]]] = {}
     intra_edges_top: dict[str, dict[str, set[str]]] = {}
     pkg_sizes: dict[str, list[tuple[int, str]]] = {}
+    class_own_methods: dict[str, set[str]] = {}
+    class_bases: dict[str, list[str]] = {}
+    class_locations: dict[str, tuple[str, int]] = {}
 
     for path in sorted(PKG_ROOT.rglob("*.py")):
         rel = path.relative_to(PKG_ROOT)
@@ -148,6 +231,71 @@ def main(argv: list[str] | None = None) -> int:
 
         tree = ast.parse(src_text, filename=str(path))
         top_level_nodes = set(tree.body)
+
+        # ---- Bare `Any` ratchet on public Layer-0 / client contracts ----
+        if src_pkg in ("client", "protocol"):
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_"):
+                    for a in (*node.args.args, *node.args.kwonlyargs):
+                        if isinstance(a.annotation, ast.Name) and a.annotation.id == "Any":
+                            key = (str(rel), f"{node.name}.{a.arg}")
+                            if key not in ALLOWED_BARE_ANY:
+                                errors.append(
+                                    f"[bare-any] {rel}:{node.lineno} public `{node.name}({a.arg}: Any)` is an "
+                                    "unescaped escape hatch; narrow the type or add it to ALLOWED_BARE_ANY"
+                                )
+                elif isinstance(node, ast.ClassDef):
+                    for f in node.body:
+                        if (
+                            isinstance(f, ast.AnnAssign)
+                            and isinstance(f.annotation, ast.Name)
+                            and f.annotation.id == "Any"
+                        ):
+                            fname = getattr(f.target, "id", "?")
+                            key = (str(rel), f"{node.name}.{fname}")
+                            if key not in ALLOWED_BARE_ANY:
+                                errors.append(
+                                    f"[bare-any] {rel}:{f.lineno} public field `{node.name}.{fname}: Any` is an "
+                                    "unescaped escape hatch; narrow the type or add it to ALLOWED_BARE_ANY"
+                                )
+                        # `dict[str, Any]` in a Layer-0 spec field is an untyped bag.
+                        if isinstance(f, ast.AnnAssign) and isinstance(f.annotation, ast.Subscript):
+                            sub = f.annotation
+                            if (
+                                isinstance(sub.value, ast.Name)
+                                and sub.value.id == "dict"
+                                and isinstance(sub.slice, ast.Subscript)
+                            ):
+                                inner = sub.slice
+                                if (
+                                    isinstance(inner.value, ast.Name)
+                                    and inner.value.id == "str"
+                                    and isinstance(inner.slice, ast.Name)
+                                    and inner.slice.id == "Any"
+                                ):
+                                    errors.append(
+                                        f"[untyped-bag] {rel}:{f.lineno} `{node.name}."
+                                        f"{getattr(f.target, 'id', '?')}: dict[str, Any]` is an untyped bag in a "
+                                        "Layer-0 spec; use a typed value"
+                                    )
+
+        # ---- Collect class shapes; composed size is resolved after the full scan ----
+        # A single pass undercounts badly: mixin modules are parsed in filename order, so
+        # `EvidenceSceneRuntime` in runtime.py resolves before serialization.py /
+        # tracking_ops.py / verification_ops.py / volumetric_queries.py are seen.
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            class_own_methods[node.name] = {
+                f.name
+                for f in node.body
+                if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and not f.name.startswith("_")
+            }
+            class_bases[node.name] = [
+                b.id if isinstance(b, ast.Name) else b.attr for b in node.bases
+            ]
+            class_locations[node.name] = (str(rel), node.lineno)
+
         for node in ast.walk(tree):
             lineno = getattr(node, "lineno", 0)
             is_top_level = node in top_level_nodes
@@ -206,6 +354,56 @@ def main(argv: list[str] | None = None) -> int:
         for cyc in _find_cycles(graph_to_check):
             errors.append(f"[intra-cycle] circular submodule dependency inside `{pkg_name}`: {' -> '.join(cyc)}")
 
+    # ---- Composed public-method ceiling, resolved to a fixed point ----
+    composed: dict[str, set[str]] = {name: set(own) for name, own in class_own_methods.items()}
+    for _ in range(len(composed) + 1):
+        changed = False
+        for name, bases in class_bases.items():
+            merged = set(class_own_methods.get(name, set()))
+            for b in bases:
+                merged |= composed.get(b, set())
+            if merged != composed.get(name):
+                composed[name] = merged
+                changed = True
+        if not changed:
+            break
+    god_object_debt: list[tuple[int, str, str]] = []
+    for name, methods in sorted(composed.items()):
+        loc = class_locations.get(name, ("?", 0))
+        if len(methods) > MAX_COMPOSED_PUBLIC_METHODS:
+            errors.append(
+                f"[god-object] {loc[0]}:{loc[1]} `{name}` exposes {len(methods)} public methods across its "
+                f"MRO (ceiling {MAX_COMPOSED_PUBLIC_METHODS}); mixin splitting hides object size from the "
+                "per-file check"
+            )
+        elif len(methods) > GOD_OBJECT_DEBT_THRESHOLD:
+            god_object_debt.append((len(methods), name, loc[0]))
+
+    # ---- Package-root export surface ----
+    root_init = PKG_ROOT / "__init__.py"
+    if root_init.exists():
+        root_tree = ast.parse(root_init.read_text(encoding="utf-8"))
+        for node in root_tree.body:
+            if not isinstance(node, ast.AnnAssign):
+                continue
+            target = getattr(node.target, "id", "")
+            if target != "_LAZY_SYMBOLS" or not isinstance(node.value, ast.Dict):
+                continue
+            for key, val in zip(node.value.keys, node.value.values):
+                if not (isinstance(key, ast.Constant) and isinstance(val, ast.Tuple)):
+                    continue
+                if len(val.elts) != 2 or not all(isinstance(e, ast.Constant) for e in val.elts):
+                    continue
+                sym, mod = str(key.value), str(val.elts[0].value)
+                parts = mod.split(".")
+                tgt_pkg = parts[1] if len(parts) > 1 else ""
+                if tgt_pkg not in ROOT_EXPORT_ALLOWED_PACKAGES:
+                    errors.append(
+                        f"[root-export] __init__.py exports `{sym}` from `{mod}`; the package root may only "
+                        f"re-export {sorted(ROOT_EXPORT_ALLOWED_PACKAGES)} so `import evidencescene` stays "
+                        "Layer-0 pure"
+                    )
+
     if errors:
         print("EvidenceScene architecture check FAILED:", file=sys.stderr)
         for err in errors:
@@ -215,6 +413,8 @@ def main(argv: list[str] | None = None) -> int:
     edge_summary = ", ".join(f"{k}->{sorted(v)}" for k, v in sorted(edges.items()) if v)
     print(f"EvidenceScene architecture check OK (strict inter+intra DAG, zero cycles): {edge_summary}")
     if args.report_sizes:
+        for n, name, path in sorted(god_object_debt, reverse=True):
+            print(f"  [debt] {name} ({path}): {n} public methods across MRO -- decomposition outstanding")
         for pkg_name in sorted(pkg_sizes):
             entries = sorted(pkg_sizes[pkg_name], reverse=True)
             mx_lines, mx_path = entries[0]
