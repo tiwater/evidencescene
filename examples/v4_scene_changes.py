@@ -9,6 +9,8 @@ from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneService
 from evidencescene import SceneClient
 
+from evidencescene.protocol.requests import SceneOpenParams
+
 
 def tabletop_frame(left_px, color=(210, 60, 30), height_m=0.04, *, observation_ns=0):
     """Render a flat tabletop and an optional block top, as seen from above."""
@@ -55,7 +57,7 @@ def main():
     service = SceneService()
     try:
         with SceneClient.in_process(service) as client:
-            scene = client.open_scene("demo_table", frame_id="world")
+            scene = client.open_scene("demo_table", SceneOpenParams(frame_id="world"))
             before = scene.writer.ingest_frames([tabletop_frame(40, observation_ns=0)])
             after = scene.writer.ingest_frames([tabletop_frame(48, observation_ns=100_000_000)])
             delta = scene.queries.changes(before.cursor, after.cursor)

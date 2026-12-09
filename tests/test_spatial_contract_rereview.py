@@ -39,7 +39,7 @@ from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneService
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D, OrientedBox3D
 
-from evidencescene.protocol.requests import ContactProposalParams
+from evidencescene.protocol.requests import ContactProposalParams, SceneOpenParams
 
 
 def _look_at_T_wc(
@@ -238,7 +238,7 @@ def test_mvcc_receptacle_upsert_revision_isolation_cas_watcher_and_eviction() ->
             assert any(c.kind == "receptacle" and c.subject_id == "tray" for c in waited.changes), waited.changes
 
             # Negative check: evicted historical cursor raises RevisionConflict (both RGB-D pool and SceneStore eviction)
-            evict_sc = client.open_scene("mvcc_tray_eviction", max_retained_rgbd_revisions=1)
+            evict_sc = client.open_scene("mvcc_tray_eviction", SceneOpenParams(max_retained_rgbd_revisions=1))
             fe1, _ = _render_box_scene_frame(
                 "cam_top",
                 cam_pos=(0.0, -0.08, 0.90),
@@ -559,7 +559,7 @@ def test_clearance_bimanual_ownership_collision_payload_missing_geom_and_clear()
     try:
         with SceneClient.in_process(service) as client:
             # 1. Synced collision-free trajectory + confirmed cross-arm collision
-            sc = client.open_scene("bimanual_arm_ownership", robot=bimanual_spec)
+            sc = client.open_scene("bimanual_arm_ownership", SceneOpenParams(robot=bimanual_spec))
             sc.writer.ingest_frames(
                 [f_clean],
                 config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
@@ -606,7 +606,7 @@ def test_clearance_bimanual_ownership_collision_payload_missing_geom_and_clear()
             assert v_hit_arm.blocking_entity_id == "robot:bimanual:right", v_hit_arm
 
             # (c) Negative: missing sibling arm geometry -> unknown + actionable reobservation_hint
-            sc_miss_arm = client.open_scene("bimanual_missing_sibling_arm", robot=bimanual_spec)
+            sc_miss_arm = client.open_scene("bimanual_missing_sibling_arm", SceneOpenParams(robot=bimanual_spec))
             sc_miss_arm.writer.ingest_frames(
                 [f_clean],
                 config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=False),
@@ -628,7 +628,7 @@ def test_clearance_bimanual_ownership_collision_payload_missing_geom_and_clear()
             assert v_miss_arm.reobservation_hint is not None
 
             # 2. Sibling held payload collision -> blocked; missing sibling held payload OBB -> unknown
-            sc_pay = client.open_scene("bimanual_sibling_payload", robot=bimanual_spec)
+            sc_pay = client.open_scene("bimanual_sibling_payload", SceneOpenParams(robot=bimanual_spec))
             sc_pay.writer.ingest_frames(
                 [f_payload],
                 config=IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=True),
@@ -1026,10 +1026,7 @@ def test_clearance_partial_update_preserves_stale_sibling_fk_until_refreshed() -
     service = SceneService()
     try:
         with SceneClient.in_process(service) as client:
-            sc = client.open_scene(
-                "partial_fk_timestamp",
-                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
-            )
+            sc = client.open_scene("partial_fk_timestamp", SceneOpenParams(robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()})))
             sc.writer.ingest_frames(
                 [f0],
                 config=cfg,
@@ -1144,10 +1141,7 @@ def test_clearance_untagged_multi_arm_capsules_fail_closed_and_preserve_attribut
     try:
         with SceneClient.in_process(service) as client:
             # 1. Untagged top-level extra capsule alongside attributed left & right -> fails closed unknown!
-            sc_mix = client.open_scene(
-                "untagged_mix",
-                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
-            )
+            sc_mix = client.open_scene("untagged_mix", SceneOpenParams(robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()})))
             sc_mix.writer.ingest_frames(
                 [f0],
                 config=cfg,
@@ -1177,10 +1171,7 @@ def test_clearance_untagged_multi_arm_capsules_fail_closed_and_preserve_attribut
             assert v_prio.blocking_entity_id == "robot:pair:right"
 
             # 3. Same extra capsule tagged effector_id='right' -> blocked as robot:pair:right (2 obstacle capsules)
-            sc_tag = client.open_scene(
-                "tagged_right",
-                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
-            )
+            sc_tag = client.open_scene("tagged_right", SceneOpenParams(robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()})))
             sc_tag.writer.ingest_frames(
                 [f0],
                 config=cfg,
@@ -1203,10 +1194,7 @@ def test_clearance_untagged_multi_arm_capsules_fail_closed_and_preserve_attribut
             assert v_tag.metrics["capsule_ownership"]["collision_obstacle_capsule_count"] == 2
 
             # 4. Same extra capsule tagged owner_role='base' -> obstacle when hit, clear when avoided!
-            sc_base = client.open_scene(
-                "tagged_base",
-                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
-            )
+            sc_base = client.open_scene("tagged_base", SceneOpenParams(robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()})))
             sc_base.writer.ingest_frames(
                 [f0],
                 config=cfg,
@@ -1252,10 +1240,7 @@ def test_clearance_continuous_segment_prevents_midpoint_tunneling_and_fails_clos
     service = SceneService()
     try:
         with SceneClient.in_process(service) as client:
-            sc = client.open_scene(
-                "continuous_tunneling",
-                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
-            )
+            sc = client.open_scene("continuous_tunneling", SceneOpenParams(robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()})))
             sc.writer.ingest_frames(
                 [f0],
                 config=cfg,
@@ -1287,10 +1272,7 @@ def test_clearance_continuous_segment_prevents_midpoint_tunneling_and_fails_clos
                 assert v_mid.min_clearance_m is not None and v_mid.min_clearance_m < 0.008
 
             # 2. Negative (off-center asymmetric tunneling with large step_m=0.10 and small safety_margin_m=0.001)
-            sc_asym = client.open_scene(
-                "continuous_asymmetric",
-                robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()}),
-            )
+            sc_asym = client.open_scene("continuous_asymmetric", SceneOpenParams(robot=RobotSpec("pair", effectors={"left": EffectorSpec(), "right": EffectorSpec()})))
             sc_asym.writer.ingest_frames(
                 [f0],
                 config=cfg,

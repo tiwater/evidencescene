@@ -22,6 +22,8 @@ from evidencescene import (
     SceneClient,
 )
 
+from evidencescene.protocol.requests import SceneOpenParams
+
 
 def _tabletop_frame(left_px: int | None, observation_ns: int) -> CalibratedRGBDFrame:
     rgb = np.full((96, 96, 3), 150, dtype=np.uint8)
@@ -49,7 +51,7 @@ def main() -> None:
 
         # 1. Camera driver opens/attaches to the shared scene
         cam_client = SceneClient.connect(server.url)
-        cam_scene = cam_client.open_scene("demo_cell", frame_id="world", if_exists="attach")
+        cam_scene = cam_client.open_scene("demo_cell", SceneOpenParams(frame_id="world", if_exists="attach"))
         initial_cursor = cam_scene.cursor
 
         # 2. Planning agent subscribes to live changes on the same scene via SSE

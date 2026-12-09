@@ -40,7 +40,7 @@ from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneService
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D, OrientedBox3D
 
-from evidencescene.protocol.requests import ContactProposalParams
+from evidencescene.protocol.requests import ContactProposalParams, SceneOpenParams
 
 
 def _look_at_opencv(
@@ -198,7 +198,7 @@ def _make_calibrated_robot_spec(
 def _open_scene(name: str, *, robot: RobotSpec | None = None):
     svc = SceneService()
     client = SceneClient.in_process(svc)
-    sc = client.open_scene(name, robot=robot)
+    sc = client.open_scene(name, SceneOpenParams(robot=robot))
     return svc, client, sc
 
 

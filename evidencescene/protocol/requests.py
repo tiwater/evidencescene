@@ -1253,8 +1253,60 @@ class ArticulationQueryParams:
 
 
 
+@dataclass(frozen=True)
+class SceneOpenParams:
+    """Layer-0 spec for ``SceneClient.open_scene``.
+
+    ``open_scene`` used to take 10 flat keyword-only parameters, seven of them storage and
+    voxelisation tuning knobs. Grouping them keeps the connection-level call readable and
+    makes the scene-construction options a closed, versionable set.
+    """
+
+    frame_id: str = "world"
+    robot: Any = None
+    if_exists: str = "attach"
+    voxel_size_m: float | None = None
+    max_points: int | None = None
+    planar_cell_size_m: float | None = None
+    max_retained_rgbd_revisions: int | None = None
+    max_retained_rgbd_bytes: int | None = None
+    max_retained_rgbd_window_ns: int | None = None
+    max_pinned_cursors: int | None = None
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "frame_id": str(self.frame_id),
+            "robot": self.robot,
+            "if_exists": str(self.if_exists),
+            "voxel_size_m": self.voxel_size_m,
+            "max_points": self.max_points,
+            "planar_cell_size_m": self.planar_cell_size_m,
+            "max_retained_rgbd_revisions": self.max_retained_rgbd_revisions,
+            "max_retained_rgbd_bytes": self.max_retained_rgbd_bytes,
+            "max_retained_rgbd_window_ns": self.max_retained_rgbd_window_ns,
+            "max_pinned_cursors": self.max_pinned_cursors,
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> SceneOpenParams:
+        return cls(
+            frame_id=str(payload.get("frame_id", "world")),
+            robot=payload.get("robot"),
+            if_exists=str(payload.get("if_exists", "attach")),
+            voxel_size_m=_opt_float(payload.get("voxel_size_m")),
+            max_points=payload.get("max_points"),
+            planar_cell_size_m=_opt_float(payload.get("planar_cell_size_m")),
+            max_retained_rgbd_revisions=payload.get("max_retained_rgbd_revisions"),
+            max_retained_rgbd_bytes=payload.get("max_retained_rgbd_bytes"),
+            max_retained_rgbd_window_ns=payload.get("max_retained_rgbd_window_ns"),
+            max_pinned_cursors=payload.get("max_pinned_cursors"),
+        )
+
+
+
 __all__ = [
     "ArticulationQueryParams",
+    "SceneOpenParams",
     "ContactProposalParams",
     "CONTACT_MODES",
     "DropSlotQueryParams",

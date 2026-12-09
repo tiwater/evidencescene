@@ -71,6 +71,8 @@ from evidencescene.volumetric import Capsule3D
 from evidencescene.volumetric.tracking_4d import _scan_workspace_clusters
 from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 
+from evidencescene.protocol.requests import SceneOpenParams
+
 
 # --- Consolidated from test_v4_m1_unified_store.py ---
 
@@ -1369,11 +1371,7 @@ def test_v48_es_wk8_byte_eviction_archived_baselines_fail_closed_and_no_pin_alia
         coin_outside = ((-0.08, -0.04, -0.02, 0.02, 0.0, 0.036), (230, 185, 55), "coin")
         coin_inside = ((0.22, 0.26, -0.02, 0.02, 0.0, 0.038), (230, 185, 55), "coin")
 
-        sc = client.open_scene(
-            "v48_wk8_byte_evict",
-            max_retained_rgbd_revisions=32,
-            max_retained_rgbd_bytes=2_200_000,
-        )
+        sc = client.open_scene("v48_wk8_byte_evict", SceneOpenParams(max_retained_rgbd_revisions=32, max_retained_rgbd_bytes=2_200_000))
 
         def _two_cam(boxes_arg, ts_ns: int, salt: int):
             f_h, m_h = _render_scene(
@@ -1548,11 +1546,7 @@ def test_lift_evacuation_distinguishes_rgbd_byte_eviction_from_store_eviction() 
     try:
         block_box = ((-0.04, 0.04, -0.04, 0.04, 0.0, 0.065), (225, 110, 45), "table_block")
         ref_xyz = (0.0, 0.0, 0.032)
-        sc = client.open_scene(
-            "lift_evac_eviction_boundaries",
-            max_retained_rgbd_revisions=32,
-            max_retained_rgbd_bytes=1_500_000,
-        )
+        sc = client.open_scene("lift_evac_eviction_boundaries", SceneOpenParams(max_retained_rgbd_revisions=32, max_retained_rgbd_bytes=1_500_000))
         ingest_cfg = IngestConfig(stride=2, enable_clearance_field=False)
         plane_h = PlaneHint.horizontal(0.0)
 

@@ -145,6 +145,7 @@ ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
         ("protocol/requests.py", "ContactProposalParams.reach_override"),
         ("protocol/requests.py", "ContactProposalParams.entity_obb"),
         ("protocol/requests.py", "ArticulationQueryParams.before_cursor"),
+        ("protocol/requests.py", "SceneOpenParams.robot"),
     }
 )
 

@@ -38,7 +38,7 @@ from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneHTTPServer, SceneService
 from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
-from evidencescene.protocol.requests import ContactProposalParams
+from evidencescene.protocol.requests import ContactProposalParams, SceneOpenParams
 
 
 # --- Consolidated from test_v4_m2_volumetric_entity_graph.py ---
@@ -3521,7 +3521,7 @@ def test_reach_envelope_bounded_primary_support_plane_and_ranked_support_planes(
             )
             T_eff = np.eye(4, dtype=np.float64)
             T_eff[:3, 3] = (0.48, 0.0, 1.06)
-            sc_reach = client.open_scene("support_plane_reach_bounded", robot=robot_spec)
+            sc_reach = client.open_scene("support_plane_reach_bounded", SceneOpenParams(robot=robot_spec))
             ing_reach = sc_reach.writer.ingest_frames(
                 [frame_multi],
                 config=IngestConfig(enable_entity_graph=True, stride=2),

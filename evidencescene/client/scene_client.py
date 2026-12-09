@@ -51,6 +51,7 @@ from evidencescene.protocol.receipts import (
 )
 from evidencescene.protocol.requests import (
     CONTACT_MODES,
+    SceneOpenParams,
     ArticulationQueryParams,
     ContactProposalParams,
     DropSlotQueryParams,
@@ -1031,30 +1032,26 @@ class SceneClient:
     def open_scene(
         self,
         scene_id: str | None = None,
-        *,
-        frame_id: str = "world",
-        robot: RobotSpec | None = None,
-        if_exists: str = "attach",
-        voxel_size_m: float | None = None,
-        max_points: int | None = None,
-        planar_cell_size_m: float | None = None,
-        max_retained_rgbd_revisions: int | None = None,
-        max_retained_rgbd_bytes: int | None = None,
-        max_retained_rgbd_window_ns: int | None = None,
-        max_pinned_cursors: int | None = None,
+        params: SceneOpenParams | None = None,
     ) -> SceneHandle:
+        """Open (or attach to) a scene and return its handle.
+
+        Construction options live in the closed :class:`SceneOpenParams` spec; this used
+        to be a 10-parameter flat keyword-only signature.
+        """
+        q = params if params is not None else SceneOpenParams()
         payload: dict[str, Any] = {
             "scene_id": scene_id,
-            "frame_id": frame_id,
-            "robot": robot.to_payload() if robot is not None else None,
-            "if_exists": if_exists,
-            "voxel_size_m": voxel_size_m,
-            "max_points": max_points,
-            "planar_cell_size_m": planar_cell_size_m,
-            "max_retained_rgbd_revisions": max_retained_rgbd_revisions,
-            "max_retained_rgbd_bytes": max_retained_rgbd_bytes,
-            "max_retained_rgbd_window_ns": max_retained_rgbd_window_ns,
-            "max_pinned_cursors": max_pinned_cursors,
+            "frame_id": q.frame_id,
+            "robot": q.robot.to_payload() if q.robot is not None else None,
+            "if_exists": q.if_exists,
+            "voxel_size_m": q.voxel_size_m,
+            "max_points": q.max_points,
+            "planar_cell_size_m": q.planar_cell_size_m,
+            "max_retained_rgbd_revisions": q.max_retained_rgbd_revisions,
+            "max_retained_rgbd_bytes": q.max_retained_rgbd_bytes,
+            "max_retained_rgbd_window_ns": q.max_retained_rgbd_window_ns,
+            "max_pinned_cursors": q.max_pinned_cursors,
         }
         info = SceneInfo.from_dict(self._transport.open_scene(payload))
         return SceneHandle(self._transport, info.scene_id)

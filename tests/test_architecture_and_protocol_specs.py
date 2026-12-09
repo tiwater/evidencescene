@@ -65,7 +65,7 @@ from evidencescene.spatial_runtime import PlaneHint
 from evidencescene.spatial_state import SceneCursor, SceneStore
 from evidencescene.volumetric import Capsule3D
 
-from evidencescene.protocol.requests import ContactProposalParams
+from evidencescene.protocol.requests import ContactProposalParams, SceneOpenParams
 
 
 def _look_at_opencv(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
@@ -501,7 +501,7 @@ def test_first_class_robot_mvcc_time_travel_and_bidirectional_held_sync():
     )
     svc = SceneService()
     client = SceneClient.in_process(svc)
-    scene = client.open_scene("robot_mvcc", robot=robot_spec)
+    scene = client.open_scene("robot_mvcc", SceneOpenParams(robot=robot_spec))
 
     # RobotSpec committed at open_scene and reflected in SnapshotReceipt
     snap0 = scene.queries.snapshot()
@@ -591,7 +591,7 @@ def test_first_class_robot_1arg_clearance_whole_arm_and_1arg_drop_slots():
     )
     svc = SceneService()
     client = SceneClient.in_process(svc)
-    scene = client.open_scene("robot_ergonomics", robot=robot)
+    scene = client.open_scene("robot_ergonomics", SceneOpenParams(robot=robot))
 
     # Scene: tall obstacle wall at x in [-0.03, 0.03], y in [-0.04, 0.04], z in [0.0, 0.16],
     # plus a graspable mug at x = -0.18, y = 0.0, z in [0.0, 0.08]
@@ -730,7 +730,7 @@ def test_v013_review_hardening_robot_merge_snapshot_immutability_and_entities_mv
                 robot.effectors["other"] = EffectorSpec()  # type: ignore[index]
             assert json_sanitize(robot)["robot_id"] == "arm0"
 
-            scene = client.open_scene("review_hardening", robot=robot)
+            scene = client.open_scene("review_hardening", SceneOpenParams(robot=robot))
             cap = Capsule3D((0.0, -0.35, 0.20), (0.0, -0.20, 0.25), radius_m=0.03)
             cam_l = _render_tabletop_frame(
                 "cam_l",

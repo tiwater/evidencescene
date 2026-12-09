@@ -54,7 +54,7 @@ from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneHTTPServer, SceneService
 
-from evidencescene.protocol.requests import ContactProposalParams, ArticulationQueryParams
+from evidencescene.protocol.requests import ContactProposalParams, ArticulationQueryParams, SceneOpenParams
 
 
 # --- Consolidated from test_v4_stateful_service.py ---
@@ -156,11 +156,11 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
         assert "mvcc_robot" in health.capabilities
 
         # Multi-scene lifecycle & attach semantics
-        cam_scene = cam_client.open_scene("cell_a", frame_id="world", if_exists="error")
+        cam_scene = cam_client.open_scene("cell_a", SceneOpenParams(frame_id="world", if_exists="error"))
         assert cam_scene.scene_id == "cell_a"
         with pytest.raises(SceneAlreadyExistsError):
-            cam_client.open_scene("cell_a", if_exists="error")
-        viewer_scene = viewer_client.open_scene("cell_a", if_exists="attach")
+            cam_client.open_scene("cell_a", SceneOpenParams(if_exists="error"))
+        viewer_scene = viewer_client.open_scene("cell_a", SceneOpenParams(if_exists="attach"))
         agent_scene = agent_client.get_scene("cell_a")
         assert len(agent_client.list_scenes()) == 1
 
@@ -376,7 +376,7 @@ def test_evicted_historical_cursor_fails_closed_through_service() -> None:
     """When retained RGB-D history is evicted, historical at_cursor queries fail closed with RevisionConflict."""
     service = SceneService()
     with SceneClient.in_process(service) as client:
-        scene = client.open_scene("tight_history", max_retained_rgbd_revisions=1)
+        scene = client.open_scene("tight_history", SceneOpenParams(max_retained_rgbd_revisions=1))
         r1 = scene.writer.ingest_frames(
             [_overhead_frame(40, observation_ns=10)],
             config=IngestConfig(stride=1, enable_clearance_field=False),
@@ -630,7 +630,7 @@ def test_phase1_align_vo_envelope_reference_poses_and_best_proposal(mode: str) -
             server.start_background()
             client = SceneClient.connect(server.url, use_shm=(mode == "http_shm"))
 
-        scene = client.open_scene("freeze_cell", frame_id="world")
+        scene = client.open_scene("freeze_cell", SceneOpenParams(frame_id="world"))
         T_ee = np.eye(4, dtype=np.float64)
         T_ee[:3, 3] = [0.05, -0.02, 0.22]
 
@@ -732,12 +732,7 @@ def test_phase1_pin_and_unpin_cursor_protects_long_horizon_milestones() -> None:
     service = SceneService()
     try:
         with SceneClient.in_process(service) as client:
-            scene = client.open_scene(
-                "long_horizon",
-                frame_id="world",
-                max_retained_rgbd_revisions=2,
-                max_pinned_cursors=2,
-            )
+            scene = client.open_scene("long_horizon", SceneOpenParams(frame_id="world", max_retained_rgbd_revisions=2, max_pinned_cursors=2))
             r1 = scene.writer.ingest_frames(
                 [_overhead_scene_frame([((36, 60, 38, 56), 0.06, (210, 55, 45))], observation_ns=10)],
                 config=IngestConfig(stride=1, enable_clearance_field=True),
@@ -799,7 +794,7 @@ def test_phase1_swept_clearance_exclude_support_plane_and_auto_held_obb() -> Non
     service = SceneService()
     try:
         with SceneClient.in_process(service) as client:
-            scene = client.open_scene("table_clearance", frame_id="world")
+            scene = client.open_scene("table_clearance", SceneOpenParams(frame_id="world"))
 
             # 1. Empty tabletop at z=0.0; gripper tip descends to z=0.006m (6 mm above tabletop)
             f_empty = _overhead_scene_frame(boxes=[], table_z=0.0, cam_z=0.60, observation_ns=10)
@@ -1270,12 +1265,7 @@ def test_http_shm_cursor_pin_unpin_reclamation_and_eviction_boundaries() -> None
             assert client._transport.use_shm is True
 
             # Each 2-cam 160x120 ingest is ~269 KB; 1.4 MB retains ~5 ingests and byte-evicts earlier unpinned revisions.
-            sc = client.open_scene(
-                "http_shm_pin_eviction",
-                max_retained_rgbd_revisions=32,
-                max_retained_rgbd_bytes=1_400_000,
-                max_pinned_cursors=2,
-            )
+            sc = client.open_scene("http_shm_pin_eviction", SceneOpenParams(max_retained_rgbd_revisions=32, max_retained_rgbd_bytes=1_400_000, max_pinned_cursors=2))
             ingest_cfg = IngestConfig(stride=2, enable_clearance_field=False)
             plane_h = PlaneHint.horizontal(0.0)
 
