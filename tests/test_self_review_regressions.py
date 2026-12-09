@@ -577,16 +577,23 @@ def test_wave5_server_stop_without_start_and_top_level_exports():
     assert time.monotonic() - t0 < 1.0
 
     for sym in (
-        "EntityObservationHint",
         "ClearanceQuery",
         "VerificationCheck",
         "PrecisionQuery",
         "EntityUpdateSpec",
         "RegionMemorySpec",
         "FixtureSpec",
+        "PlaneHint",
+        "SweptPathQuery",
+        "ContactCheck",
     ):
         assert sym in evidencescene.__all__
         assert getattr(evidencescene, sym) is not None
+    # `EntityObservationHint` is numpy-backed, so it is not a Layer-0 root export.
+    assert "EntityObservationHint" not in evidencescene.__all__
+    from evidencescene.spatial_runtime import EntityObservationHint
+
+    assert EntityObservationHint is not None
 
 
 def test_wave5_wire_validation_http_errors_and_watch_close():

@@ -16,7 +16,6 @@ import numpy as np
 import pytest
 from scipy import ndimage
 from evidencescene import (
-    CalibratedRGBDFrame,
     ContactCheck,
     DropSlotQueryParams,
     EffectorState,
@@ -31,8 +30,6 @@ from evidencescene import (
     RoiChangeQuery,
     SceneClient,
     SceneCursor,
-    SceneHTTPServer,
-    SceneService,
     SweptPathQuery,
     ToolTipQuery,
     TrackConfig,
@@ -54,6 +51,8 @@ from evidencescene.spatial_runtime import EntityMaskHint2D, EvidenceSceneRuntime
 from evidencescene.volumetric import Capsule3D
 from evidencescene.volumetric.tracking_4d import _scan_workspace_clusters
 from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.server import SceneHTTPServer, SceneService
 
 
 # --- Consolidated from test_v4_stateful_service.py ---
@@ -196,6 +195,15 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
         # Plane 1 (Write): Camera ingests pre-action frame with plane hint & tracking enabled
         plane = PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002)
         f0 = _overhead_frame(38, observation_ns=100_000_000)
+        # External RGB can be projected on a declared plane before the first ingest.
+        initial = agent_scene.queries.query_pixels(
+            mode="rgb_ray_plane", plane_z_m=.035,
+            frames=[{"camera_id": f0.camera_id, "rgb_u8": f0.rgb_u8,
+                     "intrinsics_3x3": f0.intrinsics_3x3, "world_from_camera_4x4": f0.world_from_camera_4x4}],
+            mask_hints=[{"camera_id": f0.camera_id, "bbox_xyxy": (38, 36, 56, 60)}],
+        )
+        assert initial.cursor.revision == 0 and initial.ray_plane["refined_xyz_m"][2] == .035
+        assert agent_scene.queries.snapshot().cursor.revision == 0
         ingest_cfg = IngestConfig(
             stride=1,
             enable_entity_graph=True,
@@ -280,6 +288,25 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
             plane_hint=plane,
         )
         c2 = r2.cursor
+        # Read-only projection of a supplied RGB-only exposure onto the retained support plane.
+        rgb_only = {"camera_id": f0.camera_id, "rgb_u8": f0.rgb_u8, "intrinsics_3x3": f0.intrinsics_3x3,
+                    "world_from_camera_4x4": f0.world_from_camera_4x4}
+        mask = np.zeros((96, 96), dtype=bool)
+        mask[36:60, 38:56] = True
+        projection = agent_scene.queries.query_pixels(
+            mode="rgb_ray_plane", frames=[rgb_only], at_cursor=c1,
+            mask_hints=[{"camera_id": f0.camera_id, "mask_bool_hw": mask, "entity_id_hint": "patch"}],
+        )
+        assert projection.cursor == c1 and projection.status == "refined", projection
+        assert projection.ray_plane["fabricated_depth"] is False
+        assert projection.ray_plane["depth_source"] == "calibrated_rgb_ray_plane"
+        assert projection.ray_plane["assumed_plane_z_m"] == pytest.approx(0., abs=.001)
+        assert projection.ray_plane["detections"][0]["source_labels"] == ["patch"]
+        assert agent_scene.queries.snapshot().cursor == c2
+        # A stale expected_cursor must still be rejected by the pinned read.
+        with pytest.raises(RevisionConflict):
+            agent_scene.queries.query_pixels(mode="rgb_ray_plane", frames=[rgb_only], expected_cursor=c1)
+
         assert c2.revision > c_bound.revision
 
         # Plane 2 (Query): Agent computes cross-revision delta across c1 -> c2 (skipping intermediate bound rev!)

@@ -21,6 +21,7 @@ from evidencescene.client.transports import HttpTransport, LocalTransport
 from evidencescene.protocol.errors import InvalidRequestError
 from evidencescene.protocol.queries import (
     ClearanceQuery,
+    ContactCandidateBinding,
     CorridorQuery,
     PrecisionQuery,
     SweptPathQuery,
@@ -54,6 +55,7 @@ from evidencescene.protocol.requests import (
     FixtureSpec,
     IngestConfig,
     PixelQueryItem,
+    PlaneHint,
     ReceptacleSpec,
     RegionMemorySpec,
     RoiChangeQuery,
@@ -86,19 +88,21 @@ def _cursor_opt(
 
 
 def _serialize_plane_hint(hint: Any) -> dict[str, Any] | None:
+    """Serialize a Layer-0 :class:`PlaneHint` for the wire.
+
+    Accepts the L0 dataclass or an equivalent mapping. The field names are NOT
+    duck-typed here: `PlaneHint` is a Layer-0 type imported from `protocol`, so this
+    module depends only on `protocol` and renaming a field cannot silently break it.
+    """
     if hint is None:
         return None
+    if isinstance(hint, PlaneHint):
+        return hint.to_dict()
     if isinstance(hint, Mapping):
-        return dict(hint)
-    if hasattr(hint, "to_dict") and callable(hint.to_dict):
-        return dict(hint.to_dict())
-    out: dict[str, Any] = {}
-    for k in ("owner_id", "normal", "offset_m", "height_z_m", "rmse_m"):
-        if hasattr(hint, k):
-            val = getattr(hint, k)
-            if val is not None:
-                out[k] = list(val) if isinstance(val, (tuple, list)) else val
-    return out
+        return PlaneHint.from_dict(hint).to_dict()
+    raise TypeError(
+        f"plane_hint must be a PlaneHint or Mapping, got {type(hint).__name__}"
+    )
 
 
 class SceneWriter:
@@ -429,12 +433,30 @@ class SceneQueries:
 
     def query_pixels(
         self,
-        queries: Sequence[PixelQueryItem | Mapping[str, Any]],
+        queries: Sequence[PixelQueryItem | Mapping[str, Any]] = (),
         *,
+        mode: str = "depth",
+        frames: Sequence[Any] = (),
+        mask_hints: Sequence[Any] = (),
+        plane_z_m: float | None = None,
+        region_id: str | None = None,
+        entity_id: str | None = None,
+        dedup_radius_m: float = 0.045,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> PixelsReceipt:
         """Backproject calibrated 2D pixels ``(camera_id, u, v, patch_radius_px)`` to 3D world coords & surface normals."""
+        if mode == "rgb_ray_plane":
+            if queries:
+                raise ValueError("RGB ray-plane mode accepts mask hints instead of pixel items")
+            raw = self._call("query_pixels", {
+                "mode": mode, "plane_z_m": plane_z_m, "region_id": region_id, "entity_id": entity_id,
+                "dedup_radius_m": dedup_radius_m, "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
+                "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
+            }, frames=frames, mask_hints=mask_hints)
+            return PixelsReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        if mode != "depth" or frames or mask_hints or plane_z_m is not None or entity_id is not None or region_id is not None:
+            raise ValueError("Unsupported query_pixels mode or arguments")
         norm_q = [item.to_payload() if hasattr(item, "to_payload") else dict(item) for item in queries]
         raw = self._call(
             "query_pixels",
@@ -453,10 +475,15 @@ class SceneQueries:
         bbox_px: Sequence[float] | None = None,
         zoom: float = 1.0,
         include_rgb_crop: bool = False,
+        reference_rgb_patch: Any | None = None,
+        reference_lab: Sequence[float] | None = None,
+        read_symbols: bool = False,
+        max_keypoints: int = 12,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> RoiObservationReceipt:
-        """Cursor-pinned read-only calibrated ROI inspection returning crop intrinsics, depth quantiles, and entities."""
+        """Cursor-pinned read-only calibrated ROI inspection returning crop intrinsics, depth quantiles, appearance, keypoints, and entities."""
+        ref_patch_payload = reference_rgb_patch.tolist() if hasattr(reference_rgb_patch, "tolist") else reference_rgb_patch
         raw = self._call(
             "observe_roi",
             {
@@ -464,6 +491,10 @@ class SceneQueries:
                 "bbox_px": [float(v) for v in bbox_px] if bbox_px is not None else None,
                 "zoom": float(zoom),
                 "include_rgb_crop": bool(include_rgb_crop),
+                "reference_rgb_patch": ref_patch_payload,
+                "reference_lab": [float(v) for v in reference_lab] if reference_lab is not None else None,
+                "read_symbols": bool(read_symbols),
+                "max_keypoints": int(max_keypoints),
                 "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
                 "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
             },
@@ -525,14 +556,16 @@ class SceneQueries:
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> ClearanceReceipt:
-        """Unified tri-state 3D clearance query (bare ``waypoints`` | ``SweptPathQuery`` | ``CorridorQuery`` | ``ToolTipQuery`` | ``WholeArmTrajectoryQuery``)."""
-        if isinstance(query, (SweptPathQuery, CorridorQuery, ToolTipQuery, WholeArmTrajectoryQuery)):
-            q_spec: ClearanceQuery = query
+        """Unified tri-state 3D clearance query (bare ``waypoints`` | ``SweptPathQuery`` | ``ContactCandidateBinding`` | ``CorridorQuery`` | ``ToolTipQuery`` | ``WholeArmTrajectoryQuery``)."""
+        if isinstance(query, ContactCandidateBinding):
+            q_spec: ClearanceQuery = SweptPathQuery(waypoints=(), held_obb=None, contact_candidate=query)
+        elif isinstance(query, (SweptPathQuery, CorridorQuery, ToolTipQuery, WholeArmTrajectoryQuery)):
+            q_spec = query
         elif isinstance(query, Sequence) and not isinstance(query, (str, bytes)):
             q_spec = SweptPathQuery(waypoints=tuple(query))
         else:
             raise InvalidRequestError(
-                "check_clearance expects a waypoints sequence or SweptPathQuery | CorridorQuery | ToolTipQuery | WholeArmTrajectoryQuery"
+                "check_clearance expects a waypoints sequence or SweptPathQuery | ContactCandidateBinding | CorridorQuery | ToolTipQuery | WholeArmTrajectoryQuery"
             )
         raw = self._call(
             "check_clearance",
@@ -862,10 +895,15 @@ class SceneViewer:
         bbox_px: Sequence[float] | None = None,
         zoom: float = 1.0,
         include_rgb_crop: bool = True,
+        reference_rgb_patch: Any | None = None,
+        reference_lab: Sequence[float] | None = None,
+        read_symbols: bool = False,
+        max_keypoints: int = 12,
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> RoiObservationReceipt:
-        """Plane-3 viewer ROI crop returning zoomed PNG RGB crop, crop intrinsics, depth stats, and entities."""
+        """Plane-3 viewer ROI crop returning zoomed PNG RGB crop, crop intrinsics, depth stats, appearance, keypoints, and entities."""
+        ref_patch_payload = reference_rgb_patch.tolist() if hasattr(reference_rgb_patch, "tolist") else reference_rgb_patch
         raw = self._transport.view(
             self._scene_id,
             "observe_roi",
@@ -874,6 +912,10 @@ class SceneViewer:
                 "bbox_px": [float(v) for v in bbox_px] if bbox_px is not None else None,
                 "zoom": float(zoom),
                 "include_rgb_crop": bool(include_rgb_crop),
+                "reference_rgb_patch": ref_patch_payload,
+                "reference_lab": [float(v) for v in reference_lab] if reference_lab is not None else None,
+                "read_symbols": bool(read_symbols),
+                "max_keypoints": int(max_keypoints),
                 "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
                 "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
             },

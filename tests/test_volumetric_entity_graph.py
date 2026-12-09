@@ -11,11 +11,8 @@ import pytest
 from scipy import ndimage
 
 from evidencescene import (
-    CalibratedRGBDFrame,
-    Capsule3D,
     EffectorSpec,
     EffectorState,
-    EntityMaskHint2D,
     GripperSpec,
     IngestConfig,
     LifecycleUpdate,
@@ -27,8 +24,6 @@ from evidencescene import (
     RobotState,
     SceneCapacityError,
     SceneClient,
-    SceneHTTPServer,
-    SceneService,
     TrackConfig,
 )
 from evidencescene.spatial_runtime import EvidenceSceneRuntime, RGBDFrameInput
@@ -39,6 +34,9 @@ from evidencescene.volumetric import (
     compute_scene_delta,
 )
 from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.server import SceneHTTPServer, SceneService
+from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
 
 # --- Consolidated from test_v4_m2_volumetric_entity_graph.py ---
@@ -318,15 +316,18 @@ def test_adjacent_contact_and_mask_assisted_touching_split() -> None:
         stride=1,
         plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
         mask_hints=[
-            EntityMaskHint2D("c0", mask_bool_hw=m0a["block_a"], entity_id_hint="block_a", source_id="gdino"),
-            EntityMaskHint2D("c1", mask_bool_hw=m0b["block_a"], entity_id_hint="block_a", source_id="gdino"),
-            EntityMaskHint2D("c0", mask_bool_hw=m0a["block_b"], entity_id_hint="block_b", source_id="gdino"),
-            EntityMaskHint2D("c1", mask_bool_hw=m0b["block_b"], entity_id_hint="block_b", source_id="gdino"),
+            EntityMaskHint2D("c0", mask_bool_hw=m0a["block_a"], entity_id_hint="block_a", concept_label="component", source_id="gdino"),
+            EntityMaskHint2D("c1", mask_bool_hw=m0b["block_a"], entity_id_hint="block_a", concept_label="component", source_id="gdino"),
+            EntityMaskHint2D("c0", mask_bool_hw=m0a["block_b"], entity_id_hint="block_b", concept_label="component", source_id="gdino"),
+            EntityMaskHint2D("c1", mask_bool_hw=m0b["block_b"], entity_id_hint="block_b", concept_label="component", source_id="gdino"),
             EntityMaskHint2D("c0", mask_bool_hw=m0a["block_far"], entity_id_hint="block_far", source_id="gdino"),
         ],
     )
     snap0 = rt.snapshot()
     assert set(snap0.entity_states_3d.keys()) == {"block_a", "block_b", "block_far"}
+    assert snap0.entity_states_3d["block_a"].metrics["label_ambiguity"]
+    assert snap0.entity_states_3d["block_a"].concept_label is None
+    assert snap0.entity_states_3d["block_far"].concept_label is None
     # Multi-view fusion merged c0 + c1 masks for block_a & block_b
     assert set(snap0.entity_states_3d["block_a"].observing_camera_ids) == {"c0", "c1"}
     adj_pairs = {
@@ -926,8 +927,26 @@ def test_p1_4_hybrid_residual_stable_ids_projected_bboxes_and_bind_promotion() -
         return_box_masks=True,
     )
 
+    instances = client.open_scene("independent_instances")
+    third_box = ((-0.035, 0.035, 0.09, 0.16, 0.0, 0.065), (90, 155, 80))
+    multi_frame, masks = _render_frame(
+        "main", cam_pos=cam_main, target=tgt, boxes=[red_box, yellow_box_0, third_box],
+        width=200, height=160, observation_ns=10_000_000, return_box_masks=True,
+    )
+    instance_ids = ("track_7", "track_42", "track_13")
+    instances.writer.ingest_frames(
+        [multi_frame],
+        plane_hint=PlaneHint.horizontal(0.0),
+        mask_hints=[
+            EntityMaskHint2D("main", mask_bool_hw=mask, entity_id_hint=eid, concept_label="component")
+            for eid, mask in zip(instance_ids, masks)
+        ],
+    )
+    observed = instances.queries.entities().entity_states_3d
+    assert all(observed[eid]["concept_label"] == "component" for eid in instance_ids)
+
     # Supply 2D mask hint ONLY for red_box (yellow_box is an unmasked 2D detector miss!)
-    mask_red_main = EntityMaskHint2D(camera_id="main", mask_bool_hw=m_main_0[0], entity_id_hint="red_box")
+    mask_red_main = EntityMaskHint2D(camera_id="main", mask_bool_hw=m_main_0[0], entity_id_hint="red_box", concept_label="component")
     scene.writer.ingest_frames(
         [f_main_0, f_side_0],
         config=IngestConfig(
@@ -945,6 +964,8 @@ def test_p1_4_hybrid_residual_stable_ids_projected_bboxes_and_bind_promotion() -
     red_st = st0["red_box"]
     res_st = st0["res_0000"]
 
+    assert red_st["concept_label"] == "component"
+    assert res_st["concept_label"] is None
     assert red_st["is_residual"] is False
     assert red_st["promoted_from_residual_id"] is None
     assert res_st["is_residual"] is True
@@ -3573,4 +3594,195 @@ def test_reach_envelope_bounded_primary_support_plane_and_ranked_support_planes(
             client.close()
 
 
+def test_stationary_entity_closeup_partial_mask_live_depth_reclaim_and_no_creep() -> None:
+    """Stationary named entity under close-up 2D mask dropout reclaims live foreground depth strictly inside prev OBB without residual theft or creep; relocating disables reclaim."""
+    vessel_body = {"id": "body", "center": (0.55, 0.24, 0.08), "extents": (0.09, 0.09, 0.16), "rgb": (55, 45, 40)}
+    vessel_handle = {"id": "handle", "center": (0.485, 0.24, 0.08), "extents": (0.04, 0.022, 0.10), "rgb": (175, 180, 185)}
+    neighbor_wall = {"id": "wall", "center": (0.64, 0.24, 0.14), "extents": (0.05, 0.18, 0.28), "rgb": (90, 95, 100)}
+    obs_t0, masks_t0 = render_box_scene_rgbd(
+        camera_id="overview", cam_pos=(0.25, -0.05, 0.42), target=(0.54, 0.24, 0.08),
+        boxes=[vessel_body, vessel_handle, neighbor_wall], width=180, height=140, fx=200.0, fy=200.0,
+        table_z=0.0, observation_ns=1_000_000_000,
+    )
+    body_only_mask = masks_t0["body"]
+    handle_mask = masks_t0["handle"]
+    full_mask = body_only_mask | handle_mask
+    assert int(handle_mask.sum()) >= 20 and int(body_only_mask.sum()) >= 50
 
+    from tests._scene_helpers import make_lookat_pose
+
+    def _view(obs: Any, cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> CalibratedViewAdapter:
+        _, _, T_wc = make_lookat_pose(cam_pos, target)
+        return CalibratedViewAdapter(
+            camera_id=obs.camera_id, rgb_u8=obs.rgb, depth_m=obs.depth_m,
+            intrinsics_3x3=obs.intrinsics_matrix, world_from_camera_4x4=T_wc,
+        )
+
+    # Tick 0: full mask verifies both body and handle
+    v0 = _view(obs_t0, (0.25, -0.05, 0.42), (0.54, 0.24, 0.08))
+    g0 = build_volumetric_entity_graph(
+        [v0],
+        mask_hints=[EntityMaskHint2D(camera_id="overview", mask_bool_hw=full_mask, entity_id_hint="carafe", confidence=0.95)],
+        support_plane_z_m=0.0, clustering_mode="hybrid", voxel_size_m=0.01, stride=1,
+    )
+    st0 = g0.entity_states_3d["carafe"]
+    ext0_x = float(np.max(np.abs(st0.obb.rotation_matrix()[0, :]) * st0.obb.extents_array()))
+    assert ext0_x >= 0.095, st0.obb.extents_xyz_m
+
+    # Ticks 1..3: 2D mask drops the protruding handle while object stays stationary;
+    # live depth strictly inside prev OBB is reclaimed without creeping into neighbor_wall!
+    prev = g0.entity_states_3d
+    for _ in range(3):
+        gk = build_volumetric_entity_graph(
+            [v0],
+            mask_hints=[EntityMaskHint2D(camera_id="overview", mask_bool_hw=body_only_mask, entity_id_hint="carafe", confidence=0.95)],
+            support_plane_z_m=0.0, prev_states=prev, clustering_mode="hybrid", voxel_size_m=0.01, stride=1,
+        )
+        stk = gk.entity_states_3d["carafe"]
+        assert "prior_obb_live_depth_reclaim" in stk.provenance_sources
+        c_k, R_k, h_k = stk.obb.center_array(), stk.obb.rotation_matrix(), 0.5 * stk.obb.extents_array()
+        x_lo = float(c_k[0] - np.sum(np.abs(R_k[0, :]) * h_k))
+        x_hi = float(c_k[0] + np.sum(np.abs(R_k[0, :]) * h_k))
+        assert x_lo <= 0.490, f"handle lost from carafe OBB: x_lo={x_lo}"
+        assert x_hi <= 0.610, f"ratchet creep into neighbor wall: x_hi={x_hi}"
+        prev = gk.entity_states_3d
+
+    # Tick 4: vessel genuinely relocates +20cm in -Y -> reclaim MUST NOT grab old position!
+    moved_body = {"id": "body", "center": (0.55, 0.04, 0.08), "extents": (0.09, 0.09, 0.16), "rgb": (55, 45, 40)}
+    obs_t4, masks_t4 = render_box_scene_rgbd(
+        camera_id="overview", cam_pos=(0.25, -0.05, 0.42), target=(0.54, 0.14, 0.08),
+        boxes=[moved_body, neighbor_wall], width=180, height=140, fx=200.0, fy=200.0,
+        table_z=0.0, observation_ns=5_000_000_000,
+    )
+    g4 = build_volumetric_entity_graph(
+        [_view(obs_t4, (0.25, -0.05, 0.42), (0.54, 0.14, 0.08))],
+        mask_hints=[EntityMaskHint2D(camera_id="overview", mask_bool_hw=masks_t4["body"], entity_id_hint="carafe", confidence=0.95)],
+        support_plane_z_m=0.0, prev_states=prev, clustering_mode="hybrid", voxel_size_m=0.01, stride=1,
+    )
+    st4 = g4.entity_states_3d["carafe"]
+    assert "prior_obb_live_depth_reclaim" not in st4.provenance_sources
+    assert st4.obb.center_xyz_m[1] < 0.10, st4.obb.center_xyz_m
+
+    # Direct invariance test for fit_oriented_box_3d: 24-point protruding handle on a 5000-point dense body
+    # must NEVER be dropped or jitter by 20mm due to index-order subsampling!
+    from evidencescene.volumetric.geometry_ops import fit_oriented_box_3d
+
+    rng = np.random.default_rng(7)
+    body_pts = np.column_stack([rng.uniform(0.51, 0.61, 5000), rng.uniform(0.19, 0.29, 5000), rng.uniform(0.90, 1.06, 5000)])
+    handle_pts = np.column_stack([rng.uniform(0.475, 0.483, 24), rng.uniform(0.252, 0.260, 24), rng.uniform(0.93, 1.01, 24)])
+    pts_a = np.vstack([body_pts, handle_pts])
+    pts_b = pts_a[rng.permutation(len(pts_a))]
+    obb_a = fit_oriented_box_3d(pts_a)
+    obb_b = fit_oriented_box_3d(pts_b)
+    assert np.allclose(obb_a.extents_array(), obb_b.extents_array(), atol=0.005)
+    ca, Ra, ha = obb_a.center_array(), obb_a.rotation_matrix(), 0.5 * obb_a.extents_array()
+    assert float(ca[0] - np.sum(np.abs(Ra[0, :]) * ha)) <= 0.483, obb_a.extents_xyz_m
+
+
+def test_stationary_entity_zero_mask_dropout_live_depth_continuity_and_no_appliance_swallow() -> None:
+    """Transient 0-mask dropout preserves live-depth continuity inside prev OBB; removed objects are never fabricated or bound to touching larger fixtures."""
+    from tests._scene_helpers import make_lookat_pose
+
+    carafe = {"id": "carafe", "center": (0.53, 0.24, 0.08), "extents": (0.10, 0.09, 0.16), "rgb": (60, 50, 45)}
+    appliance = {"id": "appliance", "center": (0.64, 0.24, 0.18), "extents": (0.12, 0.24, 0.36), "rgb": (40, 42, 46)}
+    cup = {"id": "cup", "center": (0.50, -0.14, 0.05), "extents": (0.07, 0.07, 0.10), "rgb": (195, 160, 120)}
+    cam_pos, target = (0.18, -0.04, 0.44), (0.54, 0.08, 0.10)
+    obs0, masks0 = render_box_scene_rgbd(
+        camera_id="overview", cam_pos=cam_pos, target=target,
+        boxes=[carafe, appliance, cup], width=200, height=150, fx=210.0, fy=210.0,
+        table_z=0.0, observation_ns=1_000_000_000,
+    )
+    _, _, T_wc = make_lookat_pose(cam_pos, target)
+    v0 = CalibratedViewAdapter(
+        camera_id="overview", rgb_u8=obs0.rgb, depth_m=obs0.depth_m,
+        intrinsics_3x3=obs0.intrinsics_matrix, world_from_camera_4x4=T_wc,
+    )
+    # Tick 0: both carafe and cup segmented by 2D masks
+    g0 = build_volumetric_entity_graph(
+        [v0],
+        mask_hints=[
+            EntityMaskHint2D(camera_id="overview", mask_bool_hw=masks0["carafe"], entity_id_hint="carafe", concept_label="carafe", confidence=0.9),
+            EntityMaskHint2D(camera_id="overview", mask_bool_hw=masks0["cup"], entity_id_hint="cup", concept_label="cup", confidence=0.9),
+        ],
+        support_plane_z_m=0.0, clustering_mode="hybrid", voxel_size_m=0.01, stride=1,
+    )
+    st0 = g0.entity_states_3d["carafe"]
+    assert float(np.max(st0.obb.extents_array())) < 0.22
+
+    # Tick 1: transient 0-mask dropout on carafe while cup still has a mask and carafe has NOT moved
+    g1 = build_volumetric_entity_graph(
+        [v0],
+        mask_hints=[
+            EntityMaskHint2D(camera_id="overview", mask_bool_hw=masks0["cup"], entity_id_hint="cup", concept_label="cup", confidence=0.9),
+        ],
+        support_plane_z_m=0.0, prev_states=g0.entity_states_3d,
+        verified_entity_anchors={"carafe": st0.obb.center_xyz_m},
+        clustering_mode="hybrid", voxel_size_m=0.01, stride=1,
+    )
+    st1 = g1.entity_states_3d["carafe"]
+    assert "prior_obb_live_depth_continuity" in st1.provenance_sources
+    assert st1.visibility == "verified"
+    assert float(np.max(st1.obb.extents_array())) < 0.22, f"swallowed touching appliance: {st1.obb.extents_xyz_m}"
+    assert st1.height.z_max_m < 0.20, st1.height
+
+    # Tick 2 (negative control): carafe physically removed -> live-depth continuity MUST NOT fabricate it,
+    # and anchor guard MUST NOT bind `carafe` to the larger touching `appliance`!
+    obs2, masks2 = render_box_scene_rgbd(
+        camera_id="overview", cam_pos=cam_pos, target=target,
+        boxes=[appliance, cup], width=200, height=150, fx=210.0, fy=210.0,
+        table_z=0.0, observation_ns=2_000_000_000,
+    )
+    v2 = CalibratedViewAdapter(
+        camera_id="overview", rgb_u8=obs2.rgb, depth_m=obs2.depth_m,
+        intrinsics_3x3=obs2.intrinsics_matrix, world_from_camera_4x4=T_wc,
+    )
+    g2 = build_volumetric_entity_graph(
+        [v2],
+        mask_hints=[
+            EntityMaskHint2D(camera_id="overview", mask_bool_hw=masks2["cup"], entity_id_hint="cup", concept_label="cup", confidence=0.9),
+        ],
+        support_plane_z_m=0.0, prev_states=g1.entity_states_3d,
+        verified_entity_anchors={"carafe": (0.58, 0.24, 0.10)},
+        clustering_mode="hybrid", voxel_size_m=0.01, stride=1,
+    )
+    st2 = g2.entity_states_3d.get("carafe")
+    if st2 is not None:
+        assert "prior_obb_live_depth_continuity" not in st2.provenance_sources
+        assert st2.visibility != "verified" or float(np.max(st2.obb.extents_array())) < 0.25
+
+
+def test_directional_subregion_compares_surface_returns_without_binding_touching_entities():
+    from evidencescene.volumetric import CalibratedViewAdapter, EntityMaskHint2D
+    from evidencescene.volumetric.entity_graph import _surface_subregion_evidence
+
+    def camera(cid, dx, depth=.5):
+        pose = np.eye(4)
+        pose[0, 3] = dx
+        return CalibratedViewAdapter(cid, np.zeros((64, 64, 3), np.uint8),
+            np.full((64, 64), depth, np.float32), np.array([[100.,0.,32.],[0.,100.,32.],[0.,0.,1.]]), pose)
+
+    views = {v.camera_id: v for v in (camera("source", 0), camera("left", -.03), camera("right", .03))}
+    def mask(cid, x0, x1, y0, y1):
+        # Project a rectangle on the z=.5 measured plane into the chosen camera.
+        dx = round(200 * views[cid].world_from_camera_4x4[0, 3])
+        pixels = np.zeros((64, 64), dtype=bool)
+        pixels[y0:y1, x0-dx:x1-dx] = True
+        return EntityMaskHint2D(cid, mask_bool_hw=pixels, observed_instance_mask=True)
+
+    source = [mask("source", 29, 36, 27, 39)]
+    left = mask("left", 22, 43, 22, 42)
+    right = mask("right", 22, 43, 22, 42)
+    pair = _surface_subregion_evidence(source, [left, right], views)
+    assert pair["status"] == "corroborated_surface_subset" and pair["attachment_status"] == "unverified"
+    other = mask("right", 36, 50, 22, 42)  # Adjacent: exactly touching in the depth image.
+    assert _surface_subregion_evidence(source, [other], views) is None
+    from dataclasses import replace
+    reconciled = replace(left, observed_instance_mask=False, mask_derivation="reconciled_instances")
+    assert _surface_subregion_evidence(source, [reconciled, other], views)["status"] == "derived_overlap_contradicted"
+    assert _surface_subregion_evidence(source, [reconciled], views)["status"] == "derived_overlap_only"
+    assert _surface_subregion_evidence(source, [left, other], views)["status"] == "conflicting_observations"
+    equal = mask("left", 29, 36, 27, 39)
+    assert _surface_subregion_evidence(source, [equal], views) is None
+    views["right"] = camera("right", .03, depth=.47)  # Foreground hides the purported shared surface.
+    assert _surface_subregion_evidence(source, [right], views) is None
+    assert _surface_subregion_evidence(source, [left, right], views)["status"] == "single_view_support"

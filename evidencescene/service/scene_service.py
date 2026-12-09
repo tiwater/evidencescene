@@ -50,6 +50,7 @@ from evidencescene.spatial_runtime import EvidenceSceneRuntime
 _MAX_IDEMPOTENCY_ENTRIES = 512
 _SERVICE_CAPABILITIES: tuple[str, ...] = (
     "mvcc_robot",
+    "rgb_ray_plane_projection",
     "whole_arm_clearance",
     "closed_typed_sdk",
     "shm_frames",
@@ -73,10 +74,10 @@ class _InFlightTx:
 class ManagedScene:
     """Single-owner authoritative bundle of runtime, relation evaluator, and affordance analyzer."""
 
-    def __init__(self, runtime: EvidenceSceneRuntime) -> None:
+    def __init__(self, runtime: EvidenceSceneRuntime, *, part_observer=None) -> None:
         self.runtime = runtime
         self.evaluator: SpatialRelationEvaluator = runtime.create_relation_evaluator()
-        self.affordance: AffordanceAnalyzer = AffordanceAnalyzer(self.evaluator)
+        self.affordance: AffordanceAnalyzer = AffordanceAnalyzer(self.evaluator, part_observer=part_observer)
         self.created_at_ns: int = time.monotonic_ns()
         self.close_event = threading.Event()
         self._watcher_lock = threading.Lock()
@@ -131,7 +132,8 @@ class ManagedScene:
 class SceneService:
     """Stateful multi-scene Spatial State Service hosting Write, Query, View, and Watch planes."""
 
-    def __init__(self, *, max_scenes: int = 32) -> None:
+    def __init__(self, *, max_scenes: int = 32, part_observer=None) -> None:
+        self._part_observer = part_observer
         if type(max_scenes) is not int or max_scenes <= 0:
             raise ValueError("max_scenes must be a positive integer")
         self._max_scenes = max_scenes
@@ -203,7 +205,7 @@ class SceneService:
             runtime = EvidenceSceneRuntime(frame_id=frame_id, scene_id=scene_id, **rt_kwargs)
             if opts.get("robot") is not None:
                 runtime.upsert_robot(opts["robot"])
-            managed = ManagedScene(runtime)
+            managed = ManagedScene(runtime, part_observer=self._part_observer)
             self._scenes[managed.scene_id] = managed
             return managed.info().to_dict()
 
@@ -336,6 +338,8 @@ class SceneService:
                 }
                 h.update(b"|frame:")
                 h.update(json.dumps(json_sanitize(meta), sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+                for owner, mask in sorted((get_f("robot_surface_masks") or {}).items()):
+                    cls._hash_array_into(h, json.dumps(list(owner)), mask)
                 cls._hash_array_into(h, "depth", get_f("depth_m"))
                 cls._hash_array_into(h, "rgb", get_f("rgb_u8"))
                 cls._hash_array_into(h, "valid", get_f("valid_mask"))
@@ -350,6 +354,8 @@ class SceneService:
                     "hint_id": get_m("hint_id", ""),
                     "source_id": get_m("source_id", ""),
                     "entity_id_hint": get_m("entity_id_hint"),
+                    "concept_label": get_m("concept_label"),
+                    "observed_instance_mask": get_m("observed_instance_mask", False),
                     "confidence": get_m("confidence", 1.0),
                 }
                 h.update(b"|mask:")
@@ -547,6 +553,10 @@ class SceneService:
                 bbox_px=p.get("bbox_px"),
                 zoom=float(p.get("zoom", 1.0)),
                 include_rgb_crop=bool(p.get("include_rgb_crop", True)),
+                reference_rgb_patch=p.get("reference_rgb_patch"),
+                reference_lab=p.get("reference_lab"),
+                read_symbols=bool(p.get("read_symbols", False)),
+                max_keypoints=int(p.get("max_keypoints", 12)),
                 at_cursor=at_cur,
                 expected_cursor=exp_cur,
             )

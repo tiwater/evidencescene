@@ -2191,3 +2191,339 @@ def test_wide_baseline_vo_cursor_refresh_and_blank_wall_abstention() -> None:
     assert al_blank.accepted is False, al_blank
     assert int(al_blank.observability_rank or 0) < 6, al_blank
 
+
+def _se3_with_xyz(xyz: Sequence[float]) -> np.ndarray:
+    T = np.eye(4, dtype=np.float64)
+    T[:3, 3] = np.asarray(xyz, dtype=np.float64).reshape(3)
+    return T
+
+
+def _calibrated_boxes_frames(
+    boxes: Sequence[tuple[tuple[float, float, float, float, float, float], tuple[int, int, int]]],
+    *,
+    obs_ns: int,
+    clock_id: str = "sim-clk",
+) -> list[CalibratedRGBDFrame]:
+    cam_l = _look_at_opencv((-0.42, -0.52, 0.68), (0.0, 0.0, 0.12))
+    cam_r = _look_at_opencv((0.42, -0.52, 0.68), (0.0, 0.0, 0.12))
+    out: list[CalibratedRGBDFrame] = []
+    for cid, T_wc in (("cam_l", cam_l), ("cam_r", cam_r)):
+        raw = _render_scene_frame(
+            camera_id=cid,
+            width=160,
+            height=120,
+            fx=145.0,
+            fy=145.0,
+            world_from_camera=T_wc,
+            boxes=boxes,
+        )
+        out.append(
+            CalibratedRGBDFrame(
+                camera_id=raw.camera_id,
+                rgb_u8=raw.rgb_u8,
+                depth_m=raw.depth_m,
+                intrinsics_3x3=raw.intrinsics_3x3,
+                world_from_camera_4x4=raw.world_from_camera_4x4,
+                sensor_clock_id=clock_id,
+                observation_ns=obs_ns,
+            )
+        )
+    return out
+
+
+def test_cross_robot_and_cross_arm_release_owner_enforcement() -> None:
+    """Plane-2 es-lxi: ReleaseEntity enforces (robot_id, effector_id) owner at commit; non-owners fail closed."""
+    from evidencescene.protocol import EffectorSpec, RobotSpec
+
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    sc = client.open_scene("release_owner_isolation")
+    try:
+        sc.writer.upsert_robot(
+            RobotSpec(
+                robot_id="A",
+                effectors={
+                    "arm": EffectorSpec(max_jaw_width_m=0.08),
+                    "arm2": EffectorSpec(max_jaw_width_m=0.08),
+                },
+            )
+        )
+        sc.writer.upsert_robot(
+            RobotSpec(
+                robot_id="B",
+                effectors={"arm": EffectorSpec(max_jaw_width_m=0.08)},
+            )
+        )
+        obj_box = ((-0.15, -0.09, -0.03, 0.03, 0.0, 0.06), (225, 45, 40))
+        frames0 = _calibrated_boxes_frames([obj_box], obs_ns=10_000_000)
+        sc.writer.ingest_frames(
+            frames0,
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        eid = next(iter(sc.queries.entities().entities.keys()))
+        T_a1 = _se3_with_xyz((-0.12, 0.0, 0.22))
+        T_a2 = _se3_with_xyz((0.0, 0.14, 0.22))
+        T_b = _se3_with_xyz((0.14, 0.0, 0.22))
+        sc.writer.update_robot(
+            RobotState(
+                robot_id="A",
+                effectors={
+                    "arm": EffectorState(pose_se3=T_a1, held_entity_id=eid),
+                    "arm2": EffectorState(pose_se3=T_a2, held_entity_id=None),
+                },
+            )
+        )
+        sc.writer.update_robot(
+            RobotState(
+                robot_id="B",
+                effectors={"arm": EffectorState(pose_se3=T_b, held_entity_id=None)},
+            )
+        )
+        snap_before = sc.queries.snapshot()
+        assert snap_before.robot_states["A"]["effectors"]["arm"]["held_entity_id"] == eid
+        assert snap_before.robot_states["A"]["effectors"]["arm2"]["held_entity_id"] is None
+        assert snap_before.robot_states["B"]["effectors"]["arm"]["held_entity_id"] is None
+        assert snap_before.entity_lifecycles[eid]["state"] == "held_by_effector"
+        assert snap_before.entity_lifecycles[eid]["effector_id"] == "arm"
+        assert snap_before.entity_lifecycles[eid]["metrics"]["robot_id"] == "A"
+
+        # Negative control 1: another robot (B/arm) with identical effector_id MUST fail closed!
+        with pytest.raises(RevisionConflict) as exc_b:
+            sc.writer.update_entity(eid, ReleaseEntity(robot_id="B", effector_id="arm", settling=True))
+        assert exc_b.value.details.get("reason") == "release_owner_mismatch"
+        assert exc_b.value.details.get("holder_robot_id") == "A"
+        assert exc_b.value.details.get("holder_effector_id") == "arm"
+        snap_after_b = sc.queries.snapshot()
+        assert snap_after_b.cursor == snap_before.cursor
+        assert snap_after_b.robot_states == snap_before.robot_states
+        assert snap_after_b.entity_lifecycles == snap_before.entity_lifecycles
+
+        # Negative control 2: same robot, another arm (A/arm2) MUST fail closed!
+        with pytest.raises(RevisionConflict) as exc_a2:
+            sc.writer.update_entity(eid, ReleaseEntity(robot_id="A", effector_id="arm2", settling=True))
+        assert exc_a2.value.details.get("reason") == "release_owner_mismatch"
+        snap_after_a2 = sc.queries.snapshot()
+        assert snap_after_a2.cursor == snap_before.cursor
+        assert snap_after_a2.robot_states == snap_before.robot_states
+        assert snap_after_a2.entity_lifecycles == snap_before.entity_lifecycles
+
+        # Negative control 3: default/unqualified ReleaseEntity() MUST fail closed against non-default owner A/arm!
+        with pytest.raises(RevisionConflict) as exc_def:
+            sc.writer.update_entity(eid, ReleaseEntity(settling=True))
+        assert exc_def.value.details.get("reason") == "release_owner_mismatch"
+        snap_after_def = sc.queries.snapshot()
+        assert snap_after_def.cursor == snap_before.cursor
+        assert snap_after_def.robot_states == snap_before.robot_states
+        assert snap_after_def.entity_lifecycles == snap_before.entity_lifecycles
+
+        # Negative control 4: direct runtime mark_entity_released with mismatched robot/arm also fails closed!
+        rt = svc._get_scene("release_owner_isolation").runtime
+        with pytest.raises(RevisionConflict):
+            rt.mark_entity_released(eid, robot_id="B", effector_id="arm")
+        with pytest.raises(RevisionConflict):
+            rt.mark_entity_released(eid, robot_id="A", effector_id="arm2")
+        assert sc.queries.snapshot().cursor == snap_before.cursor
+
+        # Positive control: valid owner (A/arm) release commits cleanly and clears only A/arm!
+        rel_rcpt = sc.writer.update_entity(
+            eid,
+            ReleaseEntity(robot_id="A", effector_id="arm", release_xyz_m=(-0.12, 0.0, 0.03), settling=True),
+        )
+        snap_rel = sc.queries.snapshot()
+        assert rel_rcpt.cursor == snap_rel.cursor
+        assert snap_rel.cursor.revision == snap_before.cursor.revision + 1
+        assert snap_rel.robot_states["A"]["effectors"]["arm"]["held_entity_id"] is None
+        assert snap_rel.robot_states["A"]["effectors"]["arm2"]["held_entity_id"] is None
+        assert snap_rel.robot_states["B"]["effectors"]["arm"]["held_entity_id"] is None
+        assert snap_rel.entity_lifecycles[eid]["state"] == "post_release_settling"
+    finally:
+        client.close()
+        svc.shutdown()
+
+
+def test_cross_robot_and_cross_arm_tracking_4d_isolation_and_true_drop() -> None:
+    """Plane-2 es-gez: tracking_4d qualifies effector poses by (robot_id, effector_id); other robot/arm never clears holder."""
+    from evidencescene.protocol import EffectorSpec, RobotSpec
+
+    svc = SceneService()
+    client = SceneClient.in_process(svc)
+    sc = client.open_scene("tracker_owner_isolation")
+    try:
+        sc.writer.upsert_robot(
+            RobotSpec(
+                robot_id="A",
+                effectors={
+                    "arm": EffectorSpec(max_jaw_width_m=0.08),
+                    "arm2": EffectorSpec(max_jaw_width_m=0.08),
+                },
+            )
+        )
+        sc.writer.upsert_robot(
+            RobotSpec(
+                robot_id="B",
+                effectors={"arm": EffectorSpec(max_jaw_width_m=0.08)},
+            )
+        )
+        obj_table = ((-0.15, -0.09, -0.03, 0.03, 0.0, 0.06), (225, 45, 40))
+        obj2_table = ((0.0, 0.06, 0.11, 0.17, 0.0, 0.06), (40, 110, 225))
+        sc.writer.ingest_frames(
+            _calibrated_boxes_frames([obj_table, obj2_table], obs_ns=10_000_000),
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
+            plane_hint=PlaneHint.horizontal(0.0),
+        )
+        ents_receipt = sc.queries.entities()
+        ents = ents_receipt.entities
+        assert len(ents) == 2
+        # `entities` maps each id to {state, lifecycle, track}; the flat geometric state
+        # (with `obb`) lives in `entity_states_3d`.
+        states_3d = ents_receipt.entity_states_3d
+        eid_red = next(k for k in ents.keys() if float(states_3d[k]["obb"]["center_xyz_m"][0]) < -0.05)
+        eid_blue = next(k for k in ents.keys() if k != eid_red)
+
+        T_a1 = _se3_with_xyz((-0.12, 0.0, 0.22))
+        T_a2 = _se3_with_xyz((0.03, 0.14, 0.22))
+        T_b = _se3_with_xyz((0.15, 0.0, 0.22))
+
+        sc.writer.update_robot(
+            RobotState(
+                robot_id="A",
+                effectors={
+                    "arm": EffectorState(pose_se3=T_a1, held_entity_id=eid_red),
+                    "arm2": EffectorState(pose_se3=T_a2, held_entity_id=None),
+                },
+            )
+        )
+        sc.writer.update_robot(
+            RobotState(
+                robot_id="B",
+                effectors={"arm": EffectorState(pose_se3=T_b, held_entity_id=None)},
+            )
+        )
+
+        # In RGB-D frames: red object sits inside A/arm at (-0.12, 0, 0.22); blue sits on table; B/arm & A/arm2 are EMPTY!
+        obj_red_in_a1 = ((-0.15, -0.09, -0.03, 0.03, 0.19, 0.25), (225, 45, 40))
+        snap_rev5 = sc.queries.snapshot()
+        assert snap_rev5.robot_states["A"]["effectors"]["arm"]["held_entity_id"] == eid_red
+        assert snap_rev5.robot_states["B"]["effectors"]["arm"]["held_entity_id"] is None
+
+        # Paired control 1: owner A/arm tracks its own pose -> A/arm STILL holds eid_red
+        r_a = sc.writer.track_step(
+            _calibrated_boxes_frames([obj_red_in_a1, obj2_table], obs_ns=43_000_000),
+            config=TrackConfig(fast=False, clock_id="sim-clk", observation_ns=43_000_000, detect_intruders=False),
+            robot_state=RobotState(robot_id="A", effectors={"arm": EffectorState(pose_se3=T_a1)}),
+        )
+        assert not any(e["kind"] == "mid_flight_drop" for e in r_a.events), r_a
+        snap_a = sc.queries.snapshot()
+        assert snap_a.robot_states["A"]["effectors"]["arm"]["held_entity_id"] == eid_red
+        assert snap_a.entity_lifecycles[eid_red]["state"] == "held_by_effector"
+
+        # Negative control 1a (track_step fast=False): another robot B/arm (same effector_id='arm'!) tracks its own EMPTY pose ->
+        # MUST NOT clear A/arm or transition eid_red to post_release_settling!
+        T_b_shift = _se3_with_xyz((0.17, 0.01, 0.22))
+        r_b = sc.writer.track_step(
+            _calibrated_boxes_frames([obj_red_in_a1, obj2_table], obs_ns=76_000_000),
+            config=TrackConfig(fast=False, clock_id="sim-clk", observation_ns=76_000_000, detect_intruders=False),
+            robot_state=RobotState(robot_id="B", effectors={"arm": EffectorState(pose_se3=T_b_shift)}),
+        )
+        assert not any(e["kind"] == "mid_flight_drop" for e in r_b.events), r_b
+        snap_b = sc.queries.snapshot()
+        assert snap_b.robot_states["A"]["effectors"]["arm"]["held_entity_id"] == eid_red
+        assert snap_b.robot_states["B"]["effectors"]["arm"]["held_entity_id"] is None
+        assert snap_b.robot_states["B"]["effectors"]["arm"]["pose_se3"][0][3] == pytest.approx(0.17)
+        assert snap_b.entity_lifecycles[eid_red]["state"] == "held_by_effector"
+        assert snap_b.entity_lifecycles[eid_red]["effector_id"] == "arm"
+        assert snap_b.entity_lifecycles[eid_red]["metrics"]["robot_id"] == "A"
+
+        # Negative control 1b (track_step fast=True): B/arm tracks its own empty pose -> A/arm STILL holds eid_red!
+        r_b_fast = sc.writer.track_step(
+            _calibrated_boxes_frames([obj_red_in_a1, obj2_table], obs_ns=109_000_000),
+            config=TrackConfig(fast=True, clock_id="sim-clk", observation_ns=109_000_000, detect_intruders=False),
+            robot_state=RobotState(robot_id="B", effectors={"arm": EffectorState(pose_se3=T_b)}),
+        )
+        assert not any(e["kind"] == "mid_flight_drop" for e in r_b_fast.events), r_b_fast
+        snap_b_fast = sc.queries.snapshot()
+        assert snap_b_fast.robot_states["A"]["effectors"]["arm"]["held_entity_id"] == eid_red
+        assert snap_b_fast.entity_lifecycles[eid_red]["state"] == "held_by_effector"
+
+        # Negative control 1c (ingest_frames enable_tracking=True): B/arm ingests with its own empty pose even when
+        # A/arm has moved eid_red away from old (-0.12, 0, 0.22) so the stale location is EMPTY air!
+        obj_red_moved = ((-0.21, -0.15, 0.02, 0.08, 0.21, 0.27), (225, 45, 40))
+        sc.writer.ingest_frames(
+            _calibrated_boxes_frames([obj_red_moved, obj2_table], obs_ns=142_000_000),
+            config=IngestConfig(
+                enable_entity_graph=True,
+                enable_clearance_field=True,
+                enable_tracking=True,
+                detect_intruders=False,
+                stride=1,
+            ),
+            plane_hint=PlaneHint.horizontal(0.0),
+            robot_state=RobotState(robot_id="B", effectors={"arm": EffectorState(pose_se3=T_b)}),
+        )
+        snap_b_ing = sc.queries.snapshot()
+        assert snap_b_ing.robot_states["A"]["effectors"]["arm"]["held_entity_id"] == eid_red
+        assert snap_b_ing.entity_lifecycles[eid_red]["state"] == "held_by_effector"
+
+        # Negative control 2 (same robot A, sibling arm A/arm2 tracks its own empty pose — both fast=False & fast=True):
+        # MUST NOT clear A/arm's hold on eid_red!
+        T_a2_shift = _se3_with_xyz((0.04, 0.16, 0.22))
+        for fast_flag, ts_ns in ((False, 175_000_000), (True, 208_000_000)):
+            r_a2 = sc.writer.track_step(
+                _calibrated_boxes_frames([obj_red_moved, obj2_table], obs_ns=ts_ns),
+                config=TrackConfig(fast=fast_flag, clock_id="sim-clk", observation_ns=ts_ns, detect_intruders=False),
+                robot_state=RobotState(robot_id="A", effectors={"arm2": EffectorState(pose_se3=T_a2_shift)}),
+            )
+            assert not any(e["kind"] == "mid_flight_drop" for e in r_a2.events), r_a2
+            snap_a2 = sc.queries.snapshot()
+            assert snap_a2.robot_states["A"]["effectors"]["arm"]["held_entity_id"] == eid_red
+            assert snap_a2.robot_states["A"]["effectors"]["arm2"]["held_entity_id"] is None
+            assert snap_a2.entity_lifecycles[eid_red]["state"] == "held_by_effector"
+
+        # Positive + negative dual-arm control: A/arm holds eid_red (in hand at T_a1) AND A/arm2 holds eid_blue;
+        # eid_blue drops from A/arm2 onto the tabletop while eid_red stays in A/arm!
+        sc.writer.update_robot(
+            RobotState(
+                robot_id="A",
+                effectors={
+                    "arm": EffectorState(pose_se3=T_a1, held_entity_id=eid_red),
+                    "arm2": EffectorState(pose_se3=T_a2, held_entity_id=eid_blue),
+                },
+            )
+        )
+        r_dual_drop = sc.writer.track_step(
+            _calibrated_boxes_frames([obj_red_in_a1, obj2_table], obs_ns=241_000_000),
+            config=TrackConfig(fast=False, clock_id="sim-clk", observation_ns=241_000_000, detect_intruders=False),
+            robot_state=RobotState(
+                robot_id="A",
+                effectors={
+                    "arm": EffectorState(pose_se3=T_a1),
+                    "arm2": EffectorState(pose_se3=T_a2),
+                },
+            ),
+        )
+        dropped_eids = [e["entity_id"] for e in r_dual_drop.events if e["kind"] == "mid_flight_drop"]
+        assert dropped_eids == [eid_blue], r_dual_drop.events
+        snap_dual = sc.queries.snapshot()
+        assert snap_dual.robot_states["A"]["effectors"]["arm"]["held_entity_id"] == eid_red
+        assert snap_dual.entity_lifecycles[eid_red]["state"] == "held_by_effector"
+        assert snap_dual.robot_states["A"]["effectors"]["arm2"]["held_entity_id"] is None
+        assert snap_dual.entity_lifecycles[eid_blue]["state"] == "post_release_settling"
+
+        # Positive control: true owner drop on A/arm (A/arm observed free while eid_red lands on tabletop) fires cleanly!
+        obj_red_dropped = ((-0.13, -0.07, -0.02, 0.04, 0.0, 0.06), (225, 45, 40))
+        r_true_drop = sc.writer.track_step(
+            _calibrated_boxes_frames([obj_red_dropped, obj2_table], obs_ns=274_000_000),
+            config=TrackConfig(fast=False, clock_id="sim-clk", observation_ns=274_000_000, detect_intruders=False),
+            robot_state=RobotState(robot_id="A", effectors={"arm": EffectorState(pose_se3=T_a1)}),
+        )
+        assert any(e["kind"] == "mid_flight_drop" and e["entity_id"] == eid_red for e in r_true_drop.events), r_true_drop
+        snap_drop = sc.queries.snapshot()
+        assert snap_drop.robot_states["A"]["effectors"]["arm"]["held_entity_id"] is None
+        assert snap_drop.robot_states["B"]["effectors"]["arm"]["held_entity_id"] is None
+        assert snap_drop.entity_lifecycles[eid_red]["state"] == "post_release_settling"
+    finally:
+        client.close()
+        svc.shutdown()
+
+

@@ -36,6 +36,10 @@ class RGBDFrameInput:
     distortion_coeffs: tuple[float, ...] | Sequence[float] | None = None
     already_rectified: bool = False
     far_plane_is_free_space: bool = False
+    robot_surface_masks: Mapping[tuple[str, str], np.ndarray] | None = None
+    observation_id: str | None = None
+    sensor_clock_id: str | None = None
+    observation_ns: int | None = None
 
     def to_calibrated_frame(self) -> CalibratedRGBDFrame:
         return CalibratedRGBDFrame(
@@ -50,9 +54,13 @@ class RGBDFrameInput:
             mount=self.mount,
             valid_mask=self.valid_mask,
             exclude_mask=self.exclude_mask,
+            robot_surface_masks=self.robot_surface_masks,
             fovy_deg=self.fovy_deg,
             aspect=self.aspect,
             pose_source=self.pose_source,
+            observation_id=self.observation_id,
+            sensor_clock_id=self.sensor_clock_id,
+            observation_ns=self.observation_ns,
             far_plane_is_free_space=bool(self.far_plane_is_free_space),
         )
 
@@ -71,10 +79,14 @@ class RGBDFrameInput:
             aspect=cf.aspect,
             valid_mask=cf.valid_mask,
             exclude_mask=cf.exclude_mask,
+            robot_surface_masks=cf.robot_surface_masks,
             pose_source=cf.pose_source,
             distortion_coeffs=(),
             already_rectified=True,
             far_plane_is_free_space=bool(cf.far_plane_is_free_space),
+            observation_id=cf.observation_id,
+            sensor_clock_id=cf.sensor_clock_id,
+            observation_ns=cf.observation_ns,
         )
 
 
@@ -109,48 +121,17 @@ def _coerce_rectified_frame(fr: Any) -> RGBDFrameInput:
             distortion_coeffs=(),
             already_rectified=True,
             far_plane_is_free_space=bool(fr.far_plane_is_free_space),
+            observation_id=fr.observation_id,
+            sensor_clock_id=fr.sensor_clock_id,
+            observation_ns=fr.observation_ns,
         )
     return RGBDFrameInput.from_calibrated_frame(fr)
 
 
 
-@dataclass(frozen=True)
-class PlaneHint:
-    """Optional measured/calibrated support-plane prior in the scene frame.
-
-    Plane equation is ``n . p + offset_m = 0``. For a horizontal support plane at height
-    ``z = height_z_m`` with upward normal ``(0, 0, 1)``, supply ``height_z_m=z`` directly
-    and ``offset_m`` is computed automatically as ``-height_z_m``.
-    """
-
-    owner_id: str = "tabletop"
-    normal: tuple[float, float, float] = (0.0, 0.0, 1.0)
-    offset_m: float = 0.0  # n . p + offset_m = 0
-    rmse_m: float = 0.002
-    height_z_m: float | None = None
-
-    def __post_init__(self) -> None:
-        n = (float(self.normal[0]), float(self.normal[1]), float(self.normal[2]))
-        object.__setattr__(self, "normal", n)
-        if self.height_z_m is not None:
-            hz = float(self.height_z_m)
-            if not math.isfinite(hz):
-                raise ValueError("PlaneHint.height_z_m must be finite")
-            object.__setattr__(self, "height_z_m", hz)
-            # For n = (nx, ny, nz) passing through (0, 0, height_z_m): nz * height_z_m + offset_m = 0
-            nz = n[2] if abs(n[2]) > 1e-9 else 1.0
-            object.__setattr__(self, "offset_m", -nz * hz)
-        else:
-            off = float(self.offset_m)
-            object.__setattr__(self, "offset_m", off)
-            if abs(n[0]) < 1e-9 and abs(n[1]) < 1e-9 and abs(n[2]) > 1e-9:
-                object.__setattr__(self, "height_z_m", -off / n[2])
-
-    @classmethod
-    def horizontal(cls, height_z_m: float, *, owner_id: str = "tabletop", rmse_m: float = 0.002) -> PlaneHint:
-        """Construct a horizontal Z-up support plane at ``z = height_z_m`` without manual sign negation."""
-        return cls(owner_id=owner_id, normal=(0.0, 0.0, 1.0), height_z_m=float(height_z_m), rmse_m=float(rmse_m))
-
+# `PlaneHint` is a Layer-0 value type and lives in `evidencescene.protocol.requests`.
+# It is re-exported here for backward compatibility with existing runtime imports.
+from evidencescene.protocol.requests import PlaneHint  # noqa: E402,F401
 
 
 @dataclass(frozen=True)

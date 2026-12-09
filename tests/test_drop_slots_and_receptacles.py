@@ -19,7 +19,10 @@ from typing import Sequence
 from evidencescene.primitives import CalibratedRGBDFrame
 from evidencescene.spatial_relations.geometry import _points_in_polygon_and_edge_dist
 from evidencescene.spatial_runtime import Capsule3D, PlaneHint
-from evidencescene import CalibratedRGBDFrame, PlaneHint, SceneClient, SceneHTTPServer, SceneService
+from evidencescene import (
+    PlaneHint,
+    SceneClient,
+)
 from evidencescene.protocol import (
     DropSlotQueryParams,
     GripperSpec,
@@ -49,6 +52,8 @@ from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
 
 # --- Consolidated from test_v41_part_a_grasp_and_receptacles.py ---
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.server import SceneHTTPServer, SceneService
 
 def _look_at(cam_pos: tuple[float, float, float], target: tuple[float, float, float]) -> np.ndarray:
     c = np.asarray(cam_pos, dtype=np.float64)

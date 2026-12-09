@@ -18,15 +18,11 @@ import numpy as np
 import pytest
 
 from evidencescene import (
-    CalibratedRGBDFrame,
-    Capsule3D,
     EffectorSpec,
     EffectorState,
-    EntityMaskHint2D,
     GripperSpec,
     HoldEntity,
     IngestConfig,
-    OrientedBox3D,
     PlaneHint,
     PrismaticFixtureSpec,
     ReachCapabilitySpec,
@@ -35,11 +31,13 @@ from evidencescene import (
     RobotSpec,
     RobotState,
     SceneClient,
-    SceneService,
     SurfaceContinuityCheck,
     SweptPathQuery,
     WholeArmTrajectoryQuery,
 )
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.server import SceneService
+from evidencescene.volumetric import Capsule3D, EntityMaskHint2D, OrientedBox3D
 
 
 def _look_at_T_wc(

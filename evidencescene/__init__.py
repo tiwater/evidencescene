@@ -2,6 +2,17 @@
 
 Project Page: https://tiwater.github.io/evidencescene/
 Repository:   https://github.com/tiwater/evidencescene
+
+The package root exports **only** the thin-client SDK entrypoints and Layer-0 value,
+spec and receipt types. Every symbol below resolves to ``evidencescene.client`` or
+``evidencescene.protocol``, both of which are pure stdlib at import time, so
+``import evidencescene`` never pulls in a geometry kernel, a perception model or a
+server stack.
+
+Server entrypoints live in :mod:`evidencescene.server`. Numpy-backed geometric value
+types (``CalibratedRGBDFrame``, ``Capsule3D``, ``OrientedBox3D``, ...) are imported
+from their own subpackages rather than from the package root, because they are not
+Layer-0.
 """
 
 from __future__ import annotations
@@ -12,24 +23,13 @@ from typing import Any
 __version__ = "0.13.0"
 
 _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
-    # SDK entrypoints & service host
+    # Thin-client SDK entrypoints (pure stdlib: client -> protocol only)
     "SceneClient": ("evidencescene.client.scene_client", "SceneClient"),
     "SceneHandle": ("evidencescene.client.scene_client", "SceneHandle"),
     "SceneWriter": ("evidencescene.client.scene_client", "SceneWriter"),
     "SceneQueries": ("evidencescene.client.scene_client", "SceneQueries"),
     "SceneViewer": ("evidencescene.client.scene_client", "SceneViewer"),
     "SceneWatcher": ("evidencescene.client.scene_client", "SceneWatcher"),
-    "SceneService": ("evidencescene.service.scene_service", "SceneService"),
-    "SceneHTTPServer": ("evidencescene.service.http_server", "SceneHTTPServer"),
-    # Core sensor & geometric value types
-    "CalibratedRGBDFrame": ("evidencescene.primitives.calibrated_frame", "CalibratedRGBDFrame"),
-    "Capsule3D": ("evidencescene.volumetric", "Capsule3D"),
-    "ContactObservationInput": ("evidencescene.contact_verification", "ContactObservationInput"),
-    "EntityMaskHint2D": ("evidencescene.volumetric", "EntityMaskHint2D"),
-    "EntityObservationHint": ("evidencescene.spatial_runtime", "EntityObservationHint"),
-    "OrientedBox3D": ("evidencescene.volumetric", "OrientedBox3D"),
-    "PlaneHint": ("evidencescene.spatial_runtime", "PlaneHint"),
-    "PrecisionFeature3D": ("evidencescene.volumetric", "PrecisionFeature3D"),
     # Layer-0 protocol types, constants & errors
     "PROTOCOL_VERSION": ("evidencescene.protocol.types", "PROTOCOL_VERSION"),
     "CONTACT_MODES": ("evidencescene.protocol.requests", "CONTACT_MODES"),
@@ -48,6 +48,7 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "UNSET": ("evidencescene.protocol.robot", "UNSET"),
     "RobotSpec": ("evidencescene.protocol.robot", "RobotSpec"),
     "EffectorSpec": ("evidencescene.protocol.robot", "EffectorSpec"),
+    "ParallelJawPadCalibration": ("evidencescene.protocol.robot", "ParallelJawPadCalibration"),
     "RobotState": ("evidencescene.protocol.robot", "RobotState"),
     "EffectorState": ("evidencescene.protocol.robot", "EffectorState"),
     "GripperSpec": ("evidencescene.protocol.robot", "GripperSpec"),
@@ -55,6 +56,7 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     # Layer-0 write & scene parameter specs
     "IngestConfig": ("evidencescene.protocol.requests", "IngestConfig"),
     "TrackConfig": ("evidencescene.protocol.requests", "TrackConfig"),
+    "PlaneHint": ("evidencescene.protocol.requests", "PlaneHint"),
     "HoldEntity": ("evidencescene.protocol.requests", "HoldEntity"),
     "ReleaseEntity": ("evidencescene.protocol.requests", "ReleaseEntity"),
     "RelocateEntity": ("evidencescene.protocol.requests", "RelocateEntity"),
@@ -76,6 +78,7 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "VerificationCheck": ("evidencescene.protocol.queries", "VerificationCheck"),
     "PrecisionQuery": ("evidencescene.protocol.queries", "PrecisionQuery"),
     "SweptPathQuery": ("evidencescene.protocol.queries", "SweptPathQuery"),
+    "ContactCandidateBinding": ("evidencescene.protocol.queries", "ContactCandidateBinding"),
     "CorridorQuery": ("evidencescene.protocol.queries", "CorridorQuery"),
     "ToolTipQuery": ("evidencescene.protocol.queries", "ToolTipQuery"),
     "WholeArmTrajectoryQuery": ("evidencescene.protocol.queries", "WholeArmTrajectoryQuery"),
@@ -119,6 +122,12 @@ def __getattr__(name: str) -> Any:
         value = getattr(importlib.import_module(mod_name), attr_name)
         globals()[name] = value
         return value
+    if name in ("SceneService", "SceneHTTPServer"):
+        raise AttributeError(
+            f"module 'evidencescene' no longer exports {name!r}; server entrypoints moved to "
+            "'evidencescene.server' to keep the package root Layer-0 pure. "
+            "Use `from evidencescene.server import SceneService`."
+        )
     raise AttributeError(f"module 'evidencescene' has no attribute {name!r}")
 
 

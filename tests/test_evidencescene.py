@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 import evidencescene
 from evidencescene.observability.shadow_pose_adapter import (
@@ -24,18 +25,28 @@ from evidencescene.tracking.object_centric_observation_session import (
 def test_package_exports_and_version() -> None:
     assert evidencescene.__version__ == "0.13.0"
     assert tuple(int(p) for p in evidencescene.__version__.split(".")[:2]) == (0, 13)
-    # Public SDK & geometric value types are directly importable from top-level evidencescene
+    # The package root exposes the thin-client SDK and Layer-0 types only.
     assert evidencescene.SceneClient is not None
-    assert evidencescene.SceneService is not None
-    assert evidencescene.CalibratedRGBDFrame is not None
-    assert evidencescene.Capsule3D is not None
-    assert evidencescene.EntityMaskHint2D is not None
-    assert evidencescene.OrientedBox3D is not None
     assert evidencescene.PlaneHint is not None
     assert evidencescene.IngestConfig is not None
     assert evidencescene.GripperSpec is not None
     assert evidencescene.IngestReceipt is not None
     assert evidencescene.ContactProposalsReceipt is not None
+    # Server entrypoints live in `evidencescene.server`, NOT the package root: a
+    # controller that only needs the thin client must not import a service host.
+    for server_sym in ("SceneService", "SceneHTTPServer"):
+        assert server_sym not in evidencescene.__all__
+        with pytest.raises(AttributeError):
+            getattr(evidencescene, server_sym)
+    from evidencescene.server import SceneHTTPServer, SceneService
+
+    assert SceneService is not None and SceneHTTPServer is not None
+    # Numpy-backed geometric value types are imported from their own subpackages.
+    from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+    from evidencescene.volumetric import Capsule3D, EntityMaskHint2D, OrientedBox3D
+
+    assert CalibratedRGBDFrame is not None
+    assert Capsule3D is not None and EntityMaskHint2D is not None and OrientedBox3D is not None
     # Internal packages are NOT polluted into top-level __all__
     for internal_pkg in ("observability", "teleop", "datasets", "metrics", "spatial_runtime", "spatial_state"):
         assert internal_pkg not in evidencescene.__all__

@@ -10,14 +10,12 @@ import pytest
 from scipy import ndimage
 
 from evidencescene import (
-    CalibratedRGBDFrame,
     GripperSpec,
     IngestConfig,
     InvalidRequestError,
     PlaneHint,
     ReachCapabilitySpec,
     SceneClient,
-    SceneService,
     TrackConfig,
 )
 from evidencescene.affordance import (
@@ -28,6 +26,8 @@ from evidencescene.affordance import (
 )
 from evidencescene.spatial_relations import CalibratedCameraObservation, reconstruct_entity_geometry_from_rgbd
 from evidencescene.volumetric import EntityMaskHint2D
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.server import SceneService
 
 
 # --- Consolidated from test_v41_part_a_grasp_and_receptacles.py ---
@@ -2012,6 +2012,25 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
         ys_m, xs_m = np.nonzero(m_mug["mug"])
         sc_mug.writer.bind_entity("pink_cup", camera_id="head", pixel_uv=(int(np.median(xs_m)), int(np.median(ys_m))))
 
+        silhouette = sc_mug.queries.propose_contacts("pink_cup", contact_mode="handle_wrap")
+        assert silhouette.status == "unknown" and not silhouette.candidates
+        # Opposing camera returns observe the two pad faces of the narrow rectangular handle.
+        frames = [f_mug]
+        masks = {"head": m_mug["mug"] | m_mug["handle"]}
+        for cid, y in (("front", -.35), ("rear", .35)):
+            frm, ms = _v48_intent_canonicalizer_render_scene(
+                cid, cam_pos=(.055, y, .09), target=(.055, 0., .063), boxes=[handle_box],
+                cylinders=[((0., 0.), .030, .040, 0., .088, (225,110,165), "mug")],
+                observation_ns=2_000_000,
+            )
+            frames.append(frm)
+            masks[cid] = ms["mug"] | ms["handle"]
+        from evidencescene.volumetric import EntityMaskHint2D
+        sc_mug.writer.ingest_frames(frames, config=IngestConfig(stride=1, enable_entity_graph=True),
+            plane_hint=PlaneHint.horizontal(0.), mask_hints=[
+                EntityMaskHint2D(camera_id=cid, mask_bool_hw=mask, entity_id_hint="pink_cup",
+                                 concept_label="vessel", observed_instance_mask=True)
+                for cid, mask in masks.items()])
         ver_h = sc_mug.queries.propose_contacts("pink_cup", contact_mode="handle_wrap")
         assert ver_h.status == "ready", ver_h
         assert ver_h.contact_mode == "handle_wrap"
@@ -3375,4 +3394,141 @@ def test_overhang_horizontal_side_approach_and_handle_side_radial_es_oun() -> No
         svc.shutdown()
 
 
+def test_handle_wrap_and_keep_upright_horizontal_side_grasp_respects_max_tilt_rad() -> None:
+    """Regression from realman-midair-pour-v3:
+    1. Horizontal side grasps under `handle_wrap` / `keep_upright=True` measure tilt from horizontal (`abs(asin(az))`),
+       so tight `max_tilt_rad=0.08` preserves level side approaches instead of treating them as 90-deg top-down tilts.
+    2. When `max_tilt_rad` eliminates all surviving jaw-feasible proposals (e.g., `contact_mode='auto', keep_upright=False`),
+       the verdict honestly reports `decision='blocked', reason='all_grasp_proposals_filtered_by_max_tilt_rad'`
+       with `ungraspable_exceeds_jaw_width=False` instead of misreporting jaw-width overflow.
+    """
+    from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 
+    svc, _client, sc = open_in_process_scene("es_side_tilt_upright")
+    try:
+        overhang_boxes = [
+            {"id": "carafe_like", "bounds": (-0.028, 0.028, -0.028, 0.028, 0.0, 0.110), "rgb": (210, 155, 95)},
+            {"id": "dripper_overhang", "bounds": (-0.10, 0.10, -0.10, 0.10, 0.135, 0.210), "rgb": (60, 65, 72)},
+        ]
+        f_front, m_front = render_box_scene_rgbd(
+            camera_id="cam_front", cam_pos=(0.0, -0.45, 0.12), target=(0.0, 0.0, 0.06),
+            boxes=overhang_boxes, width=220, height=180, fx=240.0, fy=240.0, observation_ns=1_000_000_000,
+        )
+        f_side, m_side = render_box_scene_rgbd(
+            camera_id="cam_side", cam_pos=(0.45, -0.18, 0.12), target=(0.0, 0.0, 0.06),
+            boxes=overhang_boxes, width=220, height=180, fx=240.0, fy=240.0, observation_ns=1_000_000_000,
+        )
+        sc.writer.ingest_frames(
+            [f_front, f_side],
+            config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
+            plane_hint=PlaneHint.horizontal(0.0),
+            mask_hints=[
+                EntityMaskHint2D(camera_id="cam_front", mask_bool_hw=m_front["carafe_like"], entity_id_hint="carafe_like", concept_label="vessel", observed_instance_mask=True),
+                EntityMaskHint2D(camera_id="cam_side", mask_bool_hw=m_side["carafe_like"], entity_id_hint="carafe_like", concept_label="vessel", observed_instance_mask=True),
+            ],
+        )
+
+        # A plain cuboid below an overhang has no observed handle.
+        handle = sc.queries.propose_contacts("carafe_like", contact_mode="handle_wrap", keep_upright=True)
+        assert not handle.candidates
+        assert handle.metrics.get("used_entity_mask") is True, handle
+        assert handle.status == "unknown" and handle.reobservation_hint
+
+        # Body contact preserves the horizontal approach under the same tilt constraint.
+        res_ok = sc.queries.propose_contacts(
+            "carafe_like",
+            contact_mode="antipodal",
+            keep_upright=True,
+            max_tilt_rad=0.08,
+            gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012),
+        )
+        assert res_ok.status == "ready" and len(res_ok.candidates) >= 1, res_ok
+        assert abs(float(res_ok.best_candidate["approach_axis_xyz"][2])) <= 0.08 + 1e-4
+        corridors = set()
+        for candidate in res_ok.candidates:
+            approach = candidate["approach_clearance"]
+            assert approach["candidate_id"] == candidate["candidate_id"]
+            measured = np.subtract(approach["target_xyz_m"], approach["start_xyz_m"])
+            planned = np.subtract(candidate["grasp_xyz_m"], candidate["pregrasp_xyz_m"])
+            assert np.dot(measured, planned) > .99 * np.linalg.norm(measured) * np.linalg.norm(planned)
+            corridors.add(tuple(approach["start_xyz_m"]))
+        assert len(corridors) > 1
+        opening = res_ok.best_candidate
+        assert opening["required_jaw_width_m"] == pytest.approx(opening["measured_contact_span_m"] + .008)
+        assert opening["preferred_open_jaw_width_m"] == pytest.approx(opening["measured_contact_span_m"] + .014)
+        assert opening["suggested_open_jaw_width_m"] == pytest.approx(min(.09, opening["preferred_open_jaw_width_m"]))
+
+
+        # Negative control: auto + keep_upright=False + max_tilt_rad=0.08 enforces top-down tilt and reports honest reason
+        res_filt = sc.queries.propose_contacts(
+            "carafe_like",
+            contact_mode="auto",
+            keep_upright=False,
+            max_tilt_rad=0.08,
+            gripper_override=GripperSpec(max_jaw_width_m=0.090, finger_thickness_m=0.012),
+        )
+        assert res_filt.status == "blocked", res_filt
+        assert res_filt.reason == "all_grasp_proposals_filtered_by_max_tilt_rad", res_filt
+        assert res_filt.ungraspable_exceeds_jaw_width is False
+        assert int((res_filt.metrics or {}).get("rejected_max_tilt_rad", 0)) >= 1
+    finally:
+        svc.shutdown()
+
+
+def test_occluded_back_vessel_directional_protruding_handle_detection() -> None:
+    """`sira-zzc`: partially back-occluded carafe/vessel detects narrow protruding handle lobe (-X) while rejecting bare cylinders & boxes."""
+    from evidencescene.affordance.parts import detect_protruding_handle_geometry
+
+    pitch = 0.003
+    gx0, gy0 = 0.44, 0.14
+    nx, ny = 70, 70
+    xs = gx0 + (np.arange(nx)[:, None] + 0.5) * pitch
+    ys = gy0 + (np.arange(ny)[None, :] + 0.5) * pitch
+
+    # 1. Back-occluded vessel body (x in [0.515, 0.585], diameter 110mm) + protruding -X handle (x in [0.474, 0.515], width 20mm)
+    cx_b, cy_b = 0.568, 0.240
+    body = ((xs - cx_b) ** 2 + (ys - cy_b) ** 2 <= 0.055 ** 2) & (xs <= 0.585)
+    handle = (xs >= 0.474) & (xs <= 0.518) & (np.abs(ys - 0.258) <= 0.010)
+    mask_carafe = body | handle
+    zmax_carafe = np.where(mask_carafe, 1.025, 0.861)
+    h_res = detect_protruding_handle_geometry(
+        zmax_carafe, mask_carafe, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=0.861,
+    )
+    assert h_res is not None and h_res.is_detected is True, h_res
+    assert h_res.handle_direction_xy[0] < -0.9 and abs(h_res.handle_direction_xy[1]) < 0.25
+    assert abs(h_res.handle_center_xyz_m[0] - 0.484) < 0.012
+    assert abs(h_res.handle_center_xyz_m[1] - 0.258) < 0.010
+    assert h_res.handle_width_m <= 0.036
+
+    # 2. Negative control A: bare small cup/cylinder (diameter 66mm, no handle) -> is_detected=False
+    mask_cup = ((xs - 0.525) ** 2 + (ys - 0.240) ** 2 <= 0.033 ** 2)
+    h_cup = detect_protruding_handle_geometry(
+        np.where(mask_cup, 1.02, 0.861), mask_cup, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=0.861,
+    )
+    assert h_cup is None or h_cup.is_detected is False, h_cup
+
+    # 3. Negative control B: symmetric rectangular box (110mm x 110mm) -> is_detected=False
+    mask_box = (np.abs(xs - 0.540) <= 0.055) & (np.abs(ys - 0.240) <= 0.055)
+    h_box = detect_protruding_handle_geometry(
+        np.where(mask_box, 1.02, 0.861), mask_box, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=0.861,
+    )
+    assert h_box is None or h_box.is_detected is False, h_box
+
+
+
+
+
+
+
+def test_sparse_convex_cube_corner_is_not_a_protruding_handle():
+    from evidencescene.affordance.parts import detect_protruding_handle_geometry
+
+    x, y = np.indices((43, 43))
+    square = (x >= 1) & (x <= 41) & (y >= 1) & (y <= 41)
+    # A 12 cm square with fewer measured cells along one edge.
+    samples = np.random.default_rng(17).random(square.shape) < (0.2 + 0.4 * x / 42)
+    measured = square & samples
+    feature = detect_protruding_handle_geometry(
+        np.where(measured, 0.12, 0), measured, gx0=0, gy0=0, pitch_m=0.003, support_plane_z_m=0,
+    )
+    assert feature is None or not feature.is_detected

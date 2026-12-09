@@ -26,11 +26,9 @@ from evidencescene.spatial_runtime import PlaneHint
 import math
 from typing import Any
 from evidencescene import (
-    CalibratedRGBDFrame,
     IngestConfig,
     PlaneHint,
     SceneClient,
-    SceneService,
 )
 from evidencescene.volumetric import EntityMaskHint2D
 from evidencescene.perception.sam3_segmenter import (
@@ -44,6 +42,8 @@ from evidencescene.protocol.robot import ReachCapabilitySpec
 
 # --- Consolidated from test_perception_sam3_and_fast_stereo.py ---
 
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.server import SceneService
 def test_prepare_stereo_pair_imagenet_handles_ir_grayscale_and_pad32() -> None:
     """Grayscale RealSense IR stereo and non-multiple-of-32 shapes normalize and pad cleanly."""
     left_ir = np.full((100, 150), 128, dtype=np.uint8)
@@ -680,6 +680,7 @@ def test_v4110_es_b6w_segment_concepts_default_honest_and_box_refinement() -> No
 
     hints = res_ext.to_mask_hints("cam0")
     assert len(hints) == 2
+    assert {hm.concept_label for hm in hints} == set(by_lbl)
     assert all(isinstance(hm, EntityMaskHint2D) and hm.camera_id == "cam0" for hm in hints)
 
     res_strict = seg.segment_concepts(
@@ -791,3 +792,154 @@ def test_multiview_3d_consensus_promotes_corroborated_subthreshold_and_blocks_si
     assert fuse_multiview_concept_mask_hints([f0, f1], {"cam_a": seg_disjoint_a, "cam_b": seg_disjoint_b}) == []
 
 
+
+
+def test_static_cross_view_crop_uses_peer_rgb_and_symmetric_depth_evidence():
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from evidencescene.perception.sam3_segmenter import _reobserve_single_view_labels
+    from evidencescene.volumetric import EntityMaskHint2D
+
+    rgb = np.zeros((144,144,3), np.uint8)
+    rgb[62:82,66:80,0] = 255
+    base = CalibratedRGBDFrame("a", rgb_u8=rgb, depth_m=np.full((144,144), .5, np.float32),
+        intrinsics_3x3=np.array([[100.,0.,72.],[0.,100.,72.],[0.,0.,1.]]), world_from_camera_4x4=np.eye(4),
+        observation_ns=42, sensor_clock_id="capture")
+    pose = np.eye(4)
+    pose[0,3] = .03
+    peer = replace(base, camera_id="b", world_from_camera_4x4=pose, rgb_u8=np.roll(rgb,-6,axis=1))
+    hint = EntityMaskHint2D("a", mask_bool_hw=rgb[...,0]>0, concept_label="part", entity_id_hint="part",
+                            observed_instance_mask=True)
+    def detect(crop, label, threshold):
+        assert label == "part" and threshold == .35
+        return SimpleNamespace(detections=[SimpleNamespace(mask_bool_hw=crop[...,0]>0, score=.8)])
+
+    def observe(frame, detector=detect):
+        return _reobserve_single_view_labels({"a":base,"b":frame}, [hint], detector, .35)
+    recovered = observe(peer)
+    assert len(recovered) == 1 and np.array_equal(recovered[0].mask_bool_hw, peer.rgb_u8[...,0]>0)
+    assert recovered[0].mask_derivation == "projected_text_crop" and not recovered[0].observed_instance_mask
+    assert not observe(replace(peer, rgb_u8=np.roll(peer.rgb_u8,30,axis=1)))
+    assert not observe(replace(peer, observation_ns=43))
+    assert not observe(replace(peer, depth_m=peer.depth_m-.02))
+    assert not observe(replace(peer, rgb_u8=np.full_like(rgb,255)))  # Surrounding surface swallowed by mask.
+
+
+def test_nested_same_label_needs_two_distinct_peer_detections_of_shared_surface():
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from evidencescene.perception.sam3_segmenter import (
+        ConceptDetection, MultiConceptSegmentationResult, fuse_multiview_concept_mask_hints,
+    )
+
+    core = np.zeros((160, 160), bool)
+    core[67:80, 68:82] = True
+    outer = core.copy()
+    outer[67:80, 82:90] = True
+    scene = CalibratedRGBDFrame("anchor", rgb_u8=np.zeros((160, 160, 3), np.uint8),
+        depth_m=np.full((160, 160), .5, np.float32), intrinsics_3x3=np.array([[100.,0,80],[0,100.,80],[0,0,1.]]),
+        world_from_camera_4x4=np.eye(4), observation_ns=100, sensor_clock_id="rig")
+    def peer(name, dx, observed):
+        rgb = scene.rgb_u8.copy()
+        rgb[..., 0] = np.roll(observed, -dx, axis=1)
+        pose = np.eye(4)
+        pose[0, 3] = dx / 200.
+        return replace(scene, camera_id=name, rgb_u8=rgb, world_from_camera_4x4=pose)
+
+    def fuse(small=core, large=outer, small_label='object', views=None, anchor=scene):
+        views = views if views is not None else [peer("left", -8, large), peer("right", 8, large)]
+        detections = tuple(ConceptDetection(lbl, .80, (60,60,95,95), mask)
+                           for lbl,mask in [('object',large),(small_label,small)])
+        result = MultiConceptSegmentationResult(('object',), 160, 160, detections, (), .1, 'fixture')
+        results = {v.camera_id:replace(result,detections=()) for v in views}
+        results['anchor'] = result
+        def detect(rgb, label, threshold):
+            return SimpleNamespace(detections=[SimpleNamespace(mask_bool_hw=rgb[...,0]>0, score=.9)])
+        hints = fuse_multiview_concept_mask_hints([anchor,*views], results, segment_text=detect)
+        return [h for h in hints if h.camera_id=='anchor']
+
+    accepted = fuse()
+    assert len(accepted) == 1 and np.array_equal(accepted[0].mask_bool_hw, core)
+    assert len(fuse(small_label='component')) == 2
+    assert len(fuse(small=np.roll(core, 19, axis=1))) == 2
+    assert len(fuse(views=[peer('left', -8, core),peer('right',8,core)])) == 2
+    assert len(fuse(views=[peer('left', -8, outer),peer('duplicate',-8,outer)])) == 2
+    conflicting = replace(peer('right', 8, outer), depth_m=scene.depth_m-.02)
+    assert len(fuse(views=[peer('left', -8, outer), conflicting])) == 2
+    disconnected = core | np.roll(core, 27, axis=1)
+    assert len(fuse(large=disconnected)) == 2
+
+    def depth_seam(frame, shift):
+        depth = frame.depth_m.copy()
+        depth[np.roll(outer & ~core, -shift, axis=1)] += .025
+        return replace(frame, depth_m=depth)
+    layered = [depth_seam(peer("left", -8, outer), -8), depth_seam(peer("right", 8, outer), 8)]
+    assert len(fuse(views=layered, anchor=depth_seam(scene, 0))) == 2
+
+
+def test_part_observer_requires_calibrated_parent_body_support_in_distinct_views():
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from evidencescene.perception.part_observations import ObservedPartResolver
+    from evidencescene.perception.sam3_segmenter import ConceptDetection
+    from evidencescene.spatial_relations.camera import CalibratedCameraObservation
+    from evidencescene.spatial_state import SceneCursor
+
+    parent = np.zeros((144, 144), bool)
+    parent[51:88, 52:79] = True
+    child = np.zeros_like(parent)
+    child[66:74, 76:96] = True
+
+    def resolver_result(mode):
+        class Detector:
+            def segment_text(self, rgb, label, threshold=0.35):
+                footprint = (
+                    rgb[..., 0] > 0 if label == "vessel handle" else rgb[..., 1] > 0
+                )
+                if not footprint.any():
+                    return SimpleNamespace(detections=[])
+                return SimpleNamespace(
+                    detections=[ConceptDetection(label, 0.9, (0, 0, 1, 1), footprint)]
+                )
+
+        views = {}
+        for cid, shift in (("A", 0), ("B", 6)):
+            T = np.eye(4)
+            T[0, 3] = shift / 200.0
+            observed_parent = parent if mode == "unrelated" else parent | child
+            rgb = np.zeros((144, 144, 3), np.uint8)
+            rgb[..., 0] = np.roll(child, -shift, axis=1)
+            rgb[..., 1] = np.roll(observed_parent, -shift, axis=1)
+            frame = CalibratedRGBDFrame(
+                cid,
+                rgb_u8=rgb,
+                depth_m=np.full(parent.shape, 0.5, np.float32),
+                intrinsics_3x3=np.array(
+                    [[100.0, 0, 72.0], [0, 100.0, 72.0], [0, 0, 1.0]]
+                ),
+                world_from_camera_4x4=T,
+                observation_ns=101 if mode == "stale" and cid == "B" else 100,
+                sensor_clock_id="rig",
+            )
+            view = CalibratedCameraObservation.from_calibrated_frame(frame)
+            views[cid] = replace(
+                view, observed_entity_masks={"parent": np.roll(parent, -shift, axis=1)}
+            )
+        states = {"parent": SimpleNamespace(concept_label="vessel")}
+        if mode == "duplicate":
+            states["another"] = SimpleNamespace(concept_label="vessel")
+        rec = SimpleNamespace(
+            views=views,
+            snapshot=SimpleNamespace(entity_states_3d=states),
+            cursor=SceneCursor("parts", 1, 4),
+        )
+        return ObservedPartResolver(Detector())(rec, "parent", "handle")
+
+    masks, evidence = resolver_result("attached")
+    assert set(masks) == {"A", "B"}, evidence
+    assert (
+        evidence["part_parent_id"] == "parent"
+        and evidence["part_observation_cursor"]["revision"] == 4
+    )
+    for control in ("unrelated", "duplicate", "stale"):
+        assert not resolver_result(control)[0], control

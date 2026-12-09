@@ -802,7 +802,9 @@ def test_approach_corridor_clearance_clear_blocked_and_unobserved():
         (-0.20, 0.0, 0.20), (0.20, 0.0, 0.20), cursor=r_clear, corridor_radius_m=0.02, step_m=0.04
     )
     assert res_clear.decision == "clear", res_clear
-    assert res_clear.max_safe_distance_m == pytest.approx(0.40, abs=1e-3)
+    assert res_clear.requested_distance_m == pytest.approx(.40)
+    assert res_clear.max_safe_distance_m == pytest.approx(.36)
+    assert res_clear.metrics["unsampled_terminal_distance_m"] == pytest.approx(.04)
 
     # Place tall obstacle pillar at x=0.0, y=0.0, z in [0, 0.30] blocking corridor midway!
     pillar = ((-0.04, 0.04, -0.04, 0.04, 0.0, 0.30), (150, 90, 40))
@@ -822,6 +824,9 @@ def test_approach_corridor_clearance_clear_blocked_and_unobserved():
     )
     assert res_blocked.decision == "blocked", res_blocked
     assert res_blocked.first_obstacle_xyz_m is not None
+    witness = res_blocked.metrics["first_blocking_surface"]
+    assert np.allclose(res_blocked.first_obstacle_xyz_m, v_blocked.backproject_pixel(*witness["pixel_xy"]))
+    assert not np.allclose(res_blocked.first_obstacle_xyz_m,res_blocked.metrics["first_blocking_sample"]["xyz_m"])
     assert 0.08 <= res_blocked.max_safe_distance_m <= 0.16
 
     # Missing depth over corridor -> explicitly unknown with ReobservationHint!
@@ -839,3 +844,64 @@ def test_approach_corridor_clearance_clear_blocked_and_unobserved():
     r_missing = ev.ingest_observations({"head": v_missing})
     res_missing = ev.assess_approach_clearance((-0.20, 0.0, 0.20), (0.20, 0.0, 0.20), cursor=r_missing)
     assert res_missing.decision == "unknown" and res_missing.reobservation_hint is not None
+
+
+@pytest.mark.parametrize("explicit_bind", [True, False])
+def test_two_cursor_retention_requires_observed_motion_of_bound_patch(explicit_bind):
+    from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+    from evidencescene.server import SceneService
+    from evidencescene import (
+        EffectorState,
+        GraspRetentionCheck,
+        RobotState,
+        SceneClient,
+    )
+
+    scene = SceneClient.in_process(SceneService()).open_scene("observed_motion")
+    texture = np.random.default_rng(340).integers(30, 220, (9, 9, 3), dtype=np.uint8)
+    camera = np.diag([1., -1., -1., 1.])
+    camera[2, 3] = .65
+    K = np.array([[100., 0., 40.], [0., 100., 30.], [0., 0., 1.]])
+    def ingest(tick, target_u, eff_u, *, duplicate=False, mask=False, jaw_only=False, claimed_hold=False, pose_observed=True):
+        depth = np.full((60, 80), .65, dtype=np.float32)
+        rgb = np.zeros((60, 80, 3), dtype=np.uint8)
+        excluded = np.zeros((60, 80), dtype=bool)
+        for u in [target_u, 65 if duplicate else None]:
+            if u is None:
+                continue
+            depth[21:40, u-9:u+10] = .50
+            rgb[26:35, u-4:u+5] = texture
+            if mask:
+                excluded[26:35, u-4:u+5] = True
+        frame = CalibratedRGBDFrame(camera_id="fixed", rgb_u8=rgb, depth_m=depth,
+            intrinsics_3x3=K, world_from_camera_4x4=camera, exclude_mask=excluded,
+            observation_id=f"capture-{tick}", observation_ns=tick, sensor_clock_id="rig")
+        pose = np.eye(4)
+        pose[:3, 3] = [(eff_u-40)*.005, 0., .16]
+        eff = EffectorState(jaw_width_m=.03) if jaw_only else EffectorState(pose_se3=pose, pose_observed=pose_observed)
+        if claimed_hold:
+            eff = EffectorState(pose_se3=pose, held_entity_id="part")
+        robot = RobotState(effectors={"tool": eff}, timestamp_ns=tick, clock_id="rig")
+        from evidencescene.volumetric import EntityMaskHint2D
+        hints = [] if target_u is None or explicit_bind else [
+            EntityMaskHint2D("fixed", mask_bool_hw=depth < .55, entity_id_hint="part", concept_label="part",
+                             observed_instance_mask=True)
+        ]
+        return scene.writer.ingest_frames([frame], robot_state=robot, mask_hints=hints).cursor
+    ingest(100, None, 32)
+    baseline = ingest(200, 32, 32)
+    if explicit_bind:
+        baseline = scene.writer.bind_entity("part", "fixed", (32, 30)).cursor
+    query = GraspRetentionCheck(entity_id="part", reference_id="tool", compare_against_cursor=baseline,
+                                require_observed_comotion=True)
+    for after, expected in [
+        (ingest(300, 40, 40), "yes"),
+        (ingest(400, 32, 40), "no"),
+        (ingest(500, 32, 32), "unknown"),
+        (ingest(600, 40, 40, duplicate=True), "unknown"),
+        (ingest(700, 40, 40, mask=True, claimed_hold=True), "unknown"),
+        (ingest(800, 40, 40, jaw_only=True), "unknown"),
+        (ingest(900, 40, 40, pose_observed=False), "unknown"),
+    ]:
+        result = scene.queries.verify(query, at_cursor=after, effector_id="tool")
+        assert result.status == expected, result.to_dict()

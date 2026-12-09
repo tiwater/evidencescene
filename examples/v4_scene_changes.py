@@ -5,7 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
-from evidencescene import CalibratedRGBDFrame, SceneClient, SceneService
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.server import SceneService
+from evidencescene import SceneClient
 
 
 def tabletop_frame(left_px, color=(210, 60, 30), height_m=0.04, *, observation_ns=0):
