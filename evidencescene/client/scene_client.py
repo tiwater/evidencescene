@@ -51,6 +51,7 @@ from evidencescene.protocol.receipts import (
 )
 from evidencescene.protocol.requests import (
     CONTACT_MODES,
+    ArticulationQueryParams,
     ContactProposalParams,
     DropSlotQueryParams,
     EntityUpdateSpec,
@@ -693,39 +694,33 @@ class SceneQueries:
     def query_articulation(
         self,
         fixture_id: str,
+        params: ArticulationQueryParams | None = None,
         *,
-        kind: str = "auto",
-        hinge_xyz_m: Sequence[float] | None = None,
-        axis_xyz: Sequence[float] | None = None,
-        before_cursor: SceneCursor | Mapping[str, Any] | None = None,
-        closed_threshold_rad: float = 0.14,
-        open_threshold_rad: float = 0.45,
-        max_opening_angle_rad: float = 2.4,
-        closed_threshold_m: float = 0.025,
-        open_threshold_m: float = 0.080,
-        max_travel_m: float = 0.45,
-        camera_ids: Sequence[str] | None = None,
-        robot_id: str = "default",
         at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> ArticulationReceipt:
-        """Read-only articulation query (revolute or prismatic) from registered baselines or stateless 3D state."""
+        """Read-only articulation query (revolute or prismatic) from registered baselines or stateless 3D state.
+
+        Parameters live in the closed :class:`ArticulationQueryParams` spec; this used to be
+        a 13-parameter flat keyword-only signature with six bare numeric thresholds.
+        """
+        q = params if params is not None else ArticulationQueryParams()
         raw = self._call(
             "query_articulation",
             {
                 "fixture_id": str(fixture_id),
-                "kind": str(kind),
-                "hinge_xyz_m": [float(v) for v in hinge_xyz_m] if hinge_xyz_m is not None else None,
-                "axis_xyz": [float(v) for v in axis_xyz] if axis_xyz is not None else None,
-                "before_cursor": _cursor_opt(before_cursor, default_scene_id=self._scene_id),
-                "closed_threshold_rad": float(closed_threshold_rad),
-                "open_threshold_rad": float(open_threshold_rad),
-                "max_opening_angle_rad": float(max_opening_angle_rad),
-                "closed_threshold_m": float(closed_threshold_m),
-                "open_threshold_m": float(open_threshold_m),
-                "max_travel_m": float(max_travel_m),
-                "camera_ids": list(camera_ids) if camera_ids is not None else None,
-                "robot_id": str(robot_id),
+                "kind": str(q.kind),
+                "hinge_xyz_m": [float(v) for v in q.hinge_xyz_m] if q.hinge_xyz_m is not None else None,
+                "axis_xyz": [float(v) for v in q.axis_xyz] if q.axis_xyz is not None else None,
+                "before_cursor": _cursor_opt(q.before_cursor, default_scene_id=self._scene_id),
+                "closed_threshold_rad": float(q.closed_threshold_rad),
+                "open_threshold_rad": float(q.open_threshold_rad),
+                "max_opening_angle_rad": float(q.max_opening_angle_rad),
+                "closed_threshold_m": float(q.closed_threshold_m),
+                "open_threshold_m": float(q.open_threshold_m),
+                "max_travel_m": float(q.max_travel_m),
+                "camera_ids": list(q.camera_ids) if q.camera_ids is not None else None,
+                "robot_id": str(q.robot_id),
                 "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
                 "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
             },

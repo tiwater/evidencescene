@@ -1187,7 +1187,74 @@ class ContactProposalParams:
 
 
 
+@dataclass(frozen=True)
+class ArticulationQueryParams:
+    """Layer-0 spec for ``SceneQueries.query_articulation``.
+
+    ``query_articulation`` used to take 13 flat keyword-only parameters, six of them bare
+    numeric thresholds. Cursor arguments ``at_cursor`` / ``expected_cursor`` stay on the
+    method (MVCC envelope); ``before_cursor`` is a domain cursor -- the prior observation
+    the articulation is measured against -- so it belongs here.
+    """
+
+    kind: str = "auto"
+    hinge_xyz_m: tuple[float, float, float] | None = None
+    axis_xyz: tuple[float, float, float] | None = None
+    before_cursor: Any = None
+    closed_threshold_rad: float = 0.14
+    open_threshold_rad: float = 0.45
+    max_opening_angle_rad: float = 2.4
+    closed_threshold_m: float = 0.025
+    open_threshold_m: float = 0.080
+    max_travel_m: float = 0.45
+    camera_ids: tuple[str, ...] | None = None
+    robot_id: str = "default"
+
+    def __post_init__(self) -> None:
+        if self.hinge_xyz_m is not None:
+            object.__setattr__(self, "hinge_xyz_m", _opt_xyz(self.hinge_xyz_m))
+        if self.axis_xyz is not None:
+            object.__setattr__(self, "axis_xyz", _opt_xyz(self.axis_xyz))
+        if self.camera_ids is not None:
+            object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "kind": str(self.kind),
+            "hinge_xyz_m": list(self.hinge_xyz_m) if self.hinge_xyz_m is not None else None,
+            "axis_xyz": list(self.axis_xyz) if self.axis_xyz is not None else None,
+            "before_cursor": self.before_cursor,
+            "closed_threshold_rad": float(self.closed_threshold_rad),
+            "open_threshold_rad": float(self.open_threshold_rad),
+            "max_opening_angle_rad": float(self.max_opening_angle_rad),
+            "closed_threshold_m": float(self.closed_threshold_m),
+            "open_threshold_m": float(self.open_threshold_m),
+            "max_travel_m": float(self.max_travel_m),
+            "camera_ids": list(self.camera_ids) if self.camera_ids is not None else None,
+            "robot_id": str(self.robot_id),
+        }
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> ArticulationQueryParams:
+        return cls(
+            kind=str(payload.get("kind", "auto")),
+            hinge_xyz_m=_opt_xyz(payload.get("hinge_xyz_m")),
+            axis_xyz=_opt_xyz(payload.get("axis_xyz")),
+            before_cursor=payload.get("before_cursor"),
+            closed_threshold_rad=float(payload.get("closed_threshold_rad", 0.14)),
+            open_threshold_rad=float(payload.get("open_threshold_rad", 0.45)),
+            max_opening_angle_rad=float(payload.get("max_opening_angle_rad", 2.4)),
+            closed_threshold_m=float(payload.get("closed_threshold_m", 0.025)),
+            open_threshold_m=float(payload.get("open_threshold_m", 0.080)),
+            max_travel_m=float(payload.get("max_travel_m", 0.45)),
+            camera_ids=(tuple(str(c) for c in payload["camera_ids"]) if payload.get("camera_ids") is not None else None),
+            robot_id=str(payload.get("robot_id", "default")),
+        )
+
+
+
 __all__ = [
+    "ArticulationQueryParams",
     "ContactProposalParams",
     "CONTACT_MODES",
     "DropSlotQueryParams",

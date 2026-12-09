@@ -50,6 +50,8 @@ from evidencescene.volumetric import Capsule3D
 from evidencescene.volumetric.tracking_4d import _scan_workspace_clusters
 from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 
+from evidencescene.protocol.requests import ArticulationQueryParams
+
 
 # --- Consolidated from test_v36_spatial_capabilities.py ---
 
@@ -2216,13 +2218,13 @@ def test_read_only_query_articulation_revolute_prismatic_stateless_and_registere
         c0 = r0.cursor
 
         # Single-frame unregistered query: honest unknown status, valid 3D contact_xyz_m & pull_direction_xyz!
-        q_door0 = scene.queries.query_articulation("door_panel", hinge_xyz_m=hinge, axis_xyz=(0.0, 0.0, 1.0))
+        q_door0 = scene.queries.query_articulation("door_panel", ArticulationQueryParams(hinge_xyz_m=hinge, axis_xyz=(0.0, 0.0, 1.0)))
         assert q_door0.kind == "revolute" and q_door0.registered is False
         assert q_door0.status == "unknown"
         assert q_door0.contact_xyz_m is not None and q_door0.pull_direction_xyz is not None
         assert abs(q_door0.pull_direction_xyz[1]) > 0.85
 
-        q_drw0 = scene.queries.query_articulation("drawer_box", kind="prismatic", axis_xyz=(0.0, -1.0, 0.0))
+        q_drw0 = scene.queries.query_articulation("drawer_box", ArticulationQueryParams(kind="prismatic", axis_xyz=(0.0, -1.0, 0.0)))
         assert q_drw0.kind == "prismatic" and q_drw0.status == "unknown"
         assert q_drw0.contact_xyz_m is not None and q_drw0.pull_direction_xyz is not None and q_drw0.pull_direction_xyz[1] < -0.9
 
@@ -2265,23 +2267,13 @@ def test_read_only_query_articulation_revolute_prismatic_stateless_and_registere
             ],
         )
         # Stateless revolute delta with before_cursor (works with shorthand cursor too!)
-        q_door1 = scene.queries.query_articulation(
-            "door_panel",
-            hinge_xyz_m=hinge,
-            axis_xyz=(0.0, 0.0, 1.0),
-            before_cursor={"epoch": c0.epoch, "revision": c0.revision},
-        )
+        q_door1 = scene.queries.query_articulation("door_panel", ArticulationQueryParams(hinge_xyz_m=hinge, axis_xyz=(0.0, 0.0, 1.0), before_cursor={"epoch": c0.epoch, "revision": c0.revision}))
         assert q_door1.kind == "revolute" and q_door1.status == "open", q_door1
         assert q_door1.opening_angle_rad is not None
         assert abs(math.degrees(q_door1.opening_angle_rad) - 50.0) <= 10.0, q_door1
 
         # Stateless prismatic delta with before_cursor
-        q_drw1 = scene.queries.query_articulation(
-            "drawer_box",
-            kind="prismatic",
-            axis_xyz=(0.0, -1.0, 0.0),
-            before_cursor=c0,
-        )
+        q_drw1 = scene.queries.query_articulation("drawer_box", ArticulationQueryParams(kind="prismatic", axis_xyz=(0.0, -1.0, 0.0), before_cursor=c0))
         assert q_drw1.kind == "prismatic" and q_drw1.status == "open", q_drw1
         assert q_drw1.opening_m is not None
         assert abs(float(q_drw1.opening_m) - 0.11) <= 0.025, q_drw1

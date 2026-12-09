@@ -54,7 +54,7 @@ from tests._scene_helpers import open_in_process_scene, render_box_scene_rgbd
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
 from evidencescene.server import SceneHTTPServer, SceneService
 
-from evidencescene.protocol.requests import ContactProposalParams
+from evidencescene.protocol.requests import ContactProposalParams, ArticulationQueryParams
 
 
 # --- Consolidated from test_v4_stateful_service.py ---
@@ -1062,8 +1062,8 @@ def test_consolidated_wire_kwargs_parity_across_http_binary_and_shm(use_shm: boo
         roi_view_rem = sc_rem.queries.observe_roi("cam0", bbox_px=[40, 30, 120, 90], zoom=2.0, include_rgb_crop=True)
         assert roi_view_rem.status == "ok" and isinstance(roi_view_rem.rgb_png_b64, str)
 
-        art_rem = sc_rem.queries.query_articulation("box0", kind="prismatic")
-        art_loc = sc_loc.queries.query_articulation("box0", kind="prismatic")
+        art_rem = sc_rem.queries.query_articulation("box0", ArticulationQueryParams(kind="prismatic"))
+        art_loc = sc_loc.queries.query_articulation("box0", ArticulationQueryParams(kind="prismatic"))
         assert art_rem.status == art_loc.status and art_rem.kind == art_loc.kind and art_rem.state == art_loc.state
 
         # Ephemeral track_step(config=TrackConfig(fast=True)) parity
