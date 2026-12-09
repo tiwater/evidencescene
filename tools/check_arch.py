@@ -158,6 +158,73 @@ ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
 # debt; until then this forbids the composed surface from growing at all.
 MAX_COMPOSED_PUBLIC_METHODS = 65
 
+# Layer-0 spec/receipt/config types that MUST be re-exported from the package root.
+# Everything else in protocol/*.__all__ (codecs, mime constants, parser helpers, value
+# types) is deliberately not on the root.
+LAYER0_MUST_BE_ROOT_EXPORTED: frozenset[str] = frozenset(
+    {
+    "ArticulationQueryParams",
+    "ArticulationReceipt",
+    "ChangeReceipt",
+    "ClearanceReceipt",
+    "ContactCandidateBinding",
+    "ContactCheck",
+    "ContactProposalParams",
+    "ContactProposalsReceipt",
+    "ContainmentCheck",
+    "CorridorQuery",
+    "DropSlotQueryParams",
+    "DropSlotsReceipt",
+    "EffectorSpec",
+    "EffectorState",
+    "EntitiesReceipt",
+    "ForegroundQuery",
+    "GraspRetentionCheck",
+    "GripperSpec",
+    "HoldEntity",
+    "IngestConfig",
+    "IngestReceipt",
+    "LifecycleUpdate",
+    "LiftEvacuationCheck",
+    "MatingAlignmentQuery",
+    "ParallelJawPadCalibration",
+    "PinnedCursorsReceipt",
+    "PixelQueryItem",
+    "PixelsReceipt",
+    "PrecisionFeatureQuery",
+    "PrecisionReceipt",
+    "PrismaticFixtureSpec",
+    "ReachCapabilitySpec",
+    "ReanchorFixtureSpec",
+    "ReceptacleReceipt",
+    "ReceptacleSpec",
+    "RegionClearParams",
+    "RegionMergeParams",
+    "ReleaseEntity",
+    "RelocateEntity",
+    "RelocationCheck",
+    "RevoluteFixtureSpec",
+    "RobotSpec",
+    "RobotState",
+    "RoiChangeQuery",
+    "RoiObservationReceipt",
+    "SceneOpenParams",
+    "SeparationCheck",
+    "SnapshotReceipt",
+    "StabilityCheck",
+    "SurfaceContinuityCheck",
+    "SweptPathQuery",
+    "ToolTipQuery",
+    "TrackConfig",
+    "TrackReceipt",
+    "VerificationReceipt",
+    "ViewerReceipt",
+    "VoAlignmentReceipt",
+    "WholeArmTrajectoryQuery",
+    "WriteReceipt",
+    }
+)
+
 # Objects above this are reported as decomposition debt (warning, not failure) so the
 # remaining work stays visible in `--report-sizes` instead of being forgotten.
 GOD_OBJECT_DEBT_THRESHOLD = 40
@@ -203,6 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     intra_edges_all: dict[str, dict[str, set[str]]] = {}
     intra_edges_top: dict[str, dict[str, set[str]]] = {}
     pkg_sizes: dict[str, list[tuple[int, str]]] = {}
+    root_export_keys: list[ast.AST] = []
     class_own_methods: dict[str, set[str]] = {}
     class_bases: dict[str, list[str]] = {}
     class_locations: dict[str, tuple[str, int]] = {}
@@ -398,6 +466,7 @@ def main(argv: list[str] | None = None) -> int:
             for key, val in zip(node.value.keys, node.value.values):
                 if not (isinstance(key, ast.Constant) and isinstance(val, ast.Tuple)):
                     continue
+                root_export_keys.append(key)
                 if len(val.elts) != 2 or not all(isinstance(e, ast.Constant) for e in val.elts):
                     continue
                 sym, mod = str(key.value), str(val.elts[0].value)
@@ -408,6 +477,35 @@ def main(argv: list[str] | None = None) -> int:
                         f"[root-export] __init__.py exports `{sym}` from `{mod}`; the package root may only "
                         f"re-export {sorted(ROOT_EXPORT_ALLOWED_PACKAGES)} so `import evidencescene` stays "
                         "Layer-0 pure"
+                    )
+
+    # ---- Every public Layer-0 spec/receipt type must be reachable from the package root ----
+    # A new Layer-0 type that is only exported from its own module is an export hole:
+    # consumers cannot import it from the documented entrypoint, and a caller that filters
+    # unknown keyword arguments silently falls back to defaults instead of failing.
+    root_exported = {str(k.value) for k in root_export_keys}
+    for mod_name in ("requests", "queries", "receipts", "robot", "types"):
+        mod_path = PKG_ROOT / "protocol" / f"{mod_name}.py"
+        if not mod_path.exists():
+            continue
+        mod_tree = ast.parse(mod_path.read_text(encoding="utf-8"))
+        for node in mod_tree.body:
+            if not isinstance(node, ast.Assign):
+                continue
+            tgt = getattr(node.targets[0], "id", "")
+            if tgt != "__all__" or not isinstance(node.value, (ast.List, ast.Tuple)):
+                continue
+            for elt in node.value.elts:
+                if not isinstance(elt, ast.Constant):
+                    continue
+                name = str(elt.value)
+                if name.startswith("_"):
+                    continue
+                # value types that are not spec/receipt surface are exempt
+                if name not in root_exported and name in LAYER0_MUST_BE_ROOT_EXPORTED:
+                    errors.append(
+                        f"[root-export-hole] protocol/{mod_name}.py exports `{name}` but the package root "
+                        "does not; a Layer-0 spec/receipt type must be importable from `evidencescene`"
                     )
 
     if errors:

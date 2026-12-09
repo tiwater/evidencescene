@@ -67,6 +67,8 @@ from evidencescene.protocol.receipts import (
 )
 from evidencescene.protocol.requests import (
     CONTACT_MODES,
+    ArticulationQueryParams,
+    ContactProposalParams,
     DropSlotQueryParams,
     EntityUpdateSpec,
     FixtureSpec,
@@ -84,6 +86,7 @@ from evidencescene.protocol.requests import (
     RelocateEntity,
     RevoluteFixtureSpec,
     RoiChangeQuery,
+    SceneOpenParams,
     TrackConfig,
     parse_entity_update,
     parse_fixture_spec,
@@ -111,6 +114,9 @@ from evidencescene.protocol.types import (
 )
 
 __all__ = [
+    "SceneOpenParams",
+    "ContactProposalParams",
+    "ArticulationQueryParams",
     "ArticulationReceipt",
     "BINARY_FRAMES_MIME",
     "CONTACT_MODES",

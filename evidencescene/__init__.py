@@ -55,6 +55,9 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "ReachCapabilitySpec": ("evidencescene.protocol.robot", "ReachCapabilitySpec"),
     # Layer-0 write & scene parameter specs
     "IngestConfig": ("evidencescene.protocol.requests", "IngestConfig"),
+    "SceneOpenParams": ("evidencescene.protocol.requests", "SceneOpenParams"),
+    "ContactProposalParams": ("evidencescene.protocol.requests", "ContactProposalParams"),
+    "ArticulationQueryParams": ("evidencescene.protocol.requests", "ArticulationQueryParams"),
     "TrackConfig": ("evidencescene.protocol.requests", "TrackConfig"),
     "PlaneHint": ("evidencescene.protocol.requests", "PlaneHint"),
     "HoldEntity": ("evidencescene.protocol.requests", "HoldEntity"),
@@ -102,6 +105,7 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "EntitiesReceipt": ("evidencescene.protocol.receipts", "EntitiesReceipt"),
     "ChangeReceipt": ("evidencescene.protocol.receipts", "ChangeReceipt"),
     "PixelsReceipt": ("evidencescene.protocol.receipts", "PixelsReceipt"),
+    "PinnedCursorsReceipt": ("evidencescene.protocol.receipts", "PinnedCursorsReceipt"),
     "RoiObservationReceipt": ("evidencescene.protocol.receipts", "RoiObservationReceipt"),
     "ContactProposalsReceipt": ("evidencescene.protocol.receipts", "ContactProposalsReceipt"),
     "DropSlotsReceipt": ("evidencescene.protocol.receipts", "DropSlotsReceipt"),
