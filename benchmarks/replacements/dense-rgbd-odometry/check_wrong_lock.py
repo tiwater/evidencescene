@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 from qualify import default_paths, load_ycb_sequence_stems, load_ycb_gt_poses
-from evidencescene.tracking._multiview_witness import InitialViewWitness
+from benchmarks.tracking._multiview_witness import InitialViewWitness
 
 
 def main():

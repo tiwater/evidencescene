@@ -73,7 +73,6 @@ REFACTORED_PACKAGE_LINE_LIMITS: dict[str, int] = {
     "spatial_runtime": 1600,
     "volumetric": 2000,
     # Non-regression ratchets on pre-existing large modules pending dedicated splits
-    "tracking": 2100,
     "surface": 2600,
     "spatial_state": 2700,
 }

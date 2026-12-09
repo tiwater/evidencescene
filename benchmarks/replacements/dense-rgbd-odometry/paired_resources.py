@@ -76,7 +76,7 @@ def run(arm, sequence, dest, mask_mode, oriented_texture=False):
         _run_worker(dataset, sequence, mask_mode, input_digest=digest)
         rows = json.loads(result.read_text())
     else:
-        from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+        from benchmarks.tracking.multiview_rgbd import MultiviewRgbdBackend
 
         backend = MultiviewRgbdBackend(
             edge_refinement="oriented_texture" if oriented_texture else arm in ("edge", "edge-cuda"),

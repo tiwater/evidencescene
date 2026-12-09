@@ -9,7 +9,7 @@ import numpy as np
 
 
 def surface():
-    from evidencescene.tracking._multiview_registration import surface_depth
+    from benchmarks.tracking._multiview_registration import surface_depth
 
     y, x = np.indices((96, 128))
     mask = (x - 64) ** 2 / 55**2 + (y - 48) ** 2 / 41**2 < 1
@@ -44,7 +44,7 @@ def surface():
 
 
 def pose():
-    from evidencescene.tracking._multiview_registration import (
+    from benchmarks.tracking._multiview_registration import (
         rigid,
         lift,
         transform,

@@ -2,8 +2,8 @@ import cv2
 import numpy as np
 import pytest
 
-from evidencescene.tracking._multiview_edges import _edge_reference, edge_samples, refine_edge_pose
-from evidencescene.tracking._multiview_registration import (
+from benchmarks.tracking._multiview_edges import _edge_reference, edge_samples, refine_edge_pose
+from benchmarks.tracking._multiview_registration import (
     direct,
     samples,
     supported_depth,
@@ -18,7 +18,7 @@ def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
         pytest.skip(str(exc))
     if not devices:
         pytest.skip("no CUDA device")
-    from evidencescene.tracking._multiview_cuda import CudaRegistration
+    from benchmarks.tracking._multiview_cuda import CudaRegistration
 
     gpu = CudaRegistration()
     y, x = np.indices((96, 120))
@@ -72,7 +72,7 @@ def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
     np.testing.assert_allclose(gpu.edges(seed, references, interior, k), cpu_oriented, atol=1e-7)
 
     # Verify coupled sparse normal priors agree between CPU and CUDA on both direct and edges.
-    from evidencescene.tracking._multiview_registration import lift
+    from benchmarks.tracking._multiview_registration import lift
 
     sparse_uv = np.column_stack((np.linspace(28.0, 82.0, 16), np.linspace(24.0, 68.0, 16)))
     sparse_z = depth[np.rint(sparse_uv[:, 1]).astype(int), np.rint(sparse_uv[:, 0]).astype(int)]
@@ -100,7 +100,7 @@ def test_cuda_pose_updates_agree_with_cpu_on_displaced_rgbd():
     descriptors = rng.random((43, 128), dtype=np.float32)
     candidates = descriptors[::-1].copy()
     candidates[1] = candidates[2]  # tied nearest must fail the ratio test
-    from evidencescene.tracking._multiview_registration import PatchKeyframes
+    from benchmarks.tracking._multiview_registration import PatchKeyframes
 
     expected = PatchKeyframes().match_descriptors(descriptors, candidates)
     actual = gpu.match_descriptors(
@@ -118,8 +118,8 @@ def test_depth_transfers_preserve_unmasked_rows_and_camera_borders():
         pytest.skip(str(exc))
     if not devices:
         pytest.skip("no CUDA device")
-    from evidencescene.tracking._multiview_cuda import CudaRegistration
-    from evidencescene.tracking._multiview_registration import supported_depth
+    from benchmarks.tracking._multiview_cuda import CudaRegistration
+    from benchmarks.tracking._multiview_registration import supported_depth
 
     gpu = CudaRegistration()
     rng = np.random.default_rng(21)
@@ -142,7 +142,7 @@ def test_cuda_readonly_cache_and_multiview_pack_slots():
         pytest.skip(str(exc))
     if not devices:
         pytest.skip("no CUDA device")
-    from evidencescene.tracking._multiview_cuda import CudaRegistration
+    from benchmarks.tracking._multiview_cuda import CudaRegistration
 
     gpu = CudaRegistration()
     writable = np.ones((16, 3), dtype=np.float64)
@@ -183,8 +183,8 @@ def test_oblique_surface_normal_icp_and_rebase_cpu_cuda_parity():
         pytest.skip(str(exc))
     if not devices:
         pytest.skip("no CUDA device")
-    from evidencescene.tracking._multiview_cuda import CudaRegistration
-    from evidencescene.tracking._multiview_registration import rebase_dense
+    from benchmarks.tracking._multiview_cuda import CudaRegistration
+    from benchmarks.tracking._multiview_registration import rebase_dense
 
     gpu = CudaRegistration()
     y, x = np.indices((80, 96))
@@ -213,7 +213,7 @@ def test_oblique_surface_normal_icp_and_rebase_cpu_cuda_parity():
 
 
 def test_step_symmetric_surface_depth_cpu_cuda_bit_exact_and_step_preservation():
-    from evidencescene.tracking._multiview_registration import surface_depth
+    from benchmarks.tracking._multiview_registration import surface_depth
 
     # 1. Exact tilted plane in inverse depth: 1/Z(x, y) = w0 + wx*x + wy*y
     yy, xx = np.indices((64, 80))
@@ -242,7 +242,7 @@ def test_step_symmetric_surface_depth_cpu_cuda_bit_exact_and_step_preservation()
         pytest.skip(str(exc))
     if not devices:
         pytest.skip("no CUDA device")
-    from evidencescene.tracking._multiview_cuda import CudaRegistration
+    from benchmarks.tracking._multiview_cuda import CudaRegistration
 
     gpu = CudaRegistration()
     rng = np.random.default_rng(2026)
@@ -263,8 +263,8 @@ def test_step_symmetric_surface_depth_cpu_cuda_bit_exact_and_step_preservation()
 @pytest.mark.parametrize("edges", [False, True])
 def test_unified_three_track_backend_cpu_cuda_parity(edges):
     from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-    from evidencescene.tracking import MultiviewRgbdBackend
-    from evidencescene.tracking._multiview_cuda import cuda_available
+    from benchmarks.tracking import MultiviewRgbdBackend
+    from benchmarks.tracking._multiview_cuda import cuda_available
     from test_sparse_init_bridge import _make_texture, _render_textured_plane_object
 
     if not cuda_available():

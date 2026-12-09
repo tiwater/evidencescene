@@ -17,7 +17,7 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
-from evidencescene.tracking.causal_metric_point_pose import (
+from benchmarks.tracking.causal_metric_point_pose import (
     BearingPointObservation,
     PinholeCameraModel,
     TableMetricPointObservation,

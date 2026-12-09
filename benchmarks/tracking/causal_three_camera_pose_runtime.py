@@ -26,15 +26,15 @@ from evidencescene.surface.causal_surface_track_memory import (
     CausalSurfaceTrackMemoryConfig,
     CausalSurfaceTrackMemoryOutput,
 )
-from evidencescene.tracking.causal_metric_point_pose import (
+from benchmarks.tracking.causal_metric_point_pose import (
     BearingPointObservation,
     CausalAbsoluteMetricPointPoseRuntime,
     PinholeCameraModel,
     SharedSe3PoseReport,
     TableMetricPointObservation,
 )
-from evidencescene.tracking.causal_point_tracker import CausalPointTracks
-from evidencescene.tracking.constrained_top_xy_refinement import (
+from benchmarks.tracking.causal_point_tracker import CausalPointTracks
+from benchmarks.tracking.constrained_top_xy_refinement import (
     ConstrainedTopXyRefinementReport,
     constrained_top_xy_refinement,
 )

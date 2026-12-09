@@ -9,14 +9,14 @@ import numpy as np
 import pytest
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
-from evidencescene.tracking._multiview_cuda import cuda_available
-from evidencescene.tracking._multiview_registration import (
+from benchmarks.tracking import MultiviewRgbdBackend
+from benchmarks.tracking._multiview_cuda import cuda_available
+from benchmarks.tracking._multiview_registration import (
     LandmarkViews,
     rebase_dense,
     supported_depth,
 )
-from evidencescene.tracking._sparse_init_bridge import (
+from benchmarks.tracking._sparse_init_bridge import (
     is_sparse_initial_support,
     sparse_initial_view,
 )

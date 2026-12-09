@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from evidencescene.tracking.sparse_rgbd import SparseRgbdTracker
+from benchmarks.tracking.sparse_rgbd import SparseRgbdTracker
 
 
 def test_sparse_rgbd_keeps_the_last_usable_reference_through_mask_loss():

@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
+from benchmarks.tracking import MultiviewRgbdBackend
 
 
 def render(rays, objects, rotation, translation):

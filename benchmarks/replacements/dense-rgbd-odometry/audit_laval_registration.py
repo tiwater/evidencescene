@@ -17,7 +17,7 @@ from suite_common import (
 )
 from evidencescene.metrics import compute_geodesic_rotation_error_deg
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
+from benchmarks.tracking import MultiviewRgbdBackend
 
 
 def matrix(p):

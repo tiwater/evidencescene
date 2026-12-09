@@ -1,7 +1,7 @@
 """Immutable camera-local point-frame and point-track primitive contracts.
 
 Placed in ``evidencescene.primitives`` so both ``evidencescene.surface`` and
-``evidencescene.tracking`` depend strictly downward on ``primitives`` with zero
+``benchmarks.tracking`` depend strictly downward on ``primitives`` with zero
 circular imports.
 """
 

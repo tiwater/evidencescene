@@ -10,13 +10,13 @@ import numpy as np
 import pytest
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
-from evidencescene.tracking._multiview_cuda import cuda_available
-from evidencescene.tracking._scene_motion_link import (
+from benchmarks.tracking import MultiviewRgbdBackend
+from benchmarks.tracking._multiview_cuda import cuda_available
+from benchmarks.tracking._scene_motion_link import (
     SceneMotionLink,
     has_scene_depth_support,
 )
-from evidencescene.tracking._sift_background_matches import (
+from benchmarks.tracking._sift_background_matches import (
     cpu_sift_pairs,
     cuda_sift_pairs,
 )

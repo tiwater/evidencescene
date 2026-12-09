@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE))
 from common import base_metadata, frame_stems, p50_p95, write_result
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking.pinned_bundletrack_runner import (
+from benchmarks.tracking.pinned_bundletrack_runner import (
     open_pinned_bundletrack_runtime,
 )
 

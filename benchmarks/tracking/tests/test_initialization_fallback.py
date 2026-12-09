@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from evidencescene.tracking import InitializationFallbackBackend
+from benchmarks.tracking import InitializationFallbackBackend
 
 
 def backend(*poses):

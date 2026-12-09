@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
-from evidencescene.tracking._multiview_cuda import cuda_available
-from evidencescene.tracking._volumetric_anchor import VolumetricAnchor
+from benchmarks.tracking import MultiviewRgbdBackend
+from benchmarks.tracking._multiview_cuda import cuda_available
+from benchmarks.tracking._volumetric_anchor import VolumetricAnchor
 from test_sparse_init_bridge import _make_texture, _render_textured_plane_object
 
 
@@ -68,7 +68,7 @@ def _render_textured_cube(pose: np.ndarray, k: np.ndarray, tex: np.ndarray, *, h
 def test_volumetric_anchor_cpu_cuda_parity_and_cleanup():
     if not cuda_available():
         pytest.skip("no CUDA device")
-    from evidencescene.tracking._multiview_cuda import CudaRegistration
+    from benchmarks.tracking._multiview_cuda import CudaRegistration
 
     tex = _make_texture(901)
     k = np.array([[300.0, 0.0, 160.0], [0.0, 300.0, 120.0], [0.0, 0.0, 1.0]])

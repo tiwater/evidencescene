@@ -34,15 +34,15 @@ def main():
     frames, k = open_laval_observations(action_dir)
     tracker = LandmarkViews(refine=True, recover=True, conditioned=True)
     if args.patches:
-        from evidencescene.tracking._multiview_registration import PatchKeyframes
+        from benchmarks.tracking._multiview_registration import PatchKeyframes
 
         tracker = PatchKeyframes()
     if args.edges:
-        from evidencescene.tracking._multiview_edges import EdgeKeyframes
+        from benchmarks.tracking._multiview_edges import EdgeKeyframes
 
         tracker = EdgeKeyframes()
     if args.sdk:
-        from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+        from benchmarks.tracking.multiview_rgbd import MultiviewRgbdBackend
         from evidencescene.primitives.bundletrack_live_input import (
             RegisteredBundleTrackInput,
         )

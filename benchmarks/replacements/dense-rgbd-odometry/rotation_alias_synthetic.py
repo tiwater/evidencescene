@@ -10,7 +10,7 @@ import numpy as np
 
 from competing_pose_probe import assess
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
+from benchmarks.tracking import MultiviewRgbdBackend
 
 
 def observation(seed, variant):

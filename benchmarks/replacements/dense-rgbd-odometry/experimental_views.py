@@ -1,9 +1,9 @@
 """Exploratory alternatives to the frozen SDK tracker."""
 
-from evidencescene.tracking._multiview_witness import descriptors
+from benchmarks.tracking._multiview_witness import descriptors
 import cv2
 import numpy as np
-from evidencescene.tracking._multiview_registration import (
+from benchmarks.tracking._multiview_registration import (
     View,
     transform,
     lift,

@@ -101,7 +101,7 @@ def test_thin_client_and_protocol_import_zero_heavy_server_deps() -> None:
         "from evidencescene.protocol import SceneCursor, RevisionConflict; "
         "from evidencescene.client import SceneClient; "
         "forbidden = {'cv2', 'scipy', 'evidencescene.service', 'evidencescene.spatial_runtime', "
-        "'evidencescene.spatial_relations', 'evidencescene.volumetric', 'evidencescene.tracking', "
+        "'evidencescene.spatial_relations', 'evidencescene.volumetric', "
         "'evidencescene.surface', 'evidencescene.affordance'}; "
         "loaded = sorted(m for m in forbidden if m in sys.modules); "
         "assert not loaded, f'Forbidden modules loaded by thin client: {loaded}'; "

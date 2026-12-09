@@ -13,7 +13,7 @@ import numpy as np
 
 from qualify import score, polar_so3
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
+from benchmarks.tracking import MultiviewRgbdBackend
 
 
 def digest(data):

@@ -32,17 +32,6 @@ from evidencescene.teleop import (
     propagate_feature_uncertainty_se3,
     verify_l2_pouring_safety_envelope,
 )
-from evidencescene.tracking import (
-    BearingPointObservation,
-    CausalMetricPointPoseRuntime,
-    CausalThreeCameraPoseRuntime,
-    MetricPointObservation,
-    PinholeCameraModel,
-    TableMetricPointObservation,
-    TopPhysicalMessage,
-    constrained_top_xy_refinement,
-    predict_bounded_constant_velocity_se3,
-)
 
 
 def test_every_submodule_imports_standalone_without_ticos() -> None:
@@ -260,7 +249,7 @@ def test_ballistic_pour_locus_and_l2_safety_envelope_gate() -> None:
     assert verdict_unsafe.assist_translation_delta_m[0] < -0.02
 
 
-def test_shadow_surface_snapshot_and_multi_camera_pose_runtime() -> None:
+def test_shadow_surface_snapshot_view_diversity_selector() -> None:
     # 1. Test support10/coarse12mm view-diversity selector
     gx, gy = np.meshgrid(np.linspace(-0.04, 0.04, 15), np.linspace(-0.04, 0.04, 15))
     pts = np.column_stack([gx.ravel(), gy.ravel(), np.zeros(gx.size)])
@@ -278,67 +267,6 @@ def test_shadow_surface_snapshot_and_multi_camera_pose_runtime() -> None:
     assert snap["mode"] == "coarse_shadow"
     assert snap["wire_authorized"] is False
 
-    # 2. Test bounded constant-velocity SE(3) gap prediction
-    T_old = np.eye(4, dtype=np.float64)
-    T_lat = np.eye(4, dtype=np.float64)
-    T_lat[:3, 3] = [0.01, 0.0, 0.0]
-    gap_pred = predict_bounded_constant_velocity_se3(
-        older_pose=T_old,
-        older_timestamp_ns=1_000_000_000,
-        latest_pose=T_lat,
-        latest_timestamp_ns=1_100_000_000,
-        target_timestamp_ns=1_200_000_000,
-    )
-    assert np.allclose(gap_pred.pose[:3, 3], [0.02, 0.0, 0.0], atol=1e-6)
-
-    # 3. Test CausalThreeCameraPoseRuntime fast path + constrained Top XY refinement
-    landmarks = {
-        i: np.array(
-            [
-                0.03 * math.cos(2.0 * math.pi * i / 8.0),
-                0.03 * math.sin(2.0 * math.pi * i / 8.0),
-                0.02 * (i % 2),
-            ],
-            dtype=np.float64,
-        )
-        for i in range(8)
-    }
-    K = np.array([[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]])
-    T_cam_table = np.eye(4, dtype=np.float64)
-    T_cam_table[:3, 3] = [0.0, 0.0, 0.8]
-    models = [
-        PinholeCameraModel("chest", T_cam_table, K),
-        PinholeCameraModel("head", T_cam_table, K),
-        PinholeCameraModel("top", T_cam_table, K),
-    ]
-    init_pose = np.eye(4, dtype=np.float64)
-    runtime = CausalThreeCameraPoseRuntime(
-        landmarks_object_frame_m=landmarks,
-        camera_models=models,
-        initial_table_from_object=init_pose,
-    )
-    metric_obs = []
-    for cam in ("chest", "head"):
-        for lid, pt in landmarks.items():
-            metric_obs.append(
-                TableMetricPointObservation(
-                    frame_index=1,
-                    timestamp_ns=1_000_000_000,
-                    camera_id=cam,
-                    landmark_id=lid,
-                    point_table_frame_m=pt + np.array([0.002, -0.001, 0.0]),
-                    uncertainty_m=0.003,
-                )
-            )
-    pub = runtime.publish_fast(
-        event_sequence=1,
-        frame_index=1,
-        timestamp_ns=1_000_000_000,
-        arrival_timestamp_ns=1_005_000_000,
-        metric_observations=metric_obs,
-    )
-    assert pub.published is True
-    assert pub.degraded is False
 
 
 def test_circle_consensus_is_deterministic_across_cached_triplets() -> None:

@@ -13,7 +13,7 @@ import trimesh
 from qualify import score
 from suite_common import polar_so3
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
+from benchmarks.tracking import MultiviewRgbdBackend
 
 
 def main():

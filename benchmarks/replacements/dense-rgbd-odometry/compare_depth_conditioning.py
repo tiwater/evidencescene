@@ -17,7 +17,7 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(root), str(root / "benchmarks/competitors/2026-11-21-public-suite")]
 from suite_common import default_paths, open_laval_frames_and_gt
-from evidencescene.tracking import _multiview_registration as reg
+from benchmarks.tracking import _multiview_registration as reg
 
 relative = (
     "evidencescene/tracking/_multiview_cuda.py"
@@ -25,8 +25,8 @@ relative = (
     else "evidencescene/tracking/_multiview_registration.py"
 )
 scope = {
-    "__name__": "evidencescene.tracking._baseline_depth",
-    "__package__": "evidencescene.tracking",
+    "__name__": "benchmarks.tracking._baseline_depth",
+    "__package__": "benchmarks.tracking",
 }
 exec(
     subprocess.check_output(
@@ -35,7 +35,7 @@ exec(
     scope,
 )
 if args.device == "cuda":
-    from evidencescene.tracking._multiview_cuda import CudaRegistration
+    from benchmarks.tracking._multiview_cuda import CudaRegistration
 
     old, new = scope["CudaRegistration"](), CudaRegistration()
     new.pool = old.pool

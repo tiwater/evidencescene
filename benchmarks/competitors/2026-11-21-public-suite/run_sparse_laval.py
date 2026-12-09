@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from evidencescene.tracking.sparse_rgbd import SparseRgbdTracker
+from benchmarks.tracking.sparse_rgbd import SparseRgbdTracker
 from suite_common import LavalFrames, erode_mask_3x3, write_json
 
 

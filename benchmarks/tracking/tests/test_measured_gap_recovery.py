@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from evidencescene.tracking import MeasuredGapRecoveryBackend
+from benchmarks.tracking import MeasuredGapRecoveryBackend
 
 
 def test_retains_real_flow_source_and_never_reuses_recovered_pose(
@@ -57,7 +57,7 @@ def test_retains_real_flow_source_and_never_reuses_recovered_pose(
 
 
 def test_flow_applies_source_revision_and_revocation(tmp_path):
-    from evidencescene.tracking._gap_bearings import GapBearings
+    from benchmarks.tracking._gap_bearings import GapBearings
 
     flow = GapBearings(tmp_path / "unused")
     try:

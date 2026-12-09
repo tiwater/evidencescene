@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
-from evidencescene.tracking._multiview_cuda import cuda_available
+from benchmarks.tracking import MultiviewRgbdBackend
+from benchmarks.tracking._multiview_cuda import cuda_available
 from test_scene_motion_link import _render_rigid_tabletop_scene, _rich_texture
 
 

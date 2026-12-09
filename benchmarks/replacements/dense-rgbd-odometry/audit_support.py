@@ -16,7 +16,7 @@ from qualify import (
     load_ycb_gt_poses,
     load_ycb_sequence_stems,
 )
-from evidencescene.tracking._multiview_witness import InitialViewWitness
+from benchmarks.tracking._multiview_witness import InitialViewWitness
 
 
 def main():

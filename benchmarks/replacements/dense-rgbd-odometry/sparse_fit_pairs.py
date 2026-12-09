@@ -84,7 +84,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     sys.path.insert(0, str(args.source.resolve()))
-    from evidencescene.tracking import _multiview_registration as reg
+    from benchmarks.tracking import _multiview_registration as reg
 
     if args.source.resolve() not in Path(reg.__file__).resolve().parents:
         raise RuntimeError("wrong registration source")

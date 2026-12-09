@@ -79,7 +79,7 @@ def _retire_blocked_contiguous(runtime) -> list[str]:
 
 def _run_worker(dataset: str, seq_id: str, mask_mode: str, *, input_digest=None) -> int:
     from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-    import evidencescene.tracking.pinned_bundletrack_runner as pinned
+    import benchmarks.tracking.pinned_bundletrack_runner as pinned
 
     paths = default_paths()
     out_root = paths["run_cache"] / "composed-native" / f"{dataset}-{mask_mode}" / seq_id

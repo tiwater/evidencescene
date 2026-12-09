@@ -6,8 +6,8 @@ import pytest
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
 from evidencescene.surface.causal_object_surface import CausalObjectSurface
-from evidencescene.tracking import MultiviewRgbdBackend
-from evidencescene.tracking.object_centric_observation_session import (
+from benchmarks.tracking import MultiviewRgbdBackend
+from benchmarks.tracking.object_centric_observation_session import (
     ObjectCentricObservationSession,
 )
 
@@ -72,8 +72,8 @@ def test_registered_candidate_history_failure_and_stream_identity(edges):
 
 
 def test_observation_session_default_backend_tracks_registered_frame():
-    from evidencescene.tracking._multiview_edges import EdgeKeyframes
-    from evidencescene.tracking._multiview_cuda import cuda_available
+    from benchmarks.tracking._multiview_edges import EdgeKeyframes
+    from benchmarks.tracking._multiview_cuda import cuda_available
 
     masks = SimpleNamespace(
         advance=lambda frame, initialize=False: frame, close=lambda: None, last_diagnostic={}
@@ -97,7 +97,7 @@ def test_observation_session_default_backend_tracks_registered_frame():
 
 @pytest.mark.parametrize("corner", [(0, 0), (32, 13), (69, 46)])
 def test_depth_conditioning_crop_preserves_holes_and_sensor_borders(corner):
-    from evidencescene.tracking._multiview_registration import supported_depth
+    from benchmarks.tracking._multiview_registration import supported_depth
     import cv2
 
     x, y = corner
@@ -122,7 +122,7 @@ def test_depth_conditioning_crop_preserves_holes_and_sensor_borders(corner):
 def test_camera_local_pose_is_invariant_to_recording_and_object_ids(device):
     import cv2
 
-    from evidencescene.tracking._multiview_cuda import cuda_available
+    from benchmarks.tracking._multiview_cuda import cuda_available
 
     if device == "cuda" and not cuda_available():
         pytest.skip("no CUDA device")
@@ -185,7 +185,7 @@ def test_delayed_gauge_reference_remains_bound_to_first_successful_frame():
 @pytest.mark.parametrize("repeated_texture", [False, True])
 def test_masked_corner_scan_matches_whole_frame(repeated_texture):
     import cv2
-    from evidencescene.tracking._multiview_registration import masked_corners
+    from benchmarks.tracking._multiview_registration import masked_corners
 
     rng = np.random.default_rng(751)
     for _ in range(50):
@@ -203,7 +203,7 @@ def test_masked_corner_scan_matches_whole_frame(repeated_texture):
 
 def test_lk_bottom_right_crop_matches_full_frame_optical_flow():
     import cv2
-    from evidencescene.tracking._multiview_registration import _lk_crop_extent
+    from benchmarks.tracking._multiview_registration import _lk_crop_extent
 
     rng = np.random.default_rng(1337)
     prev = rng.integers(0, 256, (320, 480), dtype=np.uint8)
@@ -252,7 +252,7 @@ def test_backend_pose_rows_are_isolated_from_caller_mutation():
 
 def test_native_rgbd_micro_jitter_gate_rejects_degraded_crop_perturbation():
     import cv2
-    from evidencescene.tracking._multiview_registration import (
+    from benchmarks.tracking._multiview_registration import (
         PatchKeyframes,
         rebase_dense,
         samples,
@@ -334,7 +334,7 @@ def test_native_rgbd_micro_jitter_gate_rejects_degraded_crop_perturbation():
 
 def test_projected_texture_edges_require_matching_polarity():
     from scipy.spatial import cKDTree
-    from evidencescene.tracking._multiview_edges import _oriented_neighbors
+    from benchmarks.tracking._multiview_edges import _oriented_neighbors
 
     # The closest pixel has the wrong polarity. A positive camera-frame
     # y tangent implies a positive image x gradient at this calibration.

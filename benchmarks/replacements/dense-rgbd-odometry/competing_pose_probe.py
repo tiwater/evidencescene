@@ -3,8 +3,8 @@
 import cv2
 import numpy as np
 
-from evidencescene.tracking._multiview_registration import lift, transform
-from evidencescene.tracking._multiview_witness import descriptors
+from benchmarks.tracking._multiview_registration import lift, transform
+from benchmarks.tracking._multiview_witness import descriptors
 
 
 def features(gray, depth, mask, k):

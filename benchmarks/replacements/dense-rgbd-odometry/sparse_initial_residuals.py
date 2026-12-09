@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
-from evidencescene.tracking._multiview_registration import (
+from benchmarks.tracking._multiview_registration import (
     LandmarkViews,
     supported_depth,
     transform,

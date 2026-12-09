@@ -15,8 +15,8 @@ from suite_common import (
     open_laval_observations,
     sample_mesh_surface_points,
 )
-from evidencescene.tracking._multiview_registration import transform
-from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+from benchmarks.tracking._multiview_registration import transform
+from benchmarks.tracking.multiview_rgbd import MultiviewRgbdBackend
 
 
 def rebase_dense(dense, correction):

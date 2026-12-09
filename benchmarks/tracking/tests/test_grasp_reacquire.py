@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking import MultiviewRgbdBackend
-from evidencescene.tracking._grasp_reacquire import (
+from benchmarks.tracking import MultiviewRgbdBackend
+from benchmarks.tracking._grasp_reacquire import (
     StaticZeroDepthWitness,
     _build_tabletop_planar_prior,
     cpu_eval_poses_rgb,
@@ -19,8 +19,8 @@ from evidencescene.tracking._grasp_reacquire import (
     filter_depth_bleed,
     zncc_from_stats,
 )
-from evidencescene.tracking._multiview_cuda import cuda_available
-from evidencescene.tracking._multiview_registration import lift
+from benchmarks.tracking._multiview_cuda import cuda_available
+from benchmarks.tracking._multiview_registration import lift
 
 
 def test_filter_depth_bleed_strips_exterior_corroborated_modes_and_preserves_ramps():
@@ -116,7 +116,7 @@ def test_eval_poses_rgb_cpu_cuda_parity_and_pool_cleanup():
     if not cuda_available():
         pytest.skip("no CUDA device")
     import cupy as cp
-    from evidencescene.tracking._multiview_cuda import CudaRegistration
+    from benchmarks.tracking._multiview_cuda import CudaRegistration
 
     rng = np.random.default_rng(42)
     h, w = 96, 128

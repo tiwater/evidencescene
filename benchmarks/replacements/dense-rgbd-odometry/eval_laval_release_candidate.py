@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "benchmarks/competitors/2026-11-21-public-suite"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+from benchmarks.tracking.multiview_rgbd import MultiviewRgbdBackend
 from qualify import score
 from suite_common import (
     default_paths,

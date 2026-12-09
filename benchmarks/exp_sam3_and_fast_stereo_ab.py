@@ -40,7 +40,7 @@ from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrac
 from evidencescene.primitives.sam2_observation_session import SAM2ObservationSession
 from evidencescene.service import SceneService
 from evidencescene.spatial_runtime import Capsule3D, PlaneHint
-from evidencescene.tracking import MultiviewRgbdBackend
+from benchmarks.tracking import MultiviewRgbdBackend
 
 
 def _render_low_texture_manipulation_stereo(

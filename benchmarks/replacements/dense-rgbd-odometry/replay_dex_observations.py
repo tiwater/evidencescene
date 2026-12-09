@@ -37,11 +37,11 @@ def decode(zipfile, name, flags):
 def implementation(backend, tracker):
     # Hash the shipped tracking modules even when a particular recording does
     # not call every solver. Identical archives keep the same identity per arm.
-    import evidencescene.tracking
+    import benchmarks.tracking
     import evidencescene.primitives.bundletrack_live_input as registered
     import registered_replay_backend
 
-    folder = Path(evidencescene.tracking.__file__).parent
+    folder = Path(benchmarks.tracking.__file__).parent
     files = {p.name: digest(p) for p in sorted(folder.glob("*.py"))}
     files["bundletrack_live_input.py"] = digest(Path(registered.__file__))
     files["registered_replay_backend.py"] = digest(

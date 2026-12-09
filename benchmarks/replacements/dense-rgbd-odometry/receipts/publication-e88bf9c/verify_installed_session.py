@@ -14,7 +14,7 @@ import numpy as np
 
 import evidencescene
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking.object_centric_observation_session import (
+from benchmarks.tracking.object_centric_observation_session import (
     ObjectCentricObservationSession,
 )
 

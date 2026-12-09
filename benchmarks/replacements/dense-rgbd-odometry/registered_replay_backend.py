@@ -12,7 +12,7 @@ def open_tracker(stack, backend_name):
         )
         sys.path.insert(0, str(suite))
         from suite_common import default_paths
-        from evidencescene.tracking.pinned_bundletrack_runner import (
+        from benchmarks.tracking.pinned_bundletrack_runner import (
             open_pinned_bundletrack_runtime,
         )
 
@@ -31,7 +31,7 @@ def open_tracker(stack, backend_name):
             )
         )
 
-    from evidencescene.tracking import MultiviewRgbdBackend
+    from benchmarks.tracking import MultiviewRgbdBackend
 
     tracker = MultiviewRgbdBackend(device=backend_name.removeprefix("sdk-"))
     stack.callback(tracker.close)

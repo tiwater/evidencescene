@@ -281,7 +281,7 @@ def run_sdk_on_observation_packets(
     from evidencescene.primitives.bundletrack_live_input import (
         RegisteredBundleTrackInput,
     )
-    from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+    from benchmarks.tracking.multiview_rgbd import MultiviewRgbdBackend
     import cv2
 
     packets = sorted(packet_dir.glob("*.zip"))

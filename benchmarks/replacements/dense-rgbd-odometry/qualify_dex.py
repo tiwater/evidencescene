@@ -13,7 +13,7 @@ import numpy as np
 from qualify import score
 from suite_common import polar_so3
 from evidencescene.primitives.bundletrack_live_input import RegisteredBundleTrackInput
-from evidencescene.tracking.multiview_rgbd import MultiviewRgbdBackend
+from benchmarks.tracking.multiview_rgbd import MultiviewRgbdBackend
 
 
 def main():
