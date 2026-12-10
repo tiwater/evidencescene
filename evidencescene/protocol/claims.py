@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from dataclasses import fields
 from typing import Any, Generic, Literal, Mapping, TypeVar
 
 from evidencescene.protocol.types import SceneCursor
@@ -414,9 +415,19 @@ _REF_TAGS = {
     "Projection": Projection,
 }
 
+# A claim or pattern is itself a typed value, so it needs its own tag. Without this the
+# JSON transport flattens a predicate into a bare mapping and the producer can no longer
+# tell which proposition it was asked about.
+_CLAIM_TAGS = {c.__name__: c for c in (Holds, Inside, Category, AssignedName, Present, Retained, Exists)}
+
 
 def encode_wire(value: Any) -> Any:
-    """Encode a receipt payload for JSON, tagging typed references."""
+    """Encode a receipt payload for JSON, tagging typed references and predicates."""
+    if type(value).__name__ in _CLAIM_TAGS:
+        return {
+            "__claim__": type(value).__name__,
+            **{f.name: encode_wire(getattr(value, f.name)) for f in fields(value)},
+        }
     if isinstance(value, (EntityRef, EffectorRef, RegionRef, Projection)):
         return {"__ref__": type(value).__name__, **value.to_dict()}
     if isinstance(value, Mapping):
@@ -431,6 +442,10 @@ def encode_wire(value: Any) -> Any:
 def decode_wire(value: Any) -> Any:
     """Inverse of :func:`encode_wire`, reconstructing the tagged public types."""
     if isinstance(value, Mapping):
+        claim_tag = value.get("__claim__")
+        if claim_tag in _CLAIM_TAGS:
+            payload = {k: decode_wire(v) for k, v in value.items() if k != "__claim__"}
+            return _CLAIM_TAGS[claim_tag](**payload)
         tag = value.get("__ref__")
         if tag in _REF_TAGS:
             payload = {k: v for k, v in value.items() if k != "__ref__"}

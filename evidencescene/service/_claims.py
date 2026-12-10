@@ -20,6 +20,7 @@ Epistemic rules this module holds to:
 
 from __future__ import annotations
 
+from dataclasses import fields
 from typing import Any, Mapping, Sequence
 
 from evidencescene.protocol.claims import (
@@ -57,6 +58,10 @@ _VERIFIED_HELD_REASONS = frozenset({"reconciled_observed_comotion_and_retention"
 # Lifecycle states that mean the entity was observed in the field of view.
 _OBSERVED_STATES = frozenset({"in_fov_verified", "relocated_verified", "held_by_effector", "attached_to_effector"})
 
+# Lifecycle states that positively show the entity is NOT held. Anything outside this
+# set and outside _HELD_STATES is indeterminate, so it may not refute a temporal claim.
+_KNOWN_NON_HELD_STATES = frozenset({"in_fov_verified", "relocated_verified", "evicted", "removed"})
+
 # Lifecycle states that mean the entity is known to be gone.
 _ABSENT_STATES = frozenset({"evicted", "removed"})
 
@@ -70,6 +75,8 @@ REASON_ENTITY_NOT_OBSERVED = "entity_not_observed_at_cursor"
 REASON_NO_OPERATOR_ASSIGNMENT = "no_operator_assignment_at_cursor"
 REASON_DECLARED_NOT_VERIFIED = "holding_declared_not_verified"
 REASON_NO_HOLDING_EVIDENCE = "no_holding_evidence_at_cursor"
+REASON_ROBOT_IDENTITY_MISSING = "robot_identity_missing_at_cursor"
+REASON_REFERENCE_LIFECYCLE_UNOBSERVED = "reference_lifecycle_unobserved_at_cursor"
 REASON_LABEL_AMBIGUOUS = "label_ambiguous_at_cursor"
 REASON_LABEL_MISMATCH = "concept_label_differs"
 REASON_CONTAINED = "contained_in_region"
@@ -238,8 +245,13 @@ def _eval_holds(ev: _Evidence, robot_id: str, effector_id: str, entity_id: str) 
         return "unknown", REASON_DECLARED_NOT_VERIFIED, evidence
     metrics = _as_mapping(lc.get("metrics"))
     bound_robot = str(metrics.get("robot_id") or lc.get("robot_id") or "")
-    if bound_eff != effector_id or (bound_robot and bound_robot != robot_id):
+    if bound_eff != effector_id:
         return "refuted", "verified_held_by_a_different_effector", {**evidence, "robot_id": bound_robot}
+    if not bound_robot:
+        # A record that does not name its robot cannot establish that THIS robot holds it.
+        return "unknown", REASON_ROBOT_IDENTITY_MISSING, {**evidence, "robot_id": ""}
+    if bound_robot != robot_id:
+        return "refuted", "verified_held_by_a_different_robot", {**evidence, "robot_id": bound_robot}
     return "supported", "reconciled_attachment", evidence
 
 
@@ -335,9 +347,17 @@ def _eval_retained(
         "reference_effector_id": ref_eff,
         "reference_robot_id": ref_robot,
     }
+    if since == ev.cursor:
+        # A zero-length interval has no discontinuity to hide, so a verified endpoint
+        # settles the claim without an interval scan.
+        if ref_reason in _VERIFIED_HELD_REASONS and ref_eff == effector_id and ref_robot == robot_id:
+            return "supported", "held_at_reference_cursor_which_is_the_bound_cursor", evidence
+        return "unknown", REASON_INTERVAL_CONTINUITY_UNVERIFIED, evidence
     if ref_state not in _HELD_STATES:
-        # Not held at the reference cursor. That refutes "held since", but only because
-        # the reference endpoint is itself positive evidence of a different state.
+        if ref_state not in _KNOWN_NON_HELD_STATES:
+            # An unobserved or indeterminate reference record is not evidence of absence.
+            return "unknown", REASON_REFERENCE_LIFECYCLE_UNOBSERVED, evidence
+        # A reference endpoint that positively shows a non-held state refutes "held since".
         return "refuted", "not_held_at_reference_cursor", evidence
     if ref_reason not in _VERIFIED_HELD_REASONS:
         return "unknown", REASON_DECLARED_NOT_VERIFIED, evidence
@@ -353,8 +373,53 @@ def _eval_retained(
 # ----------------------------------------------------------------------------------
 
 
+def _validate_refs(value: Any, cursor: SceneCursor, _depth: int = 0) -> None:
+    """Reject any reference bound to a different scene or epoch.
+
+    A reference is a claim about a specific world generation. Evaluating it against a
+    snapshot from another scene or another epoch would answer a question the caller did
+    not ask, so the mismatch is rejected rather than silently reinterpreted. The walk
+    covers nested patterns, including ``Exists`` and a ``Retained`` reference cursor.
+    """
+    if _depth > 8:
+        raise ValueError("claim nesting is too deep to validate")
+    if isinstance(value, (EntityRef, RegionRef)):
+        if value.scene_id != cursor.scene_id:
+            raise ValueError(
+                f"{type(value).__name__} is bound to scene {value.scene_id!r} but this snapshot is "
+                f"scene {cursor.scene_id!r}; a cross-scene reference cannot be evaluated here"
+            )
+        if value.epoch != cursor.epoch:
+            raise ValueError(
+                f"{type(value).__name__} is bound to epoch {value.epoch} but this snapshot is epoch "
+                f"{cursor.epoch}; a reference from another epoch cannot be evaluated here"
+            )
+        return
+    if isinstance(value, Exists):
+        _validate_refs(value.pattern, cursor, _depth + 1)
+        return
+    if isinstance(value, Retained):
+        if value.since.scene_id != cursor.scene_id:
+            raise ValueError(
+                f"Retained.since is bound to scene {value.since.scene_id!r} but this snapshot is "
+                f"scene {cursor.scene_id!r}"
+            )
+        if value.since.epoch != cursor.epoch:
+            raise ValueError(
+                f"Retained.since is bound to epoch {value.since.epoch} but this snapshot is epoch "
+                f"{cursor.epoch}"
+            )
+        _validate_refs(value.entity, cursor, _depth + 1)
+        return
+    if isinstance(value, (Holds, Inside, Category, AssignedName, Present)):
+        for f in fields(value):
+            _validate_refs(getattr(value, f.name), cursor, _depth + 1)
+        return
+
+
 def evaluate_claim(rt: Any, claim: Any, cursor: SceneCursor) -> ClaimReceipt:
     """Produce a :class:`ClaimReceipt` for ``claim`` from evidence at ``cursor``."""
+    _validate_refs(claim, cursor)
     ev = _Evidence(rt, cursor)
 
     if isinstance(claim, Exists):
@@ -485,6 +550,7 @@ def find_matches(rt: Any, pattern: Any, cursor: SceneCursor) -> MatchReceipt:
     at the bound cursor, the result is :class:`PartialMatches` with a machine-readable
     reason -- never a narrowed :class:`CompleteMatches`.
     """
+    _validate_refs(pattern, cursor)
     ev = _Evidence(rt, cursor)
     matches: list[Any] = []
     evidence: list[Mapping[str, Any]] = []

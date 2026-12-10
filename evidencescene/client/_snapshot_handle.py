@@ -106,6 +106,11 @@ class Snapshot(SnapshotReceipt):
     def __repr__(self) -> str:
         return f"Snapshot(cursor={self.cursor!r})"
 
+    @property
+    def scene_id(self) -> str:
+        """The scene this snapshot belongs to."""
+        return self.cursor.scene_id
+
     def evaluate(self, claim: Claim) -> ClaimReceipt:
         """Evaluate a closed proposition about this world.
 

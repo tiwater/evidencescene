@@ -345,7 +345,7 @@ def test_holds_compares_robot_id_not_only_effector_id():
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 0))
     status, reason, _ = _eval_holds(ev, "arm", "gripper", "mug")
     assert status == "refuted", status
-    assert "different_effector" in reason
+    assert reason == "verified_held_by_a_different_robot"
 
 
 def test_inside_walks_nested_containers():
@@ -408,3 +408,209 @@ def test_snapshot_handle_pins_cursor_across_writes():
     pinned = snap.cursor
     receipt = snap.evaluate(Present(entity=EntityRef(scene_id="claim_scene", epoch=0, entity_id="never_seen")))
     assert receipt.cursor == pinned
+
+
+def test_holds_missing_robot_identity_cannot_support_another_robot():
+    """A record that does not name its robot cannot establish that this robot holds it."""
+    from evidencescene.service._claims import _Evidence, _eval_holds
+
+    anonymous = {
+        "entity_id": "mug", "state": "held_by_effector", "effector_id": "gripper",
+        "reason": "reconciled_observed_comotion_and_retention", "metrics": {},
+    }
+
+    class _Rt:
+        def get_entity_states(self, **_kw):
+            return {"entity_states_3d": {}}
+
+        def get_entity_lifecycles(self, **_kw):
+            return {"entity_lifecycles": {"mug": anonymous}}
+
+    ev = _Evidence(_Rt(), SceneCursor("s", 0, 0))
+    status, reason, _ = _eval_holds(ev, "arm", "gripper", "mug")
+    assert status == "unknown", status
+    assert reason == "robot_identity_missing_at_cursor"
+
+
+def test_retained_unobserved_reference_lifecycle_does_not_refute():
+    from evidencescene.service._claims import _Evidence, _eval_retained
+
+    now_held = {
+        "entity_id": "mug", "state": "held_by_effector", "effector_id": "gripper",
+        "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "arm"},
+    }
+    ref_unknown = {"entity_id": "mug", "state": "unknown", "effector_id": None, "reason": ""}
+
+    class _Rt:
+        def get_entity_states(self, **_kw):
+            return {"entity_states_3d": {}}
+
+        def get_entity_lifecycles(self, cursor=None, **_kw):
+            is_ref = cursor is not None and int(cursor.revision) == 0
+            return {"entity_lifecycles": {"mug": ref_unknown if is_ref else now_held}}
+
+    ev = _Evidence(_Rt(), SceneCursor("s", 0, 1))
+    status, reason, _ = _eval_retained(ev, "arm", "gripper", "mug", SceneCursor("s", 0, 0), _Rt())
+    assert status == "unknown", status
+    assert reason == "reference_lifecycle_unobserved_at_cursor"
+
+
+def test_retained_same_cursor_verified_is_supported():
+    """A zero-length interval has no discontinuity to hide."""
+    from evidencescene.service._claims import _Evidence, _eval_retained
+
+    held = {
+        "entity_id": "mug", "state": "held_by_effector", "effector_id": "gripper",
+        "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "arm"},
+    }
+
+    class _Rt:
+        def get_entity_states(self, **_kw):
+            return {"entity_states_3d": {}}
+
+        def get_entity_lifecycles(self, cursor=None, **_kw):
+            return {"entity_lifecycles": {"mug": held}}
+
+    cur = SceneCursor("s", 0, 1)
+    ev = _Evidence(_Rt(), cur)
+    status, reason, _ = _eval_retained(ev, "arm", "gripper", "mug", cur, _Rt())
+    assert status == "supported", (status, reason)
+    assert "bound_cursor" in reason
+
+
+def test_retained_rejects_cross_scene_reference_cursor():
+    from evidencescene.protocol.claims import Retained
+
+    _svc, _client, scene = _scene_with_box()
+    snap = scene.snapshot()
+    with pytest.raises((InvalidRequestError, ValueError), match="scene"):
+        snap.evaluate(
+            Retained(
+                effector=EffectorRef(robot_id="arm", effector_id="gripper"),
+                entity=EntityRef(scene_id="claim_scene", epoch=0, entity_id="mug"),
+                since=SceneCursor("other_scene", 0, 0),
+            )
+        )
+
+
+def test_evaluate_rejects_cross_scene_entity_ref():
+    _svc, _client, scene = _scene_with_box()
+    snap = scene.snapshot()
+    with pytest.raises((InvalidRequestError, ValueError), match="scene"):
+        snap.evaluate(Present(entity=EntityRef(scene_id="other_scene", epoch=0, entity_id="mug")))
+
+
+def test_evaluate_rejects_cross_epoch_entity_ref():
+    _svc, _client, scene = _scene_with_box()
+    snap = scene.snapshot()
+    with pytest.raises((InvalidRequestError, ValueError), match="epoch"):
+        snap.evaluate(Present(entity=EntityRef(scene_id="claim_scene", epoch=99, entity_id="mug")))
+
+
+def test_find_rejects_cross_scene_region_ref():
+    _svc, _client, scene = _scene_with_box()
+    snap = scene.snapshot()
+    with pytest.raises((InvalidRequestError, ValueError), match="scene"):
+        snap.find(Inside(entity=ENTITY, region=RegionRef(scene_id="other_scene", epoch=0, region_id="tray")))
+
+
+def test_exists_validates_nested_pattern_refs():
+    """Reference validation must reach through Exists into the nested pattern."""
+    _svc, _client, scene = _scene_with_box()
+    snap = scene.snapshot()
+    with pytest.raises((InvalidRequestError, ValueError), match="scene"):
+        snap.evaluate(
+            Exists(
+                pattern=Category(
+                    entity=EntityRef(scene_id="other_scene", epoch=0, entity_id="mug"),
+                    value=CATEGORY,
+                )
+            )
+        )
+
+
+# ----------------------------------------------------------------------------------
+# Real transports, not only in-process
+# ----------------------------------------------------------------------------------
+
+
+def _open_transport_scene(mode: str, request, scene_id: str):
+    """Open a scene over a real transport and ingest one labelled box."""
+    from evidencescene import SceneClient
+    from evidencescene.server import SceneHTTPServer, SceneService
+
+    service = SceneService()
+    if mode == "local":
+        client = SceneClient.in_process(service)
+        request.addfinalizer(service.shutdown)
+    else:
+        server = SceneHTTPServer(service, host="127.0.0.1", port=0)
+        server.start_background()
+        request.addfinalizer(server.stop)
+        client = SceneClient.connect(server.url, use_shm=mode == "shm")
+    request.addfinalizer(client.close)
+    handle = client.open_scene(scene_id)
+    frame, _ = render_box_scene_rgbd(
+        camera_id="cam_front",
+        cam_pos=(0.0, -0.60, 0.35),
+        target=(0.0, 0.0, 0.05),
+        boxes=[{"id": "mug", "bounds": (-0.04, 0.04, -0.04, 0.04, 0.0, 0.09), "rgb": (180, 60, 60)}],
+        observation_ns=1_000_000_000,
+    )
+    handle.writer.ingest_frames([frame], config=IngestConfig(stride=1), plane_hint=PlaneHint.horizontal(0.0))
+    return Scene(handle)
+
+
+@pytest.mark.parametrize("mode", ["local", "http", "shm"])
+def test_transport_carries_unknown_claim_receipt(mode, request):
+    """An unknown verdict must survive a real transport, not only the in-process path."""
+    scene = _open_transport_scene(mode, request, f"claim_unknown_{mode}")
+    snap = scene.snapshot()
+    receipt = snap.evaluate(Present(entity=EntityRef(scene_id=snap.scene_id, epoch=snap.cursor.epoch, entity_id="never_seen")))
+    assert isinstance(receipt, ClaimReceipt)
+    assert receipt.status == "unknown" and receipt.is_unknown
+    assert receipt.reason == "entity_not_observed_at_cursor"
+    assert receipt.cursor.scene_id == snap.scene_id
+
+
+@pytest.mark.parametrize("mode", ["local", "http", "shm"])
+def test_transport_carries_partial_match_receipt(mode, request):
+    """A partial enumeration and its machine-readable reason must survive transport."""
+    scene = _open_transport_scene(mode, request, f"claim_partial_{mode}")
+    snap = scene.snapshot()
+    receipt = snap.find(Present(entity=ENTITY))
+    assert isinstance(receipt, PartialMatches), receipt
+    assert receipt.partial_reason in {"domain_not_fully_observed", "candidate_may_be_occluded"}
+    assert receipt.to_dict()["kind"] == "partial"
+    assert receipt.cursor.scene_id == snap.scene_id
+
+
+@pytest.mark.parametrize("mode", ["local", "http", "shm"])
+def test_transport_carries_supported_claim_receipt(mode, request):
+    """A positive verdict for a really observed entity must round-trip."""
+    scene = _open_transport_scene(mode, request, f"claim_supported_{mode}")
+    snap = scene.snapshot()
+    known = snap.find(Present(entity=ENTITY))
+    matches = known.matches if isinstance(known, CompleteMatches) else known.known_matches
+    assert matches, "fixture produced no entity"
+    eid = matches[0].entity_id
+    receipt = snap.evaluate(Present(entity=EntityRef(scene_id=snap.scene_id, epoch=snap.cursor.epoch, entity_id=eid)))
+    assert receipt.status == "supported", receipt
+    assert receipt.is_supported and not receipt.is_unknown
+
+
+@pytest.mark.parametrize("mode", ["local", "http", "shm"])
+def test_transport_rejects_cross_scene_reference(mode, request):
+    """A reference bound to another scene must be refused over every transport."""
+    scene = _open_transport_scene(mode, request, f"claim_cross_{mode}")
+    snap = scene.snapshot()
+    with pytest.raises((InvalidRequestError, ValueError)):
+        snap.evaluate(Present(entity=EntityRef(scene_id="a_different_scene", epoch=0, entity_id="mug")))
+
+
+@pytest.mark.parametrize("mode", ["local", "http", "shm"])
+def test_transport_rejects_cross_epoch_reference(mode, request):
+    scene = _open_transport_scene(mode, request, f"claim_epoch_{mode}")
+    snap = scene.snapshot()
+    with pytest.raises((InvalidRequestError, ValueError)):
+        snap.evaluate(Present(entity=EntityRef(scene_id=snap.scene_id, epoch=99, entity_id="mug")))
