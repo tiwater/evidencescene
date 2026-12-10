@@ -286,11 +286,60 @@ Before adding any API, query, or subsystem to EvidenceScene, verify all seven ga
 
 1. **Boundary check**: Does this belong in a pure-geometry spatial engine, or is it URDF/IK, VLM semantics, or task-specific orchestration that belongs downstream?
 2. **Layer & DAG check**: Which layer (`L0`–`L4`) owns this code? Does `python tools/check_arch.py --report-sizes` pass with zero cycles, zero forbidden imports/tokens, and within module line ceilings?
-3. **Closed SDK check**: Does it fit cleanly into the existing 4 planes (`writer` / `queries` / `viewer` / `watcher`) using typed Layer-0 specs and frozen Receipts (no `**options`, no duplicate keys)?
+3. **Closed SDK check**: Does it fit cleanly into the existing 5 planes (`handle` / `writer` / `queries` / `viewer` / `watcher`) using typed Layer-0 specs and frozen Receipts (no `**options`, no duplicate keys)?
 4. **MVCC & concurrency check**: Does it honor `expected_cursor` and `at_cursor` cleanly without mutating state during reads or violating the lock hierarchy?
 5. **Epistemic honesty check**: What does it return when pixels are occluded, depth is missing, the camera is out-of-FOV, or the cursor is evicted? It MUST fail closed (`unknown` + `reobservation_hint`, or `RevisionConflict`).
 6. **Robot geometry check**: Are live self-robot link capsules properly handled (neither causing false `"blocked"` nor fabricating `"clear"` behind occluded limbs)?
 7. **Dual-mode verification**: Do both `pytest -q` (C11 native) and `EVIDENCESCENE_DISABLE_NATIVE=1 pytest -q` (pure Python) pass?
+
+---
+
+## 9.1 Generated-Code Consumers Are First-Class
+
+EvidenceScene is consumed by code that no human reviewed: synthesized policies, scripts
+emitted by a planner, and anything else that writes against the SDK without reading its
+source. Such code is **untrusted code**, and its characteristic failures are not crashes
+but *plausible mistakes that happen to be accepted*:
+
+| Failure | Consequence | Required property |
+|---|---|---|
+| guesses an enum value | a task verb is accepted as geometry | reject at construction, error lists every legal value |
+| passes a stale keyword | a kwarg filter drops it; the call silently does nothing | no `**kwargs`; every parameter annotated |
+| reads a receipt field that does not exist | `AttributeError` far from the mistake | typed frozen receipts; untyped mappings flagged |
+| treats `unknown` as positive | a robot moves into unobserved space | fail closed by default |
+
+Four design properties follow. They are not consumer-specific branding -- a human writing
+a controller benefits from typed enums and actionable errors exactly as much -- but they
+are what makes the surface usable by code that cannot ask a colleague.
+
+**1. The surface is enumerable, not just documented.** `evidencescene.describe_surface()`
+returns a JSON-serializable description derived by introspection: every method on the five
+planes with parameter names, annotations and required-ness; every closed vocabulary;
+every Layer-0 spec and receipt with its fields; and which receipt fields are untyped
+mappings, so a consumer can see where the typed contract stops instead of guessing. It is
+derived rather than maintained, so it cannot drift, and `tests/test_surface_schema.py`
+asserts it matches the real methods and the real Layer-0 dataclasses.
+
+**2. Enum fields fail where the mistake is written.** `contact_mode`, `if_exists`,
+articulation `kind`, lifecycle `state` and `fov_status` are validated at spec
+construction, and the error names the field and lists every legal value. Natural-language
+task verbs (`pour`, `transport_liquid`, `mug_handle`, ...) are never accepted as geometry.
+Closed vocabularies live in Layer 0 and are exported, so they are discoverable as data.
+
+**3. No silent no-ops.** No public method accepts `**kwargs`; every parameter is annotated.
+A caller that filters unknown keywords cannot mask a stale call into a default-valued one,
+because there is no keyword to filter.
+
+**4. Fail-closed is the safety property that makes generated code safe.** A script that
+ignores `unknown` gets no motion, not a collision. `tests/test_fail_closed_properties.py`
+asserts this as a property over evidence-starved scenes rather than as individual
+regressions, and `tests/test_contract_conformance.py` asserts that no declared spec field
+is inert and that every Layer-0 type is reachable from the package root.
+
+Where the typed contract stops, it is stated rather than hidden: nested receipt payloads
+(`best_candidate`, `approach_clearance`, `metrics`, ...) are `Mapping[str, Any]` produced by
+internal verdict dataclasses, and `describe_surface()` reports exactly which fields those
+are.
 
 ---
 
