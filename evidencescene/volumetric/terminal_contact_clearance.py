@@ -681,15 +681,22 @@ def resolve_target_owned_voxels_and_points(
     entity_surface_pts: Mapping[str, np.ndarray] | None,
     cand_record: Mapping[str, Any],
     voxel_size_m: float,
+    attached_entity_ids: Sequence[str] = (),
 ) -> tuple[np.ndarray, np.ndarray, bool]:
     """Return ``(in_target_owned_mask, target_surface_pts_w, pts_are_unquantized)`` with zero OBB carving."""
     n_occ = len(occ_xyz)
     in_target_owned = np.zeros((n_occ,), dtype=bool)
     ek_field = entity_voxel_keys.get(entity_id) if entity_voxel_keys is not None else None
+    # ONLY the explicitly attached ids may widen ownership. Inferring "every non-target key
+    # is attached" marks every other entity in the scene as target-owned, which excludes
+    # them from collision checking entirely.
+    attached_set = {str(a) for a in attached_entity_ids} - {str(entity_id)}
     attached_key_chunks = [
-        np.asarray(v_k, dtype=np.int64)
-        for k_eid, v_k in (entity_voxel_keys or {}).items()
-        if str(k_eid) != entity_id and v_k is not None and len(v_k) > 0
+        np.asarray(entity_voxel_keys[a], dtype=np.int64)
+        for a in sorted(attached_set)
+        if entity_voxel_keys is not None
+        and entity_voxel_keys.get(a) is not None
+        and len(entity_voxel_keys[a]) > 0
     ]
     ek_cand = cand_record.get("reconstructed_target_voxel_keys")
     if ek_field is not None and len(ek_field) > 0 and len(occ_keys_raw) == n_occ and n_occ > 0:
@@ -1361,22 +1368,16 @@ def dispatch_candidate_bound_terminal_clearance(
         attached_ids, attached_rejected = resolve_attached_residual_ids(
             envelope.entity_id, relation_edges, entity_states_3d
         )
-        widened_keys = entity_voxel_keys
-        if attached_ids and entity_voxel_keys:
-            widened_keys = dict(entity_voxel_keys)
-            for a_id in attached_ids:
-                a_keys = entity_voxel_keys.get(a_id)
-                if a_keys is not None and len(a_keys) > 0:
-                    widened_keys[a_id] = a_keys
         in_target_owned, target_surface_pts_w, pts_unquantized = resolve_target_owned_voxels_and_points(
             entity_id=voxel_owner,
             occ_keys_raw=occ_keys_raw,
             occ_xyz=occ_xyz_raw,
             in_ex_base=in_ex_non_target,
-            entity_voxel_keys=widened_keys,
+            entity_voxel_keys=entity_voxel_keys,
             entity_surface_pts=entity_surface_pts,
             cand_record=cand_record,
             voxel_size_m=voxel_size_m,
+            attached_entity_ids=attached_ids,
         )
         in_env_occ = envelope.contains_points_world(occ_xyz_raw) if len(occ_xyz_raw) > 0 else np.zeros((0,), dtype=bool)
         in_contact_excl = in_target_owned & in_env_occ

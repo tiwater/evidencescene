@@ -164,3 +164,63 @@ def test_other_relation_types_are_ignored() -> None:
     for rel in ("supported_by", "adjacent_contact", "part_of"):
         attached, _ = resolve_attached_residual_ids("carafe", [_edge("res_1", "carafe", relation=rel)], states)
         assert attached == (), f"relation {rel!r} must not widen the envelope"
+
+
+# ----------------------------------------------------------------------------------
+# Ownership input must be the EXPLICIT attached ids, never "every non-target key".
+# ----------------------------------------------------------------------------------
+
+
+def _owned_mask(entity_voxel_keys, attached_entity_ids, occ_keys=(11, 22)):
+    import numpy as np
+
+    from evidencescene.volumetric.terminal_contact_clearance import (
+        resolve_target_owned_voxels_and_points,
+    )
+
+    occ = np.asarray(occ_keys, dtype=np.int64)
+    mask, _pts, _unq = resolve_target_owned_voxels_and_points(
+        entity_id="target",
+        occ_keys_raw=occ,
+        occ_xyz=np.zeros((len(occ), 3)),
+        in_ex_base=np.zeros(len(occ), dtype=bool),
+        entity_voxel_keys=entity_voxel_keys,
+        entity_surface_pts=None,
+        cand_record={},
+        voxel_size_m=0.01,
+        attached_entity_ids=attached_entity_ids,
+    )
+    return mask.tolist()
+
+
+def test_unrelated_entity_keys_are_not_treated_as_attached() -> None:
+    """Regression: every non-target key was unioned into the ownership mask.
+
+    With target:[11] and other:[22] the helper returned [True, True], marking an unrelated
+    entity's voxels as target-owned and therefore excluded from collision checking. Only
+    the explicitly attached ids may widen ownership.
+    """
+    keys = {"target": [11], "other": [22]}
+    assert _owned_mask({k: __import__("numpy").asarray(v) for k, v in keys.items()}, ()) == [
+        True,
+        False,
+    ]
+
+
+def test_explicit_attachment_widens_ownership() -> None:
+    import numpy as np
+
+    keys = {"target": np.asarray([11]), "other": np.asarray([22])}
+    assert _owned_mask(keys, ("other",)) == [True, True]
+
+
+def test_attaching_one_entity_does_not_widen_to_a_third() -> None:
+    """A third, unattached entity must stay an obstacle when another id is attached."""
+    import numpy as np
+
+    keys = {
+        "target": np.asarray([11]),
+        "attached": np.asarray([22]),
+        "bystander": np.asarray([33]),
+    }
+    assert _owned_mask(keys, ("attached",), occ_keys=(11, 22, 33)) == [True, True, False]
