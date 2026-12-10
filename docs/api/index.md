@@ -1042,7 +1042,7 @@ Result of ``Snapshot.evaluate(claim)``.
 |---|---|---|
 | `cursor` | `SceneCursor` | yes |
 | `scope` | `QueryScope` | yes |
-| `status` | `str` | no |
+| `status` | `ClaimStatus` | no |
 | `claim` | `Mapping[str, Any]` | no |
 | `reason` | `str` | no |
 | `evidence` | `tuple[Mapping[str, Any], ...]` | no |

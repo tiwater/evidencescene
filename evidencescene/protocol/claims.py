@@ -18,9 +18,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Generic, Mapping, TypeVar
+from typing import Any, Generic, Literal, Mapping, TypeVar
 
 from evidencescene.protocol.types import SceneCursor
+
+
+# Closed verdict vocabulary. A bare `str` status lets `status != "refuted"` treat
+# `unknown` as a pass, which is the most common mistake a generated script makes. The
+# annotation is a Literal and the receipt exposes named predicates, so neither a type
+# checker nor a runtime branch can silently accept an unknown verdict.
+ClaimStatus = Literal["supported", "refuted", "unknown"]
+CLAIM_STATUSES: frozenset[str] = frozenset({"supported", "refuted", "unknown"})
 
 
 # Closed vocabulary for PartialMatches.partial_reason. A reason is always one of these, so
@@ -453,7 +461,7 @@ class ClaimReceipt:
 
     cursor: SceneCursor
     scope: QueryScope
-    status: str = "unknown"
+    status: ClaimStatus = "unknown"
     claim: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     reason: str = ""
     evidence: tuple[Mapping[str, Any], ...] = ()
@@ -465,11 +473,24 @@ class ClaimReceipt:
                 f"ClaimReceipt.scope must be a QueryScope, got {type(self.scope).__name__}. "
                 "An evaluate verdict is only meaningful relative to a declared search domain."
             )
-        if self.status not in ("supported", "refuted", "unknown"):
+        if str(self.status) not in CLAIM_STATUSES:
             raise ValueError(
-                f"ClaimReceipt.status must be supported, refuted or unknown, got {self.status!r}"
+                f"ClaimReceipt.status must be one of {sorted(CLAIM_STATUSES)}, got {self.status!r}"
             )
         object.__setattr__(self, "claim", MappingProxyType(dict(self.claim)))
+
+    @property
+    def is_supported(self) -> bool:
+        """True only for a positively established claim. `unknown` is never supported."""
+        return self.status == "supported"
+
+    @property
+    def is_refuted(self) -> bool:
+        return self.status == "refuted"
+
+    @property
+    def is_unknown(self) -> bool:
+        return self.status == "unknown"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -562,7 +583,9 @@ MatchReceipt = CompleteMatches | PartialMatches
 
 
 __all__ = [
+    "CLAIM_STATUSES",
     "CATEGORY",
+    "ClaimStatus",
     "ENTITY",
     "NAME",
     "PARTIAL_REASONS",

@@ -2088,7 +2088,7 @@
           "required": true
         },
         {
-          "annotation": "str",
+          "annotation": "ClaimStatus",
           "name": "status",
           "required": false
         },
@@ -2121,7 +2121,7 @@
         "reason": "str",
         "reobservation_hint": "Mapping[str, Any] | None",
         "scope": "QueryScope",
-        "status": "str"
+        "status": "ClaimStatus"
       }
     },
     "ClearanceReceipt": {
