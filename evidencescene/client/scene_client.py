@@ -1,16 +1,4 @@
-"""Thin, strictly orthogonal client SDK for EvidenceScene Stateful Spatial State Service.
-
-Depends ONLY on ``evidencescene.protocol`` and the Python standard library (zero server,
-OpenCV, SciPy, NumPy, or CUDA imports). Connects transparently to either:
-  - an in-process ``SceneService`` via ``SceneClient.in_process(service)`` (zero-copy), or
-  - a running daemon (`evidencescene serve`) via ``SceneClient.connect("http://..." | "unix://...")``.
-
-Every live scene exposes four orthogonal planes returning typed, immutable frozen Receipts:
-  - ``scene.writer``   (Plane 1: Robot registration/state, RGB-D ingest, 4D tracking, world writes)
-  - ``scene.queries``  (Plane 2: 12 closed read-only, cursor-pinned spatial queries; zero ``**options``)
-  - ``scene.viewer``   (Plane 3: Human visualization & 2D projection data)
-  - ``scene.watcher``  (Plane 4: Reactive change & 4D dynamic-event subscriptions)
-"""
+"""EvidenceScene SDK for local and remote services. The client requires only the protocol and standard library."""
 
 from __future__ import annotations
 
@@ -807,15 +795,7 @@ class SceneQueries:
 
 
 class SceneViewer:
-    """Plane 3 (View): decoupled cursor-pinned geometry & projection endpoints for human UIs.
-
-    ``snapshot`` and ``observe_roi`` are deliberately NOT here: both planes used to expose
-    them with identical signatures and return types, differing only in the transport verb
-    and (for ``observe_roi``) the ``include_rgb_crop`` default. The server handlers called
-    the same runtime method either way, so the duplication bought nothing and broke plane
-    orthogonality. Use ``scene.queries.snapshot()`` and
-    ``scene.queries.observe_roi(..., include_rgb_crop=True)``.
-    """
+    """Cursor-pinned scene geometry and camera projections."""
 
     def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
         self._transport = transport
@@ -837,14 +817,29 @@ class SceneViewer:
         self,
         entity_id: str,
         *,
+        include_voxel_components: bool = False,
+        at_cursor: SceneCursor | Mapping[str, Any] | None = None,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
     ) -> ViewerReceipt:
+        """Read the entity surface in the scene frame at a retained cursor.
+
+        With include_voxel_components, data.voxel_components partitions the attributed
+        occupancy into 26-connected sets. Each component_id is a relation endpoint scoped
+        to the returned cursor. relation_edges link each component to its indexed entity
+        through voxel_component_of. cells_ijk are integer scene grid coordinates, with each
+        cell spanning [ijk, ijk + 1) times voxel_size_m. Missing evidence yields unknown.
+        """
         raw = self._transport.view(
             self._scene_id,
             "surface_target_view",
-            {"entity_id": str(entity_id), "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id)},
+            {"entity_id": str(entity_id), "include_voxel_components": bool(include_voxel_components),
+             "at_cursor": _cursor_opt(at_cursor, default_scene_id=self._scene_id),
+             "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id)},
         )
-        return ViewerReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        receipt = ViewerReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        if include_voxel_components and "voxel_components" not in receipt.data:
+            raise ServiceTransportError("Service did not return the requested voxel components")
+        return receipt
 
     def views_metadata(
         self,

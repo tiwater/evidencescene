@@ -401,6 +401,13 @@ def test_publication_requires_attributed_contact_and_a_clear_bound_sweep():
     assert missing.status == "unknown" and missing.reason == "contact_region_unresolved"
     assert missing.reobservation_hint and missing.missing_evidence
     assert all(c["approach_clearance"]["decision"] == "unknown" for c in missing.candidates)
+    bound = [scene.queries.check_clearance(ContactCandidateBinding(c["candidate_id"], missing.cursor),
+                                           robot_id="bot", effector_id="arm") for c in missing.candidates]
+    assert any(r.status == "unknown" and r.attachment_dependent is True and r.reobservation_hint for r in bound)
+    assert all(r.attachment_dependent is False for r in bound if r.status == "blocked")
+    for r in bound:
+        assert r.excluded_contact_region["attribution_status"] == "unresolved"
+        assert r.excluded_contact_region["excluded_voxel_count"] == 0
 
 
 

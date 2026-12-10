@@ -61,13 +61,15 @@ class SerializationObservabilityMixin:
             raise RevisionConflict("Refresh the scene before using this revision", cursor=snap.cursor)
 
 
-    def surface_target_view(self, entity_id: str) -> dict[str, Any]:
+    def surface_target_view(
+        self, entity_id: str, *, cursor: SceneCursor | None = None, include_voxel_components: bool = False,
+    ) -> dict[str, Any]:
         """Return indexed scene-frame vertices for picking from a single committed revision."""
         with self._lock:
-            snap = self._store.snapshot()
+            snap = self.snapshot_at(cursor) if cursor is not None else self._store.snapshot()
             pose = snap.entity_poses.get(entity_id)
             geometry = pose.geometry if pose is not None else None
-            return {
+            result = {
                 "cursor": self._cursor_dict(snap.cursor),
                 "frame_id": snap.frame_id,
                 "entity_id": entity_id,
@@ -76,6 +78,19 @@ class SerializationObservabilityMixin:
                 "points_m": pose.surface_points_in_scene().tolist() if geometry is not None else [],
                 "selected_surface_target": self._serialize_selected_target(snap),
             }
+            if not include_voxel_components:
+                return result
+            field, version = self.resolve_clearance_field_for_cursor(snap.cursor)
+        if field is None or version is None:
+            if snap.clearance_field_ref is not None:
+                raise RevisionConflict("Surface voxel field has been evicted", cursor=snap.cursor)
+            result["voxel_components"] = {"status": "unknown", "reason": "no_retained_clearance_field"}
+        else:
+            try:
+                result["voxel_components"] = field.snapshot_voxel_components(entity_id, snap.cursor, version)
+            except KeyError as exc:
+                raise RevisionConflict("Surface voxel field has been evicted", cursor=snap.cursor) from exc
+        return result
 
 
     def _serialize_snapshot_locked(self, snap: SpatialSnapshot) -> dict[str, Any]:

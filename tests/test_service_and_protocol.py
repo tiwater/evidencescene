@@ -1727,3 +1727,64 @@ def test_observation_batch_roundtrip_and_scene_lifecycle(transport, request):
     assert scene.snapshot(snap.cursor).cursor == snap.cursor
     reset = scene.reset(SceneResetParams(expected_cursor=tracking.cursor, reason="new_run", preserve_fixtures=False))
     assert reset.cursor.epoch > snap.cursor.epoch
+
+
+@pytest.mark.parametrize("coords", [None, [], [1, 2], [1, 2, 3, 4], [0, float("nan"), 0]])
+def test_roi_shape_error_survives_the_service_boundary(coords):
+    from evidencescene.protocol.errors import InvalidRequestError
+    from evidencescene.protocol.queries import ForegroundQuery, PrecisionFeatureQuery
+    from evidencescene.protocol.requests import RoiChangeQuery
+
+    service = SceneService()
+    scene = SceneClient.in_process(service).open_scene("roi-validation")
+    for spec, verb, field_name in (
+        (RoiChangeQuery, "changes", "center_xyz_m"),
+        (ForegroundQuery, "foreground", "roi_center_xyz_m"),
+        (PrecisionFeatureQuery, "feature", "roi_center_xyz_m"),
+    ):
+        params = {field_name: coords, "radius_m": 0.01}
+        with pytest.raises(InvalidRequestError, match=field_name):
+            spec(**params)
+        endpoint = "changes" if verb == "changes" else "measure_precision"
+        payload = {"roi": params} if verb == "changes" else {"kind": verb, **params}
+        with pytest.raises(InvalidRequestError, match="exactly 3 finite XYZ") as exc:
+            service.dispatch_query(scene.scene_id, endpoint, payload)
+        assert exc.value.code == "invalid_request" and exc.value.status_code == 400
+
+
+def test_surface_components_partition_the_pinned_grid_and_name_membership_edges():
+    from evidencescene.protocol.errors import RevisionConflict
+    from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys
+    from tests.failure_scenes import open_block_scene
+
+    service, scene = open_block_scene()
+    rt = service._scenes[scene.scene_id].runtime
+    field, version = rt.resolve_clearance_field_for_cursor(scene.cursor)
+    pinned = scene.cursor
+    original = field._snapshots[version]
+    grid = [(-3, -1, 0), (-2, 0, 1), (2, 0, 1)]
+    for ordered in (grid, grid[::-1]):
+        field._snapshots[version] = replace(
+            original, entity_voxel_keys={"fragment": _pack_voxel_keys(np.array(ordered))}
+        )
+        result = scene.viewer.surface_target_view("fragment", include_voxel_components=True, at_cursor=pinned)
+        data = result.data["voxel_components"]
+        assert result.cursor == pinned and data["connectivity"] == 26
+        assert [list(map(tuple, part["cells_ijk"])) for part in data["components"]] == [grid[:2], grid[2:]]
+        assert data["relation_edges"] == [
+            {"subject_id": part["component_id"], "object_id": "fragment", "relation": "voxel_component_of"}
+            for part in data["components"]
+        ]
+        if ordered == grid:
+            first = data
+        else:
+            assert data == first
+    rt.store.commit_bundle(pinned, relation_edges=[])
+    historical = scene.viewer.surface_target_view("fragment", include_voxel_components=True, at_cursor=pinned)
+    assert historical.cursor == pinned and historical.data["voxel_components"] == first
+    unknown = scene.viewer.surface_target_view("unobserved", include_voxel_components=True)
+    assert unknown.data["voxel_components"]["status"] == "unknown"
+    assert "voxel_components" not in scene.viewer.surface_target_view("fragment").data
+    del field._snapshots[version]
+    with pytest.raises(RevisionConflict, match="evicted"):
+        scene.viewer.surface_target_view("fragment", include_voxel_components=True, at_cursor=pinned)

@@ -1379,7 +1379,7 @@ def dispatch_candidate_bound_terminal_clearance(
             voxel_size_m=voxel_size_m,
         )
         in_env_occ = envelope.contains_points_world(occ_xyz_raw) if len(occ_xyz_raw) > 0 else np.zeros((0,), dtype=bool)
-        patch_keys = cand_record.get("contact_patch_voxel_keys", ())
+        patch_keys = cand_record.get("contact_patch_voxel_keys", ()) if cand_record.get("decision") == "clear" else ()
         in_contact_excl = in_target_owned & in_env_occ & np.isin(occ_keys_raw, patch_keys)
         excluded_contact_voxels = int(np.sum(in_contact_excl))
         target_contact_pts_w = occ_xyz_raw[in_contact_excl]
@@ -1457,6 +1457,7 @@ def dispatch_candidate_bound_terminal_clearance(
             binding_unknown_cause = "unproven_continuous_clearance"
         excl_region_dict = envelope.to_excluded_region_dict(excluded_contact_voxels)
         excl_region_dict["exclusion_resolved"] = binding_error is None
+        excl_region_dict["attribution_status"] = "unresolved" if binding_error == "contact_region_unresolved" else "attributed"
         if binding_error:
             excl_region_dict["binding_error"] = binding_error
         excl_region_dict["attached_entity_ids"] = list(attached_ids)
@@ -1777,6 +1778,7 @@ def dispatch_candidate_bound_terminal_clearance(
 
     return SweptCollisionVerdict(
         decision=overall_decision,
+        attachment_dependent=overall_decision == "unknown" and overall_reason == "contact_region_unresolved",
         first_collision_path_distance_m=first_collision_sample,
         first_unobserved_path_distance_m=first_unobserved_sample,
         cursor=cursor,

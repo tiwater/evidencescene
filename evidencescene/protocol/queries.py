@@ -12,6 +12,7 @@ import math
 from types import MappingProxyType
 from typing import Any
 
+from evidencescene.protocol.requests import _require_xyz
 from evidencescene.protocol.types import SceneCursor
 
 
@@ -1252,7 +1253,7 @@ class ForegroundQuery:
     occluder_margin_m: float = 0.015
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "roi_center_xyz_m", _opt_xyz(self.roi_center_xyz_m))
+        object.__setattr__(self, "roi_center_xyz_m", _require_xyz("roi_center_xyz_m", self.roi_center_xyz_m))
         object.__setattr__(self, "radius_m", _req_pos("radius_m", self.radius_m))
         if self.camera_ids is not None:
             object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
@@ -1275,11 +1276,9 @@ class ForegroundQuery:
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> ForegroundQuery:
-        c = _opt_xyz(payload["roi_center_xyz_m"])
-        assert c is not None
         cams = payload.get("camera_ids")
         return cls(
-            roi_center_xyz_m=c,
+            roi_center_xyz_m=payload.get("roi_center_xyz_m"),
             radius_m=float(payload["radius_m"]),
             camera_ids=tuple(str(x) for x in cams) if cams is not None else None,
             min_separation_m=float(payload.get("min_separation_m", 0.004)),
@@ -1299,7 +1298,7 @@ class PrecisionFeatureQuery:
     min_separation_m: float = 0.004
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "roi_center_xyz_m", _opt_xyz(self.roi_center_xyz_m))
+        object.__setattr__(self, "roi_center_xyz_m", _require_xyz("roi_center_xyz_m", self.roi_center_xyz_m))
         object.__setattr__(self, "radius_m", _req_pos("radius_m", self.radius_m))
         if self.camera_ids is not None:
             object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
@@ -1317,11 +1316,9 @@ class PrecisionFeatureQuery:
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> PrecisionFeatureQuery:
-        c = _opt_xyz(payload["roi_center_xyz_m"])
-        assert c is not None
         cams = payload.get("camera_ids")
         return cls(
-            roi_center_xyz_m=c,
+            roi_center_xyz_m=payload.get("roi_center_xyz_m"),
             radius_m=float(payload["radius_m"]),
             expected_kind=_opt_str(payload.get("expected_kind")),
             camera_ids=tuple(str(x) for x in cams) if cams is not None else None,

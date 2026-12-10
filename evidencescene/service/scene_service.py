@@ -525,16 +525,11 @@ class SceneService:
 
         if view_name == "surface_target_view":
             at_cur, exp_cur = resolve_read_cursors(scene, p)
-            head_cur = rt.snapshot().cursor
-            if at_cur is not None and at_cur != head_cur:
-                raise InvalidRequestError(
-                    "surface_target_view only supports the current HEAD revision",
-                    cursor=head_cur,
-                )
-            res = rt.surface_target_view(str(p["entity_id"]))
-            if exp_cur is not None and SceneCursor.from_any(res["cursor"], default_scene_id=scene.scene_id) != exp_cur:
-                raise RevisionConflict("Scene changed while fetching surface target view", cursor=rt.snapshot().cursor)
-            return _wrap_view(res)
+            res = rt.surface_target_view(
+                str(p["entity_id"]), cursor=at_cur or exp_cur,
+                include_voxel_components=bool(p.get("include_voxel_components", False)),
+            )
+            return _wrap_view(res, at_cur or exp_cur)
 
         if view_name == "views_metadata":
             at_cur, exp_cur = resolve_read_cursors(scene, p)

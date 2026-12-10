@@ -519,6 +519,7 @@ class SweptCollisionVerdict:
     first_unobserved_path_distance_m: float | None = None
     candidate_id: str | None = None
     excluded_contact_region: Mapping[str, Any] | None = None
+    attachment_dependent: bool = False
 
     def __post_init__(self) -> None:
         if self.decision not in CLEARANCE_DECISIONS:
@@ -556,6 +557,7 @@ class SweptCollisionVerdict:
             "camera_repositioning_supported": bool(self.camera_repositioning_supported),
             "candidate_id": self.candidate_id,
             "excluded_contact_region": excl_d,
+            "attachment_dependent": self.attachment_dependent,
             "segments": [seg.to_dict() for seg in self.segments],
             "reobservation_hint": hint_d,
             "latency_ms": round(float(self.latency_ms), 4),

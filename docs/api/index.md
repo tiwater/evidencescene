@@ -208,7 +208,16 @@ These declarations describe claim inputs for the migration. The receiver list be
 ### `viewer` — `SceneViewer`
 
 - `project_active_entities(camera_obs_or_id: Any, *, include_affordances: bool = True, query_points_xyz_m: Mapping[str, Sequence[float]] | None = None, surface_tol_m: float = 0.025, free_margin_m: float = 0.018, occluder_margin_m: float = 0.015, patch_radius_px: int = 2, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
-- `surface_target_view(entity_id: str, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
+- `surface_target_view(entity_id: str, *, include_voxel_components: bool = False, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
+
+  Read the entity surface in the scene frame at a retained cursor.
+
+          With include_voxel_components, data.voxel_components partitions the attributed
+          occupancy into 26-connected sets. Each component_id is a relation endpoint scoped
+          to the returned cursor. relation_edges link each component to its indexed entity
+          through voxel_component_of. cells_ijk are integer scene grid coordinates, with each
+          cell spanning [ijk, ijk + 1) times voxel_size_m. Missing evidence yields unknown.
+
 - `surfels(*, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
 - `views_metadata(*, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
 
@@ -1263,7 +1272,11 @@ Result of ``Snapshot.evaluate(claim)``.
 
 ### `ClearanceReceipt`
 
-Typed receipt for unified ``SceneQueries.check_clearance``.
+Tri-state clearance at the receipt cursor.
+
+    For swept paths, attachment_dependent is true when resolving the intended
+    contact requires further attribution evidence. A measured independent collision
+    remains blocked with false. Older services can omit the field.
 
 | Field | Type | Required |
 |---|---|---|
@@ -1290,6 +1303,7 @@ Typed receipt for unified ``SceneQueries.check_clearance``.
 | `first_unobserved_path_distance_m` | `float \| None` | no |
 | `candidate_id` | `str \| None` | no |
 | `excluded_contact_region` | `Mapping[str, Any] \| None` | no |
+| `attachment_dependent` | `bool \| None` | no |
 
 ### `ContactProposalsReceipt`
 

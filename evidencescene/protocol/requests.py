@@ -12,6 +12,7 @@ import math
 from types import MappingProxyType
 from typing import Any
 
+from evidencescene.protocol.errors import InvalidRequestError
 from evidencescene.protocol.types import SceneCursor
 
 
@@ -120,6 +121,19 @@ def _opt_xyz(val: Sequence[Any] | None) -> tuple[float, float, float] | None:
     if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
         raise ValueError(f"XYZ vector must be finite, got {val!r}")
     return (x, y, z)
+
+
+def _require_xyz(field_name: str, value: Any) -> tuple[float, float, float]:
+    message = f"{field_name} must contain exactly 3 finite XYZ coordinates"
+    try:
+        if isinstance(value, (str, bytes, Mapping)):
+            raise ValueError(message)
+        xyz = _opt_xyz(value)
+    except (ValueError, TypeError, IndexError, OverflowError) as exc:
+        raise InvalidRequestError(message) from exc
+    if xyz is None:
+        raise InvalidRequestError(message)
+    return xyz
 
 
 def _opt_uv(val: Sequence[Any] | None) -> tuple[int, int] | None:
@@ -951,7 +965,7 @@ class RoiChangeQuery:
     occluder_margin_m: float = 0.015
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "center_xyz_m", _opt_xyz(self.center_xyz_m))
+        object.__setattr__(self, "center_xyz_m", _require_xyz("center_xyz_m", self.center_xyz_m))
         object.__setattr__(self, "radius_m", _req_pos("radius_m", self.radius_m))
         if self.camera_ids is not None:
             object.__setattr__(self, "camera_ids", tuple(str(c) for c in self.camera_ids))
@@ -989,11 +1003,9 @@ class RoiChangeQuery:
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> RoiChangeQuery:
-        c = _opt_xyz(payload["center_xyz_m"])
-        assert c is not None
         cams = payload.get("camera_ids")
         return cls(
-            center_xyz_m=c,
+            center_xyz_m=payload.get("center_xyz_m"),
             radius_m=float(payload["radius_m"]),
             camera_ids=tuple(str(x) for x in cams) if cams is not None else None,
             depth_change_threshold_m=float(payload.get("depth_change_threshold_m", 0.006)),

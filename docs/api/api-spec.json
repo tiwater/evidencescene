@@ -1227,7 +1227,7 @@
           "returns": "ViewerReceipt"
         },
         "surface_target_view": {
-          "doc": "",
+          "doc": "Read the entity surface in the scene frame at a retained cursor.\n\n        With include_voxel_components, data.voxel_components partitions the attributed\n        occupancy into 26-connected sets. Each component_id is a relation endpoint scoped\n        to the returned cursor. relation_edges link each component to its indexed entity\n        through voxel_component_of. cells_ijk are integer scene grid coordinates, with each\n        cell spanning [ijk, ijk + 1) times voxel_size_m. Missing evidence yields unknown.",
           "member_kind": "method",
           "params": [
             {
@@ -1236,6 +1236,20 @@
               "kind": "POSITIONAL_OR_KEYWORD",
               "name": "entity_id",
               "required": true
+            },
+            {
+              "annotation": "bool",
+              "default": "False",
+              "kind": "KEYWORD_ONLY",
+              "name": "include_voxel_components",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
             },
             {
               "annotation": "SceneCursor | Mapping[str, Any] | None",
@@ -2215,7 +2229,7 @@
       }
     },
     "ClearanceReceipt": {
-      "doc": "Typed receipt for unified ``SceneQueries.check_clearance``.",
+      "doc": "Tri-state clearance at the receipt cursor.\n\n    For swept paths, attachment_dependent is true when resolving the intended\n    contact requires further attribution evidence. A measured independent collision\n    remains blocked with false. Older services can omit the field.",
       "fields": [
         {
           "annotation": "SceneCursor",
@@ -2331,10 +2345,16 @@
           "annotation": "Mapping[str, Any] | None",
           "name": "excluded_contact_region",
           "required": false
+        },
+        {
+          "annotation": "bool | None",
+          "name": "attachment_dependent",
+          "required": false
         }
       ],
       "member_kind": "dataclass",
       "result_schema": {
+        "attachment_dependent": "bool | None",
         "blocking_entity_id": "str | None",
         "camera_repositioning_supported": "bool",
         "candidate_id": "str | None",

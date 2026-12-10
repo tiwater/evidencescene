@@ -58,6 +58,7 @@ def register_certified_contact_candidates(
         non_target = clearance_field.snapshot_non_entity_voxel_xyz(entity_id, clearance_field_version)
         foreign.append(_pack_voxel_keys(np.floor(non_target / clearance_field.voxel_size_m)))
         foreign_keys = np.unique(np.concatenate(foreign))
+    unresolved_records = {}
     certified: list[AffordanceProposal] = []
     proposals = list(verdict.proposals)
     for i, proposal in enumerate(proposals):
@@ -148,13 +149,24 @@ def register_certified_contact_candidates(
             missing_evidence=missing, reobservation_hint=hint,
             unknown_cause=sweep.get("unknown_cause") if sweep else reason,
         )
-        proposals[i] = replace(proposal, reason=reason, approach_clearance=checked)
+        if reason == "contact_region_unresolved":
+            # Retain the geometry for diagnostic replay, without any permission to exclude.
+            rec["decision"] = "unknown"
+            rec["contact_patch_voxel_keys"] = ()
+            unresolved_records[cid] = rec
+        proposals[i] = replace(
+            proposal, candidate_id=cid, reason=reason, approach_clearance=checked,
+            suggested_open_jaw_width_m=opening or proposal.suggested_open_jaw_width_m,
+        )
     if records:
         store.register_contact_candidates(verdict.scene_cursor, records)
         return replace(verdict, proposals=tuple(certified), approach_clearance=certified[0].approach_clearance,
                        reason=f"{certified[0].affordance_type}_affordance_certified")
     # A blocked candidate cannot rule out another candidate whose contact is unobserved.
     proposals.sort(key=lambda p: getattr(p.approach_clearance, "decision", None) == "blocked")
+    retained = {p.candidate_id: unresolved_records[p.candidate_id] for p in proposals[:max_candidates]
+                if p.candidate_id in unresolved_records}
+    store.register_contact_candidates(verdict.scene_cursor, retained)
     best = proposals[0].approach_clearance
     decision = "blocked" if best and best.decision == "blocked" else "unknown"
     reason = best.reason if best and best.decision == decision else "contact_region_unresolved"

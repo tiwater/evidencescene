@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import replace
 import hashlib
+import json
 import math
 import threading
 import time
@@ -259,6 +260,49 @@ class VolumetricClearanceField:
             if snap is None:
                 return MappingProxyType({})
             return snap.entity_surface_pts
+
+    def snapshot_voxel_components(self, entity_id: str, cursor: Any, field_version: int) -> dict[str, Any]:
+        """Partition measured entity cells at one retained revision with 26-neighbour connectivity."""
+        with self._snap_lock:
+            snap = self._snapshots.get(field_version)
+            if snap is None:
+                raise KeyError(field_version)
+            keys = snap.entity_voxel_keys.get(entity_id)
+        if keys is None or not len(keys):
+            return {"status": "unknown", "reason": "entity_voxel_ownership_unobserved"}
+
+        # Packed keys use 21 bits per signed grid coordinate. Connected components
+        # cannot cross an axis boundary by wrapping around the packed representation.
+        offset = 1 << 20
+        mask = (1 << 21) - 1
+        cells = np.stack((keys >> 42, (keys >> 21) & mask, keys & mask), axis=1) - offset
+        remaining = set(map(tuple, cells.tolist()))
+        neighbours = tuple((x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1)
+                           for z in (-1, 0, 1) if (x, y, z) != (0, 0, 0))
+        components = []
+        while remaining:
+            seed = remaining.pop()
+            pending = [seed]
+            members = []
+            while pending:
+                cell = pending.pop()
+                members.append(cell)
+                for dx, dy, dz in neighbours:
+                    other = (cell[0] + dx, cell[1] + dy, cell[2] + dz)
+                    if other in remaining:
+                        remaining.remove(other)
+                        pending.append(other)
+            members.sort()
+            # Cursor, owner and the lexicographically first cell uniquely name this
+            # component. The ID can appear as an endpoint of a cursor-scoped relation.
+            identity = [cursor.scene_id, cursor.epoch, cursor.revision, entity_id, members[0]]
+            digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+            components.append({"component_id": "voxel-component:" + digest, "cells_ijk": members})
+        components.sort(key=lambda c: (-len(c["cells_ijk"]), c["cells_ijk"][0]))
+        edges = [{"relation": "voxel_component_of", "subject_id": component["component_id"], "object_id": entity_id}
+                 for component in components]
+        return {"status": "ok", "voxel_size_m": self.voxel_size_m, "connectivity": 26,
+                "components": components, "relation_edges": edges}
 
     def snapshot_non_entity_voxel_xyz(
         self,

@@ -824,7 +824,12 @@ class DropSlotsReceipt(_FrozenReceiptBase):
 
 @dataclass(frozen=True)
 class ClearanceReceipt(_FrozenReceiptBase):
-    """Typed receipt for unified ``SceneQueries.check_clearance``."""
+    """Tri-state clearance at the receipt cursor.
+
+    For swept paths, attachment_dependent is true when resolving the intended
+    contact requires further attribution evidence. A measured independent collision
+    remains blocked with false. Older services can omit the field.
+    """
 
     cursor: SceneCursor
     status: str = "unknown"
@@ -850,6 +855,7 @@ class ClearanceReceipt(_FrozenReceiptBase):
     first_unobserved_path_distance_m: float | None = None
     candidate_id: str | None = None
     excluded_contact_region: Mapping[str, Any] | None = None
+    attachment_dependent: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -871,6 +877,7 @@ class ClearanceReceipt(_FrozenReceiptBase):
             "camera_repositioning_supported": bool(self.camera_repositioning_supported),
             "candidate_id": self.candidate_id,
             "excluded_contact_region": json_sanitize(self.excluded_contact_region),
+            "attachment_dependent": self.attachment_dependent,
             "segments": [json_sanitize(s) for s in self.segments],
             "reobservation_hint": json_sanitize(self.reobservation_hint),
             "reason": str(self.reason),
@@ -903,6 +910,7 @@ class ClearanceReceipt(_FrozenReceiptBase):
                 "camera_repositioning_supported",
                 "candidate_id",
                 "excluded_contact_region",
+                "attachment_dependent",
                 "segments",
                 "reobservation_hint",
                 "reason",
@@ -952,6 +960,7 @@ class ClearanceReceipt(_FrozenReceiptBase):
             unknown_cause=str(u_cause) if u_cause is not None else None,
             camera_repositioning_supported=bool(can_reposition) if can_reposition is not None else False,
             candidate_id=str(cand_id) if cand_id is not None else None,
+            attachment_dependent=payload.get("attachment_dependent"),
             excluded_contact_region=dict(excl_reg) if isinstance(excl_reg, Mapping) else None,
             segments=tuple(dict(s) for s in (payload.get("segments") or ())),
             reobservation_hint=dict(rh) if isinstance(rh, Mapping) else None,
