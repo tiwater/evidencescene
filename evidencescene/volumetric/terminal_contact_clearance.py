@@ -1358,6 +1358,7 @@ def dispatch_candidate_bound_terminal_clearance(
     # 2. Candidate-bound open-gripper evaluation on terminal poses [p_term_start, p_tot)
     excl_region_dict: dict[str, Any] | None = None
     excluded_contact_voxels = 0
+    attached_excluded_voxels = 0
     attached_ids: tuple[str, ...] = ()
     attached_rejected: tuple[dict[str, Any], ...] = ()
     contact_surface_cleared_probes = 0
@@ -1382,6 +1383,22 @@ def dispatch_candidate_bound_terminal_clearance(
         in_env_occ = envelope.contains_points_world(occ_xyz_raw) if len(occ_xyz_raw) > 0 else np.zeros((0,), dtype=bool)
         in_contact_excl = in_target_owned & in_env_occ
         excluded_contact_voxels = int(np.sum(in_contact_excl))
+        # How much of that exclusion came from the widened attached ids rather than the
+        # bound target itself. Only a non-zero value makes the widening load-bearing.
+        attached_excluded_voxels = 0
+        if attached_ids and entity_voxel_keys:
+            attached_keys_all = [
+                np.asarray(entity_voxel_keys[a], dtype=np.int64)
+                for a in attached_ids
+                if entity_voxel_keys.get(a) is not None and len(entity_voxel_keys[a]) > 0
+            ]
+            if attached_keys_all:
+                in_attached = np.isin(
+                    occ_keys_raw, np.unique(np.concatenate(attached_keys_all))
+                )
+                attached_excluded_voxels = int(
+                    np.sum(in_attached & in_env_occ & (~in_ex_non_target))
+                )
         target_contact_pts_w = occ_xyz_raw[in_contact_excl] if excluded_contact_voxels > 0 else (
             target_surface_pts_w[envelope.contains_points_world(target_surface_pts_w)]
             if len(target_surface_pts_w) > 0
@@ -1446,6 +1463,7 @@ def dispatch_candidate_bound_terminal_clearance(
             excl_region_dict["binding_error"] = binding_error
             excl_region_dict["exclusion_resolved"] = False
             excl_region_dict["attached_entity_ids"] = list(attached_ids)
+            excl_region_dict["attached_excluded_voxels"] = int(attached_excluded_voxels)
             if attached_rejected:
                 excl_region_dict["rejected_attachment_candidates"] = [dict(r) for r in attached_rejected]
         else:
@@ -1670,7 +1688,12 @@ def dispatch_candidate_bound_terminal_clearance(
     # So the widened region is disclosed and still blocks nothing, but a `clear` verdict
     # that rests on it is downgraded to `unknown` with the reason and the ids. A caller
     # that has independently established attachment can act on the disclosed ids.
-    if overall_decision == "clear" and attached_ids:
+    #
+    # The downgrade fires only when the widening was LOAD-BEARING: if the attached ids
+    # contributed no excluded voxels inside the envelope, the verdict does not rest on the
+    # inferred attachment, and an obstacle far from the trajectory must not be downgraded
+    # merely because attachment ids were inferred.
+    if overall_decision == "clear" and attached_ids and attached_excluded_voxels > 0:
         overall_decision = "unknown"
         overall_reason = "attachment_inferred_from_single_snapshot_not_certified"
         safe_dist = 0.0
