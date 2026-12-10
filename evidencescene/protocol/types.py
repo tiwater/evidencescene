@@ -13,6 +13,9 @@ from typing import Any
 
 PROTOCOL_VERSION = "es.service.v2"
 
+# Published grasp frame. +Z is the approach from pregrasp toward the surface, +X closes the jaw.
+GRASP_FRAME_CONVENTION = "plus_z_approach_plus_x_jaw"
+
 
 
 def to_wire_dict(obj: Any) -> Any:

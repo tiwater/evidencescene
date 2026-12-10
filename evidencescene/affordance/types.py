@@ -18,7 +18,7 @@ from evidencescene.spatial_relations import (
 )
 from evidencescene.spatial_state import SceneCursor
 
-from evidencescene.protocol.types import wire_fields
+from evidencescene.protocol.types import GRASP_FRAME_CONVENTION, wire_fields
 
 
 @dataclass(frozen=True)
@@ -66,9 +66,6 @@ class PriorConsistencyVerdict:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
-
-
-GRASP_FRAME_CONVENTION = "plus_z_approach_plus_x_jaw"
 
 
 def _build_grasp_pose_4x4(

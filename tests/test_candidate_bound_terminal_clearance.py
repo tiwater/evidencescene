@@ -23,9 +23,11 @@ from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 from tests.test_v016_plane2_fixes import _render_raycast_boxes
 
 from evidencescene.protocol.requests import ContactProposalParams
+from evidencescene.protocol.types import GRASP_FRAME_CONVENTION
 
 
-def _open_block_scene():
+def _open_block_scene(*, entity_id: str = "block", concept_label: str | None = None, scene_id: str = "bound_terminal"):
+    label = entity_id if concept_label is None else concept_label
     tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, -0.055), radius_m=0.020)
     robot_spec = RobotSpec(
         robot_id="bot",
@@ -52,7 +54,7 @@ def _open_block_scene():
     )
     svc = SceneService()
     client = SceneClient.in_process(svc)
-    scene = client.open_scene("bound_terminal")
+    scene = client.open_scene(scene_id)
     scene.writer.upsert_robot(robot_spec)
     scene.writer.ingest_frames(
         [frame],
@@ -62,17 +64,17 @@ def _open_block_scene():
             EntityMaskHint2D(
                 "fixed_cam",
                 mask_bool_hw=masks["block"],
-                entity_id_hint="block",
-                concept_label="block",
+                entity_id_hint=entity_id,
+                concept_label=label,
                 observed_instance_mask=True,
             ),
         ],
     )
-    return scene
+    return svc, scene
 
 
-def _certified_candidate(scene):
-    receipt = scene.queries.propose_contacts("block", ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm", support_plane_z_m=0.0))
+def _certified_candidate(scene, entity_id: str = "block"):
+    receipt = scene.queries.propose_contacts(entity_id, ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm", support_plane_z_m=0.0))
     assert receipt.status == "ready", (receipt.status, receipt.reason, receipt.metrics)
     best = receipt.best_candidate
     assert best is not None
@@ -84,7 +86,7 @@ def _certified_candidate(scene):
 
 
 def test_bound_terminal_clearance_matches_certified_candidate_and_rejects_controls() -> None:
-    scene = _open_block_scene()
+    _, scene = _open_block_scene()
     receipt, best, cid = _certified_candidate(scene)
     binding = ContactCandidateBinding(candidate_id=cid, cursor=receipt.cursor, entity_id="block")
     pre = np.asarray(best["pregrasp_pose_4x4"], dtype=np.float64)
@@ -223,3 +225,119 @@ def test_bound_terminal_clearance_matches_certified_candidate_and_rejects_contro
         "no_observation",
         "unproven_continuous_clearance",
     }
+
+
+def test_ik_drift_is_unknown_with_pose_delta_and_penetration_stays_blocked() -> None:
+    """A waypoint that misses the certified grasp is not a collision with the target.
+
+    Shifting the whole approach by 22 mm exceeds the 15 mm certified-pose gate. The solid
+    capsule still overlaps the target, and the receipt must say unknown plus the measured
+    delta. A 14 mm jaw shift stays inside that gate and is a real finger penetration.
+    """
+    _, scene = _open_block_scene()
+    receipt, best, cid = _certified_candidate(scene)
+    binding = ContactCandidateBinding(candidate_id=cid, cursor=receipt.cursor, entity_id="block")
+    pre = np.asarray(best["pregrasp_pose_4x4"], dtype=np.float64)
+    grasp = np.asarray(best["grasp_pose_4x4"], dtype=np.float64)
+
+    drift_pre = pre.copy()
+    drift_grasp = grasp.copy()
+    drift_pre[2, 3] += 0.022
+    drift_grasp[2, 3] += 0.022
+    drift = scene.queries.check_clearance(
+        SweptPathQuery(
+            waypoints=(drift_pre.tolist(), drift_grasp.tolist()),
+            contact_candidate=binding,
+            exclude_support_plane_m=0.015,
+            support_plane_z_m=0.0,
+        ),
+        robot_id="bot",
+        effector_id="arm",
+        at_cursor=receipt.cursor,
+    )
+    assert drift.status == "unknown", drift.to_dict()
+    assert drift.unknown_cause == "invalid_contact_candidate_binding"
+    assert str(drift.reason).startswith("terminal_waypoint_position_mismatch")
+    assert drift.blocking_entity_id is None
+    assert drift.collision_phase is None
+    assert float(drift.metrics["terminal_goal_position_error_m"]) >= 0.020
+
+    jaw = grasp[:3, 0]
+    jaw = jaw / max(1e-9, float(np.linalg.norm(jaw)))
+    shifted = grasp.copy()
+    shifted[:3, 3] = grasp[:3, 3] + 0.014 * jaw
+    penetrated = scene.queries.check_clearance(
+        SweptPathQuery(
+            waypoints=(pre.tolist(), shifted.tolist()),
+            contact_candidate=binding,
+            exclude_support_plane_m=0.015,
+            support_plane_z_m=0.0,
+        ),
+        robot_id="bot",
+        effector_id="arm",
+        at_cursor=receipt.cursor,
+    )
+    assert penetrated.status == "blocked", penetrated.to_dict()
+    assert penetrated.blocking_entity_id == "block"
+    assert float(penetrated.metrics["terminal_goal_position_error_m"]) <= 0.015
+
+
+def test_display_label_is_not_the_store_id_and_frame_convention_is_on_the_receipt() -> None:
+    """The mask label and the store id stay distinct, and a foreign frame convention cannot certify."""
+    svc, scene = _open_block_scene(entity_id="obj_1", concept_label="labeled_block", scene_id="identity_scene")
+    listed = scene.queries.entities()
+    state = dict(listed.entity_states_3d["obj_1"])
+    assert state["concept_label"] == "labeled_block"
+    assert "labeled_block" not in listed.entity_states_3d
+
+    receipt, best, cid = _certified_candidate(scene, "obj_1")
+    assert best["grasp_frame_convention"] == GRASP_FRAME_CONVENTION
+    binding = ContactCandidateBinding(candidate_id=cid, cursor=receipt.cursor, entity_id="obj_1")
+    bound = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm", at_cursor=receipt.cursor)
+    assert bound.status == "clear", bound.to_dict()
+    assert bound.excluded_contact_region is not None
+    assert bound.excluded_contact_region["entity_id"] == "obj_1"
+    assert bound.excluded_contact_region["frame_convention"] == GRASP_FRAME_CONVENTION
+    assert bound.metrics["grasp_frame_convention"] == GRASP_FRAME_CONVENTION
+
+    pre = np.asarray(best["pregrasp_pose_4x4"], dtype=np.float64)
+    grasp = np.asarray(best["grasp_pose_4x4"], dtype=np.float64)
+    unbound = scene.queries.check_clearance(
+        SweptPathQuery(
+            waypoints=(pre.tolist(), grasp.tolist()),
+            exclude_support_plane_m=0.015,
+            support_plane_z_m=0.0,
+        ),
+        robot_id="bot",
+        effector_id="arm",
+        at_cursor=receipt.cursor,
+    )
+    assert unbound.status == "blocked", unbound.to_dict()
+    assert unbound.blocking_entity_id == "obj_1"
+
+    by_label = scene.queries.check_clearance(
+        ContactCandidateBinding(candidate_id=cid, cursor=receipt.cursor, entity_id="labeled_block"),
+        robot_id="bot",
+        effector_id="arm",
+        at_cursor=receipt.cursor,
+    )
+    assert by_label.status == "unknown", by_label.to_dict()
+    assert by_label.unknown_cause == "invalid_contact_candidate_binding"
+
+    labeled = scene.queries.propose_contacts(
+        "labeled_block",
+        ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm", support_plane_z_m=0.0),
+    )
+    assert labeled.status != "ready"
+
+    managed = svc._scenes[receipt.cursor.scene_id]
+    stored = managed.runtime.store.lookup_contact_candidate(receipt.cursor, cid)
+    assert stored is not None
+    assert stored["grasp_frame_convention"] == GRASP_FRAME_CONVENTION
+    stored["grasp_frame_convention"] = "minus_z_approach_plus_y_jaw"
+    managed.runtime.store.register_contact_candidates(receipt.cursor, {cid: stored})
+    foreign = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm", at_cursor=receipt.cursor)
+    assert foreign.status == "unknown", foreign.to_dict()
+    assert foreign.reason == "grasp_frame_convention_mismatch"
+    assert foreign.blocking_entity_id is None
+    assert foreign.collision_phase is None

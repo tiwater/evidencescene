@@ -202,23 +202,18 @@ def test_receipt_has_one_cursor_and_one_status(name: str, cls: type) -> None:
 # ----------------------------------------------------------------------------------
 
 def test_contact_candidate_record_declares_its_frame_convention() -> None:
-    """The registered candidate must carry the convention the envelope is built with.
+    """A candidate whose frame convention is not the published one must fail closed.
 
-    An external consumer hit a blocked terminal segment that turned out to be a convention
-    question. Because the record did not declare its convention and the envelope builder
-    hardcoded one, a mismatch would be silently misinterpreted rather than detected.
+    The scene fixture owns the positive path. This locks the gate the fixture drives:
+    the clearance module compares the recorded convention to the single published constant
+    and refuses a mismatch instead of building an envelope in a hardcoded frame.
     """
     import inspect
 
+    from evidencescene.protocol.types import GRASP_FRAME_CONVENTION
     from evidencescene.volumetric import terminal_contact_clearance as TCC
 
-    src = inspect.getsource(TCC)
-    # The hardcoded literal must be the same constant the affordance layer publishes,
-    # so a mismatch is at least detectable rather than two independent literals.
-    from evidencescene.affordance.types import GRASP_FRAME_CONVENTION
-
-    assert f'"{GRASP_FRAME_CONVENTION}"' in src, (
-        "terminal_contact_clearance hardcodes a frame convention literal that is not the "
-        f"published GRASP_FRAME_CONVENTION ({GRASP_FRAME_CONVENTION!r}); a caller using a "
-        "different convention is silently misinterpreted"
-    )
+    src = inspect.getsource(TCC.dispatch_candidate_bound_terminal_clearance)
+    assert "grasp_frame_convention_mismatch" in src
+    assert "GRASP_FRAME_CONVENTION" in src
+    assert GRASP_FRAME_CONVENTION == "plus_z_approach_plus_x_jaw"

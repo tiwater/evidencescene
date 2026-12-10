@@ -56,6 +56,7 @@ from evidencescene.volumetric.clearance_primitives import (
 )
 from evidencescene.volumetric.free_history import classify_probes_free_from_registered_history
 from evidencescene.volumetric.geometry_ops import _classify_swept_collision_phase
+from evidencescene.protocol.types import GRASP_FRAME_CONVENTION
 from evidencescene.volumetric.graph_types import CalibratedViewAdapter, ObjectState3D
 
 # Calibrated terminal SE(3) corridor alignment bounds (matches IK convergence envelope: 15 mm / ~11.5 deg)
@@ -161,6 +162,7 @@ class ContactEnvelope3D:
     cavity_center_local_xyz_m: tuple[float, float, float]
     cavity_half_extents_xyz_m: tuple[float, float, float]
     support_plane_z_m: float | None
+    frame_convention: str = GRASP_FRAME_CONVENTION
 
     def contains_points_world(self, pts_w: np.ndarray) -> np.ndarray:
         """Return boolean mask of ``(N, 3)`` world points strictly inside this candidate's contact envelope."""
@@ -181,7 +183,7 @@ class ContactEnvelope3D:
             "affordance_type": str(self.affordance_type),
             "grasp_mode": str(self.grasp_mode),
             "approach_mode": str(self.approach_mode),
-            "frame_convention": "plus_z_approach_plus_x_jaw",
+            "frame_convention": str(self.frame_convention),
             "grasp_pose_4x4": [[round(float(v), 6) for v in row] for row in self.grasp_pose_4x4],
             "jaw_cavity_center_local_xyz_m": [round(float(v), 6) for v in self.cavity_center_local_xyz_m],
             "jaw_cavity_half_extents_xyz_m": [round(float(v), 6) for v in self.cavity_half_extents_xyz_m],
@@ -246,6 +248,7 @@ def build_contact_envelope_3d(
             cavity_center_local_xyz_m=(0.0, y_ctr, 0.5 * (z_lo + z_hi)),
             cavity_half_extents_xyz_m=(hx, hy, 0.5 * (z_hi - z_lo)),
             support_plane_z_m=sup_z,
+            frame_convention=str(cand.get("grasp_frame_convention") or GRASP_FRAME_CONVENTION),
         )
 
     w_span = max(0.004, meas_span)
@@ -303,6 +306,7 @@ def build_contact_envelope_3d(
         cavity_center_local_xyz_m=(0.0, y_ctr, 0.5 * (z_lo + z_hi)),
         cavity_half_extents_xyz_m=(hx, hy, 0.5 * (z_hi - z_lo)),
         support_plane_z_m=sup_z,
+        frame_convention=str(cand.get("grasp_frame_convention") or GRASP_FRAME_CONVENTION),
     )
 
 
@@ -1055,23 +1059,33 @@ def dispatch_candidate_bound_terminal_clearance(
     envelope: ContactEnvelope3D | None = None
     first_term_seg: int | None = None
     p_term_start: int | None = None
+    goal_pos_err: float | None = None
+    goal_rot_err: float | None = None
     if binding_error is None and isinstance(cand_record, Mapping):
-        envelope = build_contact_envelope_3d(
-            cand_record,
-            voxel_size_m=voxel_size_m,
-            safety_margin_m=safety_margin_m,
-            jaw_pad_calibration=jaw_pad_cal,
-        )
-        first_term_seg, p_term_start, wp_err = resolve_terminal_corridor_pose_slice(
-            rots_all,
-            trans_all,
-            seg_meta,
-            envelope,
-            waypoints_pos_only=waypoints_pos_only,
-        )
-        if wp_err is not None:
-            binding_error = wp_err
+        recorded_convention = str(cand_record.get("grasp_frame_convention") or GRASP_FRAME_CONVENTION)
+        if recorded_convention != GRASP_FRAME_CONVENTION:
+            binding_error = "grasp_frame_convention_mismatch"
             binding_unknown_cause = "invalid_contact_candidate_binding"
+        else:
+            envelope = build_contact_envelope_3d(
+                cand_record,
+                voxel_size_m=voxel_size_m,
+                safety_margin_m=safety_margin_m,
+                jaw_pad_calibration=jaw_pad_cal,
+            )
+            first_term_seg, p_term_start, wp_err = resolve_terminal_corridor_pose_slice(
+                rots_all,
+                trans_all,
+                seg_meta,
+                envelope,
+                waypoints_pos_only=waypoints_pos_only,
+            )
+            if wp_err is not None:
+                binding_error = wp_err
+                binding_unknown_cause = "invalid_contact_candidate_binding"
+    if envelope is not None and len(trans_all) > 0:
+        goal_pos_err = float(np.linalg.norm(trans_all[-1] - envelope.grasp_pose_4x4[:3, 3]))
+        goal_rot_err, _ = _so3_relative_angle_and_axis(rots_all[-1], envelope.grasp_pose_4x4[:3, :3])
 
     p_transit_end = p_term_start if (binding_error is None and p_term_start is not None) else p_tot
 
@@ -1480,6 +1494,27 @@ def dispatch_candidate_bound_terminal_clearance(
         blocking_eid = None
         safe_dist = total_length
 
+    # A pose that misses the certified grasp must not be reported as a collision with
+    # that same target. The solid tool capsule overlaps the target whenever the waypoint
+    # is near it, so without this gate an IK drift is indistinguishable from contact.
+    _pose_gate = (
+        "grasp_frame_convention_mismatch",
+        "terminal_waypoint_position_mismatch",
+        "terminal_waypoint_orientation_mismatch",
+    )
+    bound_target = str(cand_record.get("entity_id") or "") if isinstance(cand_record, Mapping) else ""
+    if (
+        overall_decision == "blocked"
+        and binding_error
+        and any(str(binding_error).startswith(prefix) for prefix in _pose_gate)
+        and (blocking_eid is None or not bound_target or blocking_eid == bound_target)
+    ):
+        overall_decision = "unknown"
+        overall_reason = str(binding_error)
+        unknown_cause = binding_unknown_cause or "invalid_contact_candidate_binding"
+        blocking_eid = None
+        first_block_xyz = None
+
     safe_frac = float(np.clip((safe_dist / total_length) if total_length > 1e-9 else (1.0 if overall_decision == "clear" else 0.0), 0.0, 1.0))
     goal_ref_xyz = wps[-1][:3, 3]
     collision_phase, dist_to_goal_m = _classify_swept_collision_phase(
@@ -1499,6 +1534,13 @@ def dispatch_candidate_bound_terminal_clearance(
         "occupied_voxel_count": int(len(occ_xyz_base)),
         "contact_candidate_id": req_cand_id,
         "contact_candidate_binding_status": "certified_bound" if binding_error is None else str(binding_error),
+        "grasp_frame_convention": (
+            envelope.frame_convention
+            if envelope is not None
+            else (str(cand_record.get("grasp_frame_convention")) if isinstance(cand_record, Mapping) and cand_record.get("grasp_frame_convention") else None)
+        ),
+        "terminal_goal_position_error_m": None if goal_pos_err is None else round(float(goal_pos_err), 5),
+        "terminal_goal_rotation_error_rad": None if goal_rot_err is None else round(float(goal_rot_err), 5),
         "excluded_contact_voxel_count": int(excluded_contact_voxels),
         "contact_surface_cleared_probe_count": int(contact_surface_cleared_probes),
         "first_terminal_segment_index": first_term_seg,

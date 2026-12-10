@@ -68,6 +68,7 @@ def register_certified_contact_candidates(
             "target_part": str(proposal.target_part),
             "grasp_mode": str(proposal.grasp_mode),
             "approach_mode": str(proposal.approach_mode),
+            "grasp_frame_convention": str(proposal.grasp_frame_convention),
         }
         if open_jaw_span_m is not None:
             rec["open_jaw_span_m"] = float(open_jaw_span_m)
