@@ -233,6 +233,28 @@ GOD_OBJECT_DEBT_THRESHOLD = 40
 
 
 
+
+def _imports_only(path: Path, allowed: frozenset[str]) -> bool:
+    """True when every `evidencescene.*` import in `path` targets an allowed package."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        mods: list[str] = []
+        if isinstance(node, ast.Import):
+            mods = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            mods = [node.module]
+        for mod in mods:
+            if not mod.startswith("evidencescene."):
+                continue
+            parts = mod.split(".")
+            if len(parts) > 1 and parts[1] not in allowed:
+                return False
+    return True
+
+
 def _find_cycles(graph: dict[str, set[str]]) -> list[list[str]]:
     visited: set[str] = set()
     stack: list[str] = []
@@ -478,11 +500,16 @@ def main(argv: list[str] | None = None) -> int:
                 parts = mod.split(".")
                 tgt_pkg = parts[1] if len(parts) > 1 else ""
                 if tgt_pkg not in ROOT_EXPORT_ALLOWED_PACKAGES:
-                    errors.append(
-                        f"[root-export] __init__.py exports `{sym}` from `{mod}`; the package root may only "
-                        f"re-export {sorted(ROOT_EXPORT_ALLOWED_PACKAGES)} so `import evidencescene` stays "
-                        "Layer-0 pure"
-                    )
+                    # An introspection module over client+protocol only is Layer-0 pure too.
+                    # Verify that rather than allow-listing a package name.
+                    mod_file = PKG_ROOT / (Path(*parts[1:]) if len(parts) > 1 else parts[0])
+                    mod_file = mod_file.with_suffix(".py") if not mod_file.exists() else mod_file
+                    if not (mod_file.exists() and _imports_only(mod_file, ROOT_EXPORT_ALLOWED_PACKAGES)):
+                        errors.append(
+                            f"[root-export] __init__.py exports `{sym}` from `{mod}`; the package root may "
+                            f"only re-export {sorted(ROOT_EXPORT_ALLOWED_PACKAGES)} (or a module importing "
+                            "nothing else) so `import evidencescene` stays Layer-0 pure"
+                        )
 
     # ---- Every public Layer-0 spec/receipt type must be reachable from the package root ----
     # A new Layer-0 type that is only exported from its own module is an export hole:

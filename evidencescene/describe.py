@@ -53,10 +53,10 @@ _VOCABULARY_MODULES: tuple[tuple[str, str], ...] = (
     ("evidencescene.protocol.requests", "SCENE_IF_EXISTS"),
     ("evidencescene.protocol.requests", "ENTITY_LIFECYCLE_STATES"),
     ("evidencescene.protocol.requests", "ENTITY_FOV_STATUSES"),
-    ("evidencescene.volumetric.clearance_primitives", "UNKNOWN_POLICIES"),
-    ("evidencescene.volumetric.clearance_primitives", "CLEARANCE_DECISIONS"),
-    ("evidencescene.volumetric.clearance_primitives", "HELD_OBB_FRAMES"),
-    ("evidencescene.volumetric.clearance_primitives", "CLEARANCE_UNKNOWN_CAUSES"),
+    ("evidencescene.protocol.types", "UNKNOWN_POLICIES"),
+    ("evidencescene.protocol.types", "CLEARANCE_DECISIONS"),
+    ("evidencescene.protocol.types", "HELD_OBB_FRAMES"),
+    ("evidencescene.protocol.types", "CLEARANCE_UNKNOWN_CAUSES"),
 )
 
 _PROTOCOL_MODULES: tuple[str, ...] = ("requests", "queries", "receipts", "robot", "types")

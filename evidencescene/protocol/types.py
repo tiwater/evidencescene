@@ -13,6 +13,27 @@ from typing import Any
 
 PROTOCOL_VERSION = "es.service.v2"
 
+# Closed clearance vocabularies. They are wire-level concepts, so they live in Layer 0;
+# `volumetric.clearance_primitives` imports them from here rather than defining its own,
+# which keeps exactly one source of truth AND keeps `describe_surface()` Layer-0 pure.
+CLEARANCE_DECISIONS: frozenset[str] = frozenset({"clear", "blocked", "unknown"})
+CLEARANCE_UNKNOWN_CAUSES: frozenset[str] = frozenset(
+    {
+        "out_of_camera_fov",
+        "foreground_occlusion",
+        "robot_self_occlusion",
+        "depth_dropout",
+        "no_observation",
+        "robot_state_unsynchronized",
+        "missing_sibling_robot_geometry",
+        "unproven_continuous_clearance",
+        "stale_contact_candidate_cursor",
+        "invalid_contact_candidate_binding",
+    }
+)
+UNKNOWN_POLICIES: frozenset[str] = frozenset({"conservative", "allow_unknown_with_ratio"})
+HELD_OBB_FRAMES: frozenset[str] = frozenset({"tool", "world"})
+
 # Published grasp frame. +Z is the approach from pregrasp toward the surface, +X closes the jaw.
 GRASP_FRAME_CONVENTION = "plus_z_approach_plus_x_jaw"
 

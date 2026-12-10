@@ -16,29 +16,22 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 from scipy.spatial.transform import Rotation, Slerp
 
+from evidencescene.protocol.types import (
+    CLEARANCE_DECISIONS as _L0_CLEARANCE_DECISIONS,
+    CLEARANCE_UNKNOWN_CAUSES as _L0_CLEARANCE_UNKNOWN_CAUSES,
+    HELD_OBB_FRAMES as _L0_HELD_OBB_FRAMES,
+    UNKNOWN_POLICIES as _L0_UNKNOWN_POLICIES,
+)
 from evidencescene.volumetric.graph_types import (
     CalibratedViewAdapter,
     OrientedBox3D,
     _cursor_to_dict,
 )
 
-CLEARANCE_DECISIONS = frozenset({"clear", "blocked", "unknown"})
-CLEARANCE_UNKNOWN_CAUSES = frozenset(
-    {
-        "out_of_camera_fov",
-        "foreground_occlusion",
-        "robot_self_occlusion",
-        "depth_dropout",
-        "no_observation",
-        "robot_state_unsynchronized",
-        "missing_sibling_robot_geometry",
-        "unproven_continuous_clearance",
-        "stale_contact_candidate_cursor",
-        "invalid_contact_candidate_binding",
-    }
-)
-UNKNOWN_POLICIES = frozenset({"conservative", "allow_unknown_with_ratio"})
-HELD_OBB_FRAMES = frozenset({"tool", "world"})
+CLEARANCE_DECISIONS = _L0_CLEARANCE_DECISIONS
+CLEARANCE_UNKNOWN_CAUSES = _L0_CLEARANCE_UNKNOWN_CAUSES
+UNKNOWN_POLICIES = _L0_UNKNOWN_POLICIES
+HELD_OBB_FRAMES = _L0_HELD_OBB_FRAMES
 
 # Single source of truth for swept-corridor observability aggregation. Every swept
 # evaluator (single-capsule, whole-arm, dual-hypothesis probe) MUST route its final
