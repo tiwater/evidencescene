@@ -22,6 +22,9 @@ An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a pas
 | `ENTITY_FOV_STATUSES` | `in_fov`, `masked`, `occluded`, `out_of_fov`, `unknown` |
 | `ENTITY_LIFECYCLE_STATES` | `held_by_effector`, `in_fov_verified`, `missing_after_revisit`, `post_release_settling`, `relocated_verified`, `remembered_out_of_fov`, `unknown` |
 | `HELD_OBB_FRAMES` | `tool`, `world` |
+| `INGEST_MODES` | `full`, `track` |
+| `OBSERVATION_KINDS` | `frame`, `robot_state` |
+| `PARTIAL_REASONS` | `attribution_unresolved`, `candidate_may_be_occluded`, `domain_not_fully_observed`, `evidence_stale`, `registered_records_only` |
 | `SCENE_IF_EXISTS` | `attach`, `error` |
 | `UNKNOWN_POLICIES` | `allow_unknown_with_ratio`, `conservative` |
 
@@ -106,6 +109,22 @@ An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a pas
 - `verify(check: VerificationCheck, *, robot_id: str = 'default', effector_id: str = 'default', mask_bool_hw: Any | None = None, mask_hints: Sequence[Any] = (), at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> VerificationReceipt`  _method_
   - Unified typed post-action physical verification across all 8 ``VerificationCheck`` specs.
 
+### `scene` — `Scene`
+
+- `configure(spec: Any, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> Any`  _method_
+  - Declare robot, receptacle or fixture geometry.
+- `cursor: SceneCursor`  _property_
+- `destroy() -> Any`  _method_
+- `observe(observations: Sequence[Any], *, mode: str = 'full', expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> ObservationReceipt`  _method_
+  - Publish a nonempty batch of typed observations as one atomic input.
+- `pin(cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> Any`  _method_
+- `pinned_cursors() -> Any`  _method_
+- `reset(*, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, reason: str = 'explicit_reset') -> Any`  _method_
+- `scene_id: str`  _property_
+- `snapshot(cursor: SceneCursor | Mapping[str, Any] | None = None) -> Any`  _method_
+  - Return a read handle pinned to ``cursor`` (or the head).
+- `unpin(cursor: SceneCursor | Mapping[str, Any]) -> Any`  _method_
+
 ### `viewer` — `SceneViewer`
 
 - `project_active_entities(camera_obs_or_id: Any, *, include_affordances: bool = True, query_points_xyz_m: Mapping[str, Sequence[float]] | None = None, surface_tol_m: float = 0.025, free_margin_m: float = 0.018, occluder_margin_m: float = 0.015, patch_radius_px: int = 2, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
@@ -163,6 +182,36 @@ Layer-0 spec for ``SceneQueries.query_articulation``.
 | `max_travel_m` | `float` | no |
 | `camera_ids` | `tuple[str, ...] | None` | no |
 | `robot_id` | `str` | no |
+
+### `AssignedName`
+
+`entity` has operator-assigned name `value`. Distinct from observed text.
+
+| Field | Type | Required |
+|---|---|---|
+| `entity` | `EntityRef` | yes |
+| `value` | `Any` | yes |
+
+### `Category`
+
+`entity` has estimated category `value`. Either role may be open.
+
+| Field | Type | Required |
+|---|---|---|
+| `entity` | `Any` | yes |
+| `value` | `Any` | yes |
+
+### `CompleteMatches`
+
+The matches exhaust the requested domain.
+
+| Field | Type | Required |
+|---|---|---|
+| `cursor` | `SceneCursor` | yes |
+| `scope` | `QueryScope` | yes |
+| `matches` | `tuple[T, ...]` | no |
+| `evidence` | `tuple[Mapping[str, Any], ...]` | no |
+| `complete` | `bool` | no |
 
 ### `ContactCandidateBinding`
 
@@ -272,6 +321,15 @@ Declarative request contract for ``SceneQueries.propose_drop_slots`` (incl. dire
 | `observer_camera_id` | `str | None` | no |
 | `require_post_baseline` | `bool` | no |
 
+### `EffectorRef`
+
+A robot effector. Distinct from an entity reference and from a display name.
+
+| Field | Type | Required |
+|---|---|---|
+| `robot_id` | `str` | yes |
+| `effector_id` | `str` | yes |
+
 ### `EffectorSpec`
 
 Static geometric profile for one end-effector on a ``RobotSpec``.
@@ -306,6 +364,24 @@ Dynamic world-frame state of one robot end-effector pinned at a ``SceneCursor``.
 | `pose_observed` | `bool` | no |
 | `pad_contact_loads_n` | `tuple[float, float] | None` | no |
 
+### `EntityRef`
+
+An instance within one scene and epoch.
+
+| Field | Type | Required |
+|---|---|---|
+| `scene_id` | `str` | yes |
+| `epoch` | `int` | yes |
+| `entity_id` | `str` | yes |
+
+### `Exists`
+
+Binds the single open role of `pattern`, producing a closed claim.
+
+| Field | Type | Required |
+|---|---|---|
+| `pattern` | `Any` | yes |
+
 ### `ForegroundQuery`
 
 Bimodal millimeter-scale foreground isolation inside a local 3D ROI.
@@ -318,6 +394,17 @@ Bimodal millimeter-scale foreground isolation inside a local 3D ROI.
 | `min_separation_m` | `float` | no |
 | `min_foreground_pixels` | `int` | no |
 | `occluder_margin_m` | `float` | no |
+
+### `FrameObservation`
+
+One calibrated camera exposure in a batch.
+
+| Field | Type | Required |
+|---|---|---|
+| `frame` | `WireFrame` | yes |
+| `source_id` | `str` | no |
+| `clock_id` | `str` | no |
+| `observation_ns` | `int | None` | no |
 
 ### `GraspRetentionCheck`
 
@@ -359,6 +446,15 @@ Bind an entity as held by a robot effector (syncs RobotState + entity_lifecycles
 | `effector_id` | `str` | no |
 | `effector_pose_se3` | `tuple[tuple[float, float, float, float], ...] | None` | no |
 
+### `Holds`
+
+`effector` holds `entity`. The entity role may be open (`ENTITY`).
+
+| Field | Type | Required |
+|---|---|---|
+| `effector` | `EffectorRef` | yes |
+| `entity` | `Any` | yes |
+
 ### `IngestConfig`
 
 Caller-meaningful volumetric pipeline, timing, and MVCC options for ``SceneWriter.ingest_frames``.
@@ -379,6 +475,15 @@ Caller-meaningful volumetric pipeline, timing, and MVCC options for ``SceneWrite
 | `far_plane_is_free_space` | `bool | None` | no |
 | `drop_stale_observation` | `bool` | no |
 | `invalidate_free_history` | `bool` | no |
+
+### `Inside`
+
+`entity` is inside `region`. The entity role may be open.
+
+| Field | Type | Required |
+|---|---|---|
+| `entity` | `Any` | yes |
+| `region` | `Any` | yes |
 
 ### `LifecycleUpdate`
 
@@ -448,6 +553,19 @@ Calibrated opposing inner jaw-pad contact surfaces in TCP frame (opening along T
 | `contact_tol_m` | `float` | no |
 | `min_bilateral_pad_load_n` | `float` | no |
 
+### `PartialMatches`
+
+Additional or unidentified members may exist.
+
+| Field | Type | Required |
+|---|---|---|
+| `cursor` | `SceneCursor` | yes |
+| `scope` | `QueryScope` | yes |
+| `partial_reason` | `str` | yes |
+| `known_matches` | `tuple[T, ...]` | no |
+| `evidence` | `tuple[Mapping[str, Any], ...]` | no |
+| `complete` | `bool` | no |
+
 ### `PixelQueryItem`
 
 Single calibrated 2D pixel backprojection query item.
@@ -471,6 +589,14 @@ Measure a thin 3D geometric primitive (rod, rim, bore hole, slot, planar ledge).
 | `camera_ids` | `tuple[str, ...] | None` | no |
 | `min_separation_m` | `float` | no |
 
+### `Present`
+
+Which entities are present. The entity role is open.
+
+| Field | Type | Required |
+|---|---|---|
+| `entity` | `Any` | no |
+
 ### `PrismaticFixtureSpec`
 
 Register a 1-DoF prismatic (sliding drawer/panel) articulated fixture.
@@ -482,6 +608,27 @@ Register a 1-DoF prismatic (sliding drawer/panel) articulated fixture.
 | `pixel_uv` | `tuple[int, int]` | yes |
 | `pull_normal_xy` | `tuple[float, float]` | yes |
 | `baseline_state` | `str` | no |
+
+### `Projection`
+
+A typed open role. One per supported projection, so a pattern names its own type.
+
+| Field | Type | Required |
+|---|---|---|
+| `name` | `str` | yes |
+| `value_type` | `str` | yes |
+
+### `QueryScope`
+
+What a find/evaluate answer covers.
+
+| Field | Type | Required |
+|---|---|---|
+| `predicate` | `str` | yes |
+| `bound_roles` | `Mapping[str, Any]` | no |
+| `open_role` | `str | None` | no |
+| `open_role_type` | `str | None` | no |
+| `search_domain` | `str` | no |
 
 ### `ReachCapabilitySpec`
 
@@ -559,6 +706,16 @@ Merge close-up frames into persistent interior memory for a receptacle.
 | `clock_id` | `str | None` | no |
 | `observation_ns` | `int | None` | no |
 
+### `RegionRef`
+
+A named region within one scene and epoch. Distinct from an entity instance.
+
+| Field | Type | Required |
+|---|---|---|
+| `scene_id` | `str` | yes |
+| `epoch` | `int` | yes |
+| `region_id` | `str` | yes |
+
 ### `ReleaseEntity`
 
 Release a held entity from a robot effector (syncs RobotState + entity_lifecycles).
@@ -603,6 +760,16 @@ Whole-cavity volumetric relocation verification with cross-ID association.
 | `min_added_volume_cm3` | `float` | no |
 | `allow_cross_id_association` | `bool` | no |
 
+### `Retained`
+
+`effector` has held `entity` since the reference cursor. A temporal claim.
+
+| Field | Type | Required |
+|---|---|---|
+| `effector` | `EffectorRef` | yes |
+| `entity` | `EntityRef` | yes |
+| `since` | `SceneCursor` | yes |
+
 ### `RevoluteFixtureSpec`
 
 Register a 1-DoF revolute (hinged door/lid) articulated fixture.
@@ -615,6 +782,17 @@ Register a 1-DoF revolute (hinged door/lid) articulated fixture.
 | `hinge_xyz_m` | `tuple[float, float, float]` | yes |
 | `hinge_axis` | `str` | no |
 | `baseline_state` | `str` | no |
+
+### `RobotObservation`
+
+One robot reading in a batch.
+
+| Field | Type | Required |
+|---|---|---|
+| `robot_state` | `RobotState` | yes |
+| `source_id` | `str` | no |
+| `clock_id` | `str` | no |
+| `observation_ns` | `int | None` | no |
 
 ### `RobotSpec`
 
@@ -856,6 +1034,20 @@ Typed receipt for unified ``SceneQueries.changes`` (entity delta + optional loca
 | `roi_change` | `Mapping[str, Any] | None` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 
+### `ClaimReceipt`
+
+Result of ``Snapshot.evaluate(claim)``.
+
+| Field | Type | Required |
+|---|---|---|
+| `cursor` | `SceneCursor` | yes |
+| `scope` | `QueryScope` | yes |
+| `status` | `str` | no |
+| `claim` | `Mapping[str, Any]` | no |
+| `reason` | `str` | no |
+| `evidence` | `tuple[Mapping[str, Any], ...]` | no |
+| `reobservation_hint` | `Mapping[str, Any] | None` | no |
+
 ### `ClearanceReceipt`
 
 Typed receipt for unified ``SceneQueries.check_clearance``.
@@ -969,6 +1161,21 @@ Typed receipt for ``SceneWriter.ingest_frames``.
 | `ingest_timing_ms` | `Mapping[str, Any]` | no |
 | `reference_poses_xyz_m` | `Mapping[str, Any]` | no |
 | `evicted_auto_entity_count` | `int` | no |
+| `reason` | `str` | no |
+| `metrics` | `Mapping[str, Any]` | no |
+
+### `ObservationReceipt`
+
+What one ``Scene.observe`` batch established.
+
+| Field | Type | Required |
+|---|---|---|
+| `cursor` | `SceneCursor` | yes |
+| `status` | `str` | no |
+| `mode` | `str` | no |
+| `observation_refs` | `tuple[Mapping[str, Any], ...]` | no |
+| `frame_count` | `int` | no |
+| `robot_reading_count` | `int` | no |
 | `reason` | `str` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 
@@ -1164,11 +1371,13 @@ These receipt fields are `Mapping[str, Any]` produced by internal verdict datacl
 |---|---|
 | `ArticulationReceipt` | `reobservation_hint`, `metrics` |
 | `ChangeReceipt` | `entity_deltas`, `relation_edges_added`, `relation_edges_removed`, `roi_change`, `metrics` |
+| `ClaimReceipt` | `claim`, `evidence`, `reobservation_hint` |
 | `ClearanceReceipt` | `segments`, `reobservation_hint`, `data`, `metrics`, `excluded_contact_region` |
 | `ContactProposalsReceipt` | `best_candidate`, `candidates`, `grasp_geometry`, `bimanual_candidates`, `entity_geometry`, `hollow_rim`, `protruding_handle`, `tapered_neck`, `prior_consistency`, `approach_clearance`, `reobservation_hint`, `metrics` |
 | `DropSlotsReceipt` | `receptacle`, `best_slot`, `slots`, `free_space`, `reobservation_hint`, `metrics` |
 | `EntitiesReceipt` | `entities`, `entity_states_3d`, `entity_lifecycles`, `entity_tracks`, `support_planes`, `relation_edges`, `metrics` |
 | `IngestReceipt` | `support_planes`, `entity_states_3d`, `entity_lifecycles`, `relation_edges`, `volumetric_graph`, `tracking`, `ingest_timing_ms`, `reference_poses_xyz_m`, `metrics` |
+| `ObservationReceipt` | `observation_refs`, `metrics` |
 | `PinnedCursorsReceipt` | `pinned_cursors` |
 | `PixelsReceipt` | `results`, `metrics`, `ray_plane` |
 | `PrecisionReceipt` | `feature`, `alignment`, `foreground`, `metrics` |

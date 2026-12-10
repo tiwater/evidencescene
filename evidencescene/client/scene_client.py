@@ -1062,13 +1062,34 @@ class Scene:
                 "keyframe retention promise and a robot reading alone cannot be tracked"
             )
 
-        if frames:
-            receipt = self._handle.writer.ingest_frames(
-                frames,
-                robot_state=readings[0] if readings else None,
-                expected_cursor=expected_cursor,
-                transaction_id=transaction_id,
+        # A batch is atomic: every sample in it must be published, or the batch is refused.
+        # The write path takes one robot reading per call, so a batch carrying several
+        # cannot be published atomically and must be rejected rather than partly dropped.
+        if len(readings) > 1:
+            raise InvalidRequestError(
+                f"a batch may carry at most one robot reading, got {len(readings)}; the write "
+                "path publishes one reading per call and cannot make several atomic. Submit "
+                "them as separate batches, or wait for a batch write path."
             )
+
+        if frames:
+            if mode == INGEST_MODE_TRACK:
+                # TRACK publishes tracking results and makes no keyframe retention promise,
+                # so it must not run the retaining full ingest.
+                receipt = self._handle.writer.track_step(
+                    frames,
+                    config=TrackConfig(retain_frames=False),
+                    robot_state=readings[0] if readings else None,
+                    expected_cursor=expected_cursor,
+                    transaction_id=transaction_id,
+                )
+            else:
+                receipt = self._handle.writer.ingest_frames(
+                    frames,
+                    robot_state=readings[0] if readings else None,
+                    expected_cursor=expected_cursor,
+                    transaction_id=transaction_id,
+                )
         else:
             receipt = self._handle.writer.update_robot(
                 readings[0],

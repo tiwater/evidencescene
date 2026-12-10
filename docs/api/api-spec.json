@@ -62,6 +62,11 @@
       "roi_change",
       "metrics"
     ],
+    "ClaimReceipt": [
+      "claim",
+      "evidence",
+      "reobservation_hint"
+    ],
     "ClearanceReceipt": [
       "segments",
       "reobservation_hint",
@@ -109,6 +114,10 @@
       "tracking",
       "ingest_timing_ms",
       "reference_poses_xyz_m",
+      "metrics"
+    ],
+    "ObservationReceipt": [
+      "observation_refs",
       "metrics"
     ],
     "PinnedCursorsReceipt": [
@@ -972,6 +981,168 @@
             }
           ],
           "returns": "VerificationReceipt"
+        }
+      }
+    },
+    "scene": {
+      "class": "Scene",
+      "methods": {
+        "configure": {
+          "doc": "Declare robot, receptacle or fixture geometry.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Any",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "spec",
+              "required": true
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "Any"
+        },
+        "cursor": {
+          "doc": "",
+          "member_kind": "property",
+          "params": [],
+          "returns": "SceneCursor"
+        },
+        "destroy": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [],
+          "returns": "Any"
+        },
+        "observe": {
+          "doc": "Publish a nonempty batch of typed observations as one atomic input.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Sequence[Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "observations",
+              "required": true
+            },
+            {
+              "annotation": "str",
+              "default": "'full'",
+              "kind": "KEYWORD_ONLY",
+              "name": "mode",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "ObservationReceipt"
+        },
+        "pin": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "cursor",
+              "required": true
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "label",
+              "required": false
+            }
+          ],
+          "returns": "Any"
+        },
+        "pinned_cursors": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [],
+          "returns": "Any"
+        },
+        "reset": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'explicit_reset'",
+              "kind": "KEYWORD_ONLY",
+              "name": "reason",
+              "required": false
+            }
+          ],
+          "returns": "Any"
+        },
+        "scene_id": {
+          "doc": "",
+          "member_kind": "property",
+          "params": [],
+          "returns": "str"
+        },
+        "snapshot": {
+          "doc": "Return a read handle pinned to ``cursor`` (or the head).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "cursor",
+              "required": false
+            }
+          ],
+          "returns": "Any"
+        },
+        "unpin": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "cursor",
+              "required": true
+            }
+          ],
+          "returns": "Any"
         }
       }
     },
@@ -1903,6 +2074,56 @@
         "warnings": "tuple[str, ...]"
       }
     },
+    "ClaimReceipt": {
+      "doc": "Result of ``Snapshot.evaluate(claim)``.\n\n    One status of ``supported`` / ``refuted`` / ``unknown``. The proposition is named by the\n    claim the caller supplied, so a status never changes meaning with the call shape.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "QueryScope",
+          "name": "scope",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "claim",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "evidence",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "reobservation_hint",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "claim": "Mapping[str, Any]",
+        "cursor": "SceneCursor",
+        "evidence": "tuple[Mapping[str, Any], ...]",
+        "reason": "str",
+        "reobservation_hint": "Mapping[str, Any] | None",
+        "scope": "QueryScope",
+        "status": "str"
+      }
+    },
     "ClearanceReceipt": {
       "doc": "Typed receipt for unified ``SceneQueries.check_clearance``.",
       "fields": [
@@ -2427,6 +2648,62 @@
         "support_planes": "tuple[Mapping[str, Any], ...]",
         "tracking": "Mapping[str, Any] | None",
         "volumetric_graph": "Mapping[str, Any] | None"
+      }
+    },
+    "ObservationReceipt": {
+      "doc": "What one ``Scene.observe`` batch established.\n\n    Carries the published cursor and a reference per submitted observation, so a caller can\n    tell which samples were published together.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "mode",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "observation_refs",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "frame_count",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "robot_reading_count",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cursor": "SceneCursor",
+        "frame_count": "int",
+        "metrics": "Mapping[str, Any]",
+        "mode": "str",
+        "observation_refs": "tuple[Mapping[str, Any], ...]",
+        "reason": "str",
+        "robot_reading_count": "int",
+        "status": "str"
       }
     },
     "PinnedCursorsReceipt": {
@@ -3243,6 +3520,84 @@
         "robot_id": "str"
       }
     },
+    "AssignedName": {
+      "doc": "`entity` has operator-assigned name `value`. Distinct from observed text.",
+      "fields": [
+        {
+          "annotation": "EntityRef",
+          "name": "entity",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "value",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "entity": "EntityRef",
+        "value": "Any"
+      }
+    },
+    "Category": {
+      "doc": "`entity` has estimated category `value`. Either role may be open.",
+      "fields": [
+        {
+          "annotation": "Any",
+          "name": "entity",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "value",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "entity": "Any",
+        "value": "Any"
+      }
+    },
+    "CompleteMatches": {
+      "doc": "The matches exhaust the requested domain.\n\n    A complete search refutes membership for an in-domain value it omits.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "QueryScope",
+          "name": "scope",
+          "required": true
+        },
+        {
+          "annotation": "tuple[T, ...]",
+          "name": "matches",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "evidence",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "complete",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "complete": "bool",
+        "cursor": "SceneCursor",
+        "evidence": "tuple[Mapping[str, Any], ...]",
+        "matches": "tuple[T, ...]",
+        "scope": "QueryScope"
+      }
+    },
     "ContactCandidateBinding": {
       "doc": "Binds a terminal clearance segment to one certified affordance candidate & cursor.\n\n    Authorizes intended contact ONLY with the target entity's measured surface voxels\n    strictly inside ``candidate_id``'s 3D jaw/contact envelope along its certified\n    ``pregrasp -> grasp`` approach segment on ``cursor``. Transit segments, any other\n    entity, target surfaces outside the envelope, unbound waypoints, and stale cursors\n    remain unexcluded.",
       "fields": [
@@ -3687,6 +4042,26 @@
         "require_post_baseline": "bool"
       }
     },
+    "EffectorRef": {
+      "doc": "A robot effector. Distinct from an entity reference and from a display name.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "robot_id",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "effector_id",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "effector_id": "str",
+        "robot_id": "str"
+      }
+    },
     "EffectorSpec": {
       "doc": "Static geometric profile for one end-effector on a ``RobotSpec``.",
       "fields": [
@@ -3823,6 +4198,46 @@
         "pose_se3": "tuple[tuple[float, float, float, float], ...] | None"
       }
     },
+    "EntityRef": {
+      "doc": "An instance within one scene and epoch.\n\n    Equality includes all three fields, so a reference from another scene or a previous\n    epoch never compares equal to a current one.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "scene_id",
+          "required": true
+        },
+        {
+          "annotation": "int",
+          "name": "epoch",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "entity_id",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "entity_id": "str",
+        "epoch": "int",
+        "scene_id": "str"
+      }
+    },
+    "Exists": {
+      "doc": "Binds the single open role of `pattern`, producing a closed claim.",
+      "fields": [
+        {
+          "annotation": "Any",
+          "name": "pattern",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "pattern": "Any"
+      }
+    },
     "ForegroundQuery": {
       "doc": "Bimodal millimeter-scale foreground isolation inside a local 3D ROI.",
       "fields": [
@@ -3865,6 +4280,38 @@
         "occluder_margin_m": "float",
         "radius_m": "float",
         "roi_center_xyz_m": "tuple[float, float, float]"
+      }
+    },
+    "FrameObservation": {
+      "doc": "One calibrated camera exposure in a batch.",
+      "fields": [
+        {
+          "annotation": "WireFrame",
+          "name": "frame",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "source_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "observation_ns",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "clock_id": "str",
+        "frame": "WireFrame",
+        "observation_ns": "int | None",
+        "source_id": "str"
       }
     },
     "GraspRetentionCheck": {
@@ -4005,6 +4452,26 @@
         "robot_id": "str"
       }
     },
+    "Holds": {
+      "doc": "`effector` holds `entity`. The entity role may be open (`ENTITY`).",
+      "fields": [
+        {
+          "annotation": "EffectorRef",
+          "name": "effector",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "entity",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "effector": "EffectorRef",
+        "entity": "Any"
+      }
+    },
     "IngestConfig": {
       "doc": "Caller-meaningful volumetric pipeline, timing, and MVCC options for ``SceneWriter.ingest_frames``.",
       "fields": [
@@ -4095,6 +4562,26 @@
         "observation_tag": "str | None",
         "stride": "int",
         "tracking_entity_ids": "tuple[str, ...] | None"
+      }
+    },
+    "Inside": {
+      "doc": "`entity` is inside `region`. The entity role may be open.",
+      "fields": [
+        {
+          "annotation": "Any",
+          "name": "entity",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "region",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "entity": "Any",
+        "region": "Any"
       }
     },
     "LifecycleUpdate": {
@@ -4369,6 +4856,50 @@
         "z_center_local_m": "float"
       }
     },
+    "PartialMatches": {
+      "doc": "Additional or unidentified members may exist.\n\n    A partial search alone cannot establish that an omitted value is absent, so it never\n    refutes membership. ``partial_reason`` is machine-readable.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "QueryScope",
+          "name": "scope",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "partial_reason",
+          "required": true
+        },
+        {
+          "annotation": "tuple[T, ...]",
+          "name": "known_matches",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "evidence",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "complete",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "complete": "bool",
+        "cursor": "SceneCursor",
+        "evidence": "tuple[Mapping[str, Any], ...]",
+        "known_matches": "tuple[T, ...]",
+        "partial_reason": "str",
+        "scope": "QueryScope"
+      }
+    },
     "PixelQueryItem": {
       "doc": "Single calibrated 2D pixel backprojection query item.",
       "fields": [
@@ -4439,6 +4970,20 @@
         "roi_center_xyz_m": "tuple[float, float, float]"
       }
     },
+    "Present": {
+      "doc": "Which entities are present. The entity role is open.",
+      "fields": [
+        {
+          "annotation": "Any",
+          "name": "entity",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "entity": "Any"
+      }
+    },
     "PrismaticFixtureSpec": {
       "doc": "Register a 1-DoF prismatic (sliding drawer/panel) articulated fixture.",
       "fields": [
@@ -4475,6 +5020,64 @@
         "fixture_id": "str",
         "pixel_uv": "tuple[int, int]",
         "pull_normal_xy": "tuple[float, float]"
+      }
+    },
+    "Projection": {
+      "doc": "A typed open role. One per supported projection, so a pattern names its own type.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "name",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "value_type",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "name": "str",
+        "value_type": "str"
+      }
+    },
+    "QueryScope": {
+      "doc": "What a find/evaluate answer covers.\n\n    A receipt must state the predicate, the bound roles and the searched domain, because a\n    verdict is only meaningful relative to what was asked. An empty scope would make\n    \"complete\" unverifiable.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "predicate",
+          "required": true
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "bound_roles",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "open_role",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "open_role_type",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "search_domain",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "bound_roles": "Mapping[str, Any]",
+        "open_role": "str | None",
+        "open_role_type": "str | None",
+        "predicate": "str",
+        "search_domain": "str"
       }
     },
     "ReachCapabilitySpec": {
@@ -4763,6 +5366,32 @@
         "update_entity_graph": "bool"
       }
     },
+    "RegionRef": {
+      "doc": "A named region within one scene and epoch. Distinct from an entity instance.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "scene_id",
+          "required": true
+        },
+        {
+          "annotation": "int",
+          "name": "epoch",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "region_id",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "epoch": "int",
+        "region_id": "str",
+        "scene_id": "str"
+      }
+    },
     "ReleaseEntity": {
       "doc": "Release a held entity from a robot effector (syncs RobotState + entity_lifecycles).",
       "fields": [
@@ -4925,6 +5554,32 @@
         "target_xyz_m": "tuple[float, float, float] | None"
       }
     },
+    "Retained": {
+      "doc": "`effector` has held `entity` since the reference cursor. A temporal claim.",
+      "fields": [
+        {
+          "annotation": "EffectorRef",
+          "name": "effector",
+          "required": true
+        },
+        {
+          "annotation": "EntityRef",
+          "name": "entity",
+          "required": true
+        },
+        {
+          "annotation": "SceneCursor",
+          "name": "since",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "effector": "EffectorRef",
+        "entity": "EntityRef",
+        "since": "SceneCursor"
+      }
+    },
     "RevoluteFixtureSpec": {
       "doc": "Register a 1-DoF revolute (hinged door/lid) articulated fixture.",
       "fields": [
@@ -4967,6 +5622,38 @@
         "hinge_axis": "str",
         "hinge_xyz_m": "tuple[float, float, float]",
         "pixel_uv": "tuple[int, int]"
+      }
+    },
+    "RobotObservation": {
+      "doc": "One robot reading in a batch.\n\n    Identifies the robot and its effectors. It deliberately carries no held-entity claim:\n    the producer need not know what an effector holds.",
+      "fields": [
+        {
+          "annotation": "RobotState",
+          "name": "robot_state",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "source_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "observation_ns",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "clock_id": "str",
+        "observation_ns": "int | None",
+        "robot_state": "RobotState",
+        "source_id": "str"
       }
     },
     "RobotSpec": {
@@ -5814,6 +6501,21 @@
     "HELD_OBB_FRAMES": [
       "tool",
       "world"
+    ],
+    "INGEST_MODES": [
+      "full",
+      "track"
+    ],
+    "OBSERVATION_KINDS": [
+      "frame",
+      "robot_state"
+    ],
+    "PARTIAL_REASONS": [
+      "attribution_unresolved",
+      "candidate_may_be_occluded",
+      "domain_not_fully_observed",
+      "evidence_stale",
+      "registered_records_only"
     ],
     "SCENE_IF_EXISTS": [
       "attach",

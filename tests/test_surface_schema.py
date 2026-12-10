@@ -155,7 +155,15 @@ def test_surface_description_lists_every_layer0_dataclass() -> None:
     import importlib
 
     real = set()
-    for mod_name in ("requests", "queries", "receipts", "robot", "types"):
+    for mod_name in (
+        "requests",
+        "queries",
+        "receipts",
+        "robot",
+        "types",
+        "claims",
+        "observations",
+    ):
         mod = importlib.import_module(f"evidencescene.protocol.{mod_name}")
         for n in getattr(mod, "__all__", ()):
             obj = getattr(mod, n, None)

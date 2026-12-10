@@ -105,6 +105,27 @@ class Projection:
         return {"name": self.name, "value_type": self.value_type}
 
 
+@dataclass(frozen=True)
+class RegionRef:
+    """A named region within one scene and epoch. Distinct from an entity instance."""
+
+    scene_id: str
+    epoch: int
+    region_id: str
+
+    def __post_init__(self) -> None:
+        if not str(self.scene_id).strip():
+            raise ValueError("RegionRef.scene_id must be non-empty")
+        if not str(self.region_id).strip():
+            raise ValueError("RegionRef.region_id must be non-empty")
+        object.__setattr__(self, "scene_id", str(self.scene_id))
+        object.__setattr__(self, "region_id", str(self.region_id))
+        object.__setattr__(self, "epoch", int(self.epoch))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"scene_id": self.scene_id, "epoch": self.epoch, "region_id": self.region_id}
+
+
 ENTITY = Projection("ENTITY", "EntityRef")
 CATEGORY = Projection("CATEGORY", "str")
 NAME = Projection("NAME", "str")
@@ -122,7 +143,9 @@ PROJECTIONS: Mapping[str, Projection] = MappingProxyType(
 
 def _require_entity_ref(value: Any, field_name: str, *, allow_projection: Projection | None) -> Any:
     if isinstance(value, Projection):
-        if allow_projection is not None and value is allow_projection:
+        # Compare by NAME: decode_wire rebuilds a Projection instance, so identity would
+        # reject a decoded projection that is the same marker.
+        if allow_projection is not None and value.name == allow_projection.name:
             return value
         raise ValueError(
             f"{field_name} accepts an EntityRef"
@@ -150,7 +173,7 @@ def _require_effector_ref(value: Any, field_name: str) -> EffectorRef:
 
 def _require_str(value: Any, field_name: str, *, allow_projection: Projection | None) -> Any:
     if isinstance(value, Projection):
-        if allow_projection is not None and value is allow_projection:
+        if allow_projection is not None and value.name == allow_projection.name:
             return value
         raise ValueError(
             f"{field_name} accepts a str"
@@ -203,12 +226,14 @@ class Inside:
             self, "entity", _require_entity_ref(self.entity, "Inside.entity", allow_projection=ENTITY)
         )
         if isinstance(self.region, Projection):
-            if self.region is not REGION:
-                raise ValueError(f"Inside.region accepts a RegionRef or REGION, not {self.region.name}")
-        elif not isinstance(self.region, EntityRef):
+            if self.region.name != REGION.name:
+                raise ValueError(
+                    f"Inside.region accepts a RegionRef or REGION, not {self.region.name}"
+                )
+        elif not isinstance(self.region, RegionRef):
             raise ValueError(
                 f"Inside.region must be a RegionRef or the REGION projection, got "
-                f"{type(self.region).__name__}"
+                f"{type(self.region).__name__}. An EntityRef is an instance, not a region."
             )
 
     @property
@@ -376,7 +401,12 @@ class QueryScope:
 # they can be decoded back into EntityRef / EffectorRef / Projection rather than arriving
 # as anonymous dicts.
 
-_REF_TAGS = {"EntityRef": EntityRef, "EffectorRef": EffectorRef, "Projection": Projection}
+_REF_TAGS = {
+    "EntityRef": EntityRef,
+    "EffectorRef": EffectorRef,
+    "RegionRef": RegionRef,
+    "Projection": Projection,
+}
 
 
 def encode_wire(value: Any) -> Any:
@@ -399,6 +429,9 @@ def decode_wire(value: Any) -> Any:
         if tag in _REF_TAGS:
             payload = {k: v for k, v in value.items() if k != "__ref__"}
             return _REF_TAGS[tag](**payload)
+        # A cursor must be reconstructed before the generic mapping walk, or it stays a dict.
+        if {"scene_id", "epoch", "revision"} <= set(value):
+            return SceneCursor(str(value["scene_id"]), int(value["epoch"]), int(value["revision"]))
         return {str(k): decode_wire(v) for k, v in value.items()}
     if isinstance(value, list):
         return [decode_wire(v) for v in value]
@@ -526,3 +559,32 @@ class PartialMatches(Generic[T]):
 
 
 MatchReceipt = CompleteMatches | PartialMatches
+
+
+__all__ = [
+    "CATEGORY",
+    "ENTITY",
+    "NAME",
+    "PARTIAL_REASONS",
+    "PROJECTIONS",
+    "REGION",
+    "AssignedName",
+    "Category",
+    "ClaimReceipt",
+    "CompleteMatches",
+    "EffectorRef",
+    "EntityRef",
+    "Exists",
+    "Holds",
+    "Inside",
+    "MatchReceipt",
+    "PartialMatches",
+    "PREDICATES",
+    "Present",
+    "Projection",
+    "QueryScope",
+    "RegionRef",
+    "Retained",
+    "decode_wire",
+    "encode_wire",
+]

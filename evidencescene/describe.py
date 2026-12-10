@@ -45,6 +45,7 @@ _PLANES: tuple[tuple[str, type], ...] = (
     ("viewer", _client.SceneViewer),
     ("watcher", _client.SceneWatcher),
     ("client", _client.SceneClient),
+    ("scene", _client.Scene),
 )
 
 _VOCABULARY_MODULES: tuple[tuple[str, str], ...] = (
@@ -57,9 +58,20 @@ _VOCABULARY_MODULES: tuple[tuple[str, str], ...] = (
     ("evidencescene.protocol.types", "CLEARANCE_DECISIONS"),
     ("evidencescene.protocol.types", "HELD_OBB_FRAMES"),
     ("evidencescene.protocol.types", "CLEARANCE_UNKNOWN_CAUSES"),
+    ("evidencescene.protocol.observations", "INGEST_MODES"),
+    ("evidencescene.protocol.observations", "OBSERVATION_KINDS"),
+    ("evidencescene.protocol.claims", "PARTIAL_REASONS"),
 )
 
-_PROTOCOL_MODULES: tuple[str, ...] = ("requests", "queries", "receipts", "robot", "types")
+_PROTOCOL_MODULES: tuple[str, ...] = (
+    "requests",
+    "queries",
+    "receipts",
+    "robot",
+    "types",
+    "claims",
+    "observations",
+)
 
 
 def _annotation(obj: Any) -> str:

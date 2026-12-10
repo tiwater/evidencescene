@@ -87,7 +87,17 @@ def test_page_is_rendered_from_the_spec() -> None:
             assert f"`{method_name}(" in page or f"`{method_name}:" in page, (
                 f"page omits {plane_name}.{method_name}"
             )
-            assert m.get("member_kind", "") in page or True  # kind is rendered per entry
+            kind = m.get("member_kind", "")
+            assert kind, f"{plane_name}.{method_name} has no member_kind in the spec"
+            # The kind is rendered per entry, so it must appear on that member's line.
+            entry_lines = [
+                ln
+                for ln in page.splitlines()
+                if f"`{method_name}(" in ln or f"`{method_name}:" in ln
+            ]
+            assert any(kind in ln for ln in entry_lines), (
+                f"{plane_name}.{method_name} is rendered without its member_kind {kind!r}"
+            )
 
     for name in spec["vocabularies"]:
         assert f"`{name}`" in page, f"page omits vocabulary {name}"

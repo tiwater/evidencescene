@@ -50,18 +50,26 @@ class FrameObservation:
             raise ValueError(
                 f"FrameObservation.frame must be a WireFrame, got {type(self.frame).__name__}"
             )
-        object.__setattr__(self, "source_id", str(self.source_id or self.frame.camera_id))
-        object.__setattr__(self, "clock_id", str(self.clock_id or self.frame.sensor_clock_id))
+        object.__setattr__(self, "source_id", str(self.source_id or self.frame.camera_id or ""))
+        object.__setattr__(self, "clock_id", str(self.clock_id or self.frame.sensor_clock_id or ""))
         if self.observation_ns is None:
             object.__setattr__(self, "observation_ns", self.frame.observation_ns)
 
     def to_payload(self) -> dict[str, Any]:
+        to_dict = getattr(self.frame, "to_dict", None)
+        if not callable(to_dict):
+            raise TypeError(
+                f"FrameObservation.frame of type {type(self.frame).__name__} has no to_dict(), "
+                "so it cannot be encoded for the wire. WireFrame carries numpy buffers and is "
+                "transported through the binary envelope, not a JSON payload; build the "
+                "observation for an in-process call, or encode the frame first."
+            )
         return {
             "kind": "frame",
             "source_id": self.source_id,
             "clock_id": self.clock_id,
             "observation_ns": self.observation_ns,
-            "frame": self.frame.to_dict() if hasattr(self.frame, "to_dict") else self.frame,
+            "frame": to_dict(),
         }
 
 
@@ -84,8 +92,8 @@ class RobotObservation:
                 f"RobotObservation.robot_state must be a RobotState, got "
                 f"{type(self.robot_state).__name__}"
             )
-        object.__setattr__(self, "source_id", str(self.source_id or self.robot_state.robot_id))
-        object.__setattr__(self, "clock_id", str(self.clock_id or self.robot_state.clock_id))
+        object.__setattr__(self, "source_id", str(self.source_id or self.robot_state.robot_id or ""))
+        object.__setattr__(self, "clock_id", str(self.clock_id or self.robot_state.clock_id or ""))
         if self.observation_ns is None:
             object.__setattr__(self, "observation_ns", self.robot_state.timestamp_ns)
 
@@ -113,7 +121,16 @@ def parse_observation(payload: Mapping[str, Any]) -> Observation:
     kind = str(payload.get("kind", "")).strip()
     if kind == "frame":
         raw = payload.get("frame")
-        frame = raw if isinstance(raw, WireFrame) else WireFrame.from_dict(raw)  # type: ignore[arg-type]
+        if not isinstance(raw, WireFrame):
+            from_dict = getattr(WireFrame, "from_dict", None)
+            if not callable(from_dict):
+                raise ValueError(
+                    "a frame observation payload must carry a WireFrame instance: WireFrame has "
+                    "no from_dict(), so a JSON frame object cannot be decoded here. Frames cross "
+                    "the wire through the binary envelope."
+                )
+            raw = from_dict(raw)
+        frame = raw
         return FrameObservation(
             frame=frame,
             source_id=str(payload.get("source_id", "")),
@@ -193,3 +210,16 @@ class ObservationReceipt:
             reason=str(payload.get("reason", "")),
             metrics=dict(payload.get("metrics") or {}),
         )
+
+
+__all__ = [
+    "INGEST_MODES",
+    "INGEST_MODE_FULL",
+    "INGEST_MODE_TRACK",
+    "OBSERVATION_KINDS",
+    "FrameObservation",
+    "Observation",
+    "ObservationReceipt",
+    "RobotObservation",
+    "parse_observation",
+]
