@@ -88,6 +88,7 @@ def _describe_callable(fn: Any) -> dict[str, Any]:
             }
         )
     return {
+        "member_kind": "method",
         "params": params,
         "returns": _annotation(sig.return_annotation),
         "doc": (fn.__doc__ or "").strip(),
@@ -105,8 +106,57 @@ def _describe_dataclass(cls: type) -> dict[str, Any]:
                 and f.default_factory is dataclasses.MISSING,  # type: ignore[misc]
             }
         )
-    return {"fields": fields, "doc": (cls.__doc__ or "").strip()}
+    return {
+        "member_kind": "dataclass",
+        "fields": fields,
+        "result_schema": {f["name"]: f["annotation"] for f in fields},
+        "doc": (cls.__doc__ or "").strip(),
+    }
 
+
+
+def _describe_errors() -> dict[str, Any]:
+    """Every public error a caller can catch, with its HTTP status where applicable."""
+    from evidencescene.protocol import errors as _errors
+
+    out: dict[str, Any] = {}
+    names = getattr(_errors, "__all__", None) or [
+        n for n in dir(_errors) if not n.startswith("_")
+    ]
+    for name in names:
+        if name.startswith("_"):
+            continue
+        obj = getattr(_errors, name, None)
+        if obj is None or not (isinstance(obj, type) and issubclass(obj, BaseException)):
+            continue
+        out[name] = {
+            "member_kind": "exception",
+            "base": [b.__name__ for b in obj.__bases__ if b is not BaseException],
+            "doc": (obj.__doc__ or "").strip(),
+        }
+    return out
+
+
+def _describe_union_variants() -> dict[str, Any]:
+    """Closed Layer-0 unions, with each variant and how to discriminate them."""
+    out: dict[str, Any] = {}
+    for mod_name, union_name, alias in (
+        ("evidencescene.protocol.requests", "EntityUpdateSpec", None),
+        ("evidencescene.protocol.queries", "ClearanceQuery", None),
+        ("evidencescene.protocol.queries", "VerificationCheck", None),
+        ("evidencescene.protocol.queries", "PrecisionQuery", None),
+    ):
+        mod = importlib.import_module(mod_name)
+        union = getattr(mod, union_name, None)
+        if union is None:
+            continue
+        variants = getattr(union, "__args__", ())
+        out[union_name] = {
+            "member_kind": "union",
+            "module": mod_name,
+            "variants": [getattr(v, "__name__", str(v)) for v in variants],
+        }
+    return out
 
 def describe_surface() -> dict[str, Any]:
     """Return a JSON-serializable description of the public SDK surface."""
@@ -157,11 +207,24 @@ def describe_surface() -> dict[str, Any]:
                 nested_payload_keys.setdefault(name, []).append(f["name"])
 
     return {
+        "sdk_version": importlib.import_module("evidencescene").__version__,
         "protocol_version": getattr(_protocol, "PROTOCOL_VERSION", None)
         or importlib.import_module("evidencescene.protocol.types").PROTOCOL_VERSION,
+        "wire_compatibility": {
+            "protocol_version": importlib.import_module("evidencescene.protocol.types").PROTOCOL_VERSION,
+            "negotiation": "fail_closed",
+            "note": (
+                "An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a "
+                "pass; LocalTransport verifies health()['protocol_version'] at construction. "
+                "A change of physical meaning requires explicit version or capability "
+                "negotiation even when a signature stays the same."
+            ),
+        },
+        "errors": _describe_errors(),
         "planes": planes,
         "vocabularies": vocabularies,
         "specs": specs,
         "receipts": receipts,
+        "union_variants": _describe_union_variants(),
         "nested_payload_fields": nested_payload_keys,
     }
