@@ -1865,8 +1865,11 @@ class VolumetricClearanceField:
         hist_fn = (
             (lambda pts: classify_probes_free_from_registered_history(
                 pts,
+                active_views,
                 hist_map,
+                all_rcaps,
                 ray_free_margin_m=float(ray_free_margin_m),
+                voxel_size_m=self.voxel_size_m,
             )[0])
             if hist_map
             else None
