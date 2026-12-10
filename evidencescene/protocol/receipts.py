@@ -826,9 +826,11 @@ class DropSlotsReceipt(_FrozenReceiptBase):
 class ClearanceReceipt(_FrozenReceiptBase):
     """Tri-state clearance at the receipt cursor.
 
-    For swept paths, attachment_dependent is true when resolving the intended
-    contact requires further attribution evidence. A measured independent collision
-    remains blocked with false. Older services can omit the field.
+    For a bound sweep, attachment_dependent is true when the intended surface is
+    unresolved and there is no independent collision witness. A blocked path can
+    still have this flag when only the finger margin encounters material in the
+    unresolved region. All occupied cells participate in the clearance decision.
+    Older services can omit the field.
     """
 
     cursor: SceneCursor

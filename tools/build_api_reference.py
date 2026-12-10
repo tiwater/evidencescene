@@ -25,6 +25,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import pathlib
 import sys
@@ -139,7 +140,7 @@ def render_page(spec: dict) -> str:
 
     w("## Predicate roles")
     w("")
-    w("These declarations describe claim inputs for the migration. The receiver list below shows the available operations.")
+    w("Use these roles to construct closed claims for `Snapshot.evaluate` and single-projection patterns for `Snapshot.find`.")
     w("")
     w("| Predicate | Role | Type | Allowed projection | Result type |")
     w("|---|---|---|---|---|")
@@ -159,7 +160,7 @@ def render_page(spec: dict) -> str:
         for mname in sorted(plane["methods"]):
             m = plane["methods"][mname]
             w(f"- `{_render_signature(mname, m)}`  _{m.get('member_kind', 'method')}_")
-            doc = (m.get("doc") or "").strip()
+            doc = inspect.cleandoc(m.get("doc") or "")
             if doc:
                 w("")
                 out.extend("  " + line if line else "" for line in doc.splitlines())
@@ -173,7 +174,7 @@ def render_page(spec: dict) -> str:
             entry = spec[key][name]
             w(f"### `{name}`")
             w("")
-            doc = (entry.get("doc") or "").strip()
+            doc = inspect.cleandoc(entry.get("doc") or "")
             if doc:
                 w(doc)
                 w("")

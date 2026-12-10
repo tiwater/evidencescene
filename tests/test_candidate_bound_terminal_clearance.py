@@ -404,7 +404,18 @@ def test_publication_requires_attributed_contact_and_a_clear_bound_sweep():
     bound = [scene.queries.check_clearance(ContactCandidateBinding(c["candidate_id"], missing.cursor),
                                            robot_id="bot", effector_id="arm") for c in missing.candidates]
     assert any(r.status == "unknown" and r.attachment_dependent is True and r.reobservation_hint for r in bound)
-    assert all(r.attachment_dependent is False for r in bound if r.status == "blocked")
+    ambiguous_block = next(r for r in bound if r.status == "blocked" and r.attachment_dependent)
+    assert "block" in ambiguous_block.excluded_contact_region["unresolved_surface_entity_ids"]
+    # Give the very same occupied return a second, independently identified owner.
+    # The path is blocked in both cases, but the independent witness changes why.
+    from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys
+    xyz = np.asarray(ambiguous_block.first_blocking_xyz_m).reshape(1, 3)
+    key = _pack_voxel_keys(np.floor(xyz / field.voxel_size_m))
+    field._snapshots[field.version] = replace(field._snapshots[field.version],
+                                              entity_voxel_keys={**original.entity_voxel_keys, "obstacle": key})
+    independent = scene.queries.check_clearance(ContactCandidateBinding(ambiguous_block.candidate_id, missing.cursor),
+                                                robot_id="bot", effector_id="arm")
+    assert independent.status == "blocked" and independent.attachment_dependent is False
     for r in bound:
         assert r.excluded_contact_region["attribution_status"] == "unresolved"
         assert r.excluded_contact_region["excluded_voxel_count"] == 0

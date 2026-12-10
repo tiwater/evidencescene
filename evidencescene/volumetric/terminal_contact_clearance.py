@@ -763,6 +763,7 @@ def evaluate_terminal_open_gripper_poses(
     capsules: Sequence[Capsule3D],
     envelope: ContactEnvelope3D,
     occ_xyz_non_envelope: np.ndarray,
+    unresolved_keys: np.ndarray,
     target_surface_pts_w: np.ndarray,
     pts_are_unquantized: bool,
     target_contact_pts_w: np.ndarray,
@@ -831,6 +832,10 @@ def evaluate_terminal_open_gripper_poses(
     else:
         occ_non_env_eff = occ_xyz_non_envelope
 
+    # Diagnostics only. All occupied cells remain in the operational sweep.
+    unresolved = (np.isin(_pack_voxel_keys(np.floor(occ_non_env_eff / voxel_size_m)), unresolved_keys)
+                  if len(unresolved_keys) else np.zeros(len(occ_non_env_eff), dtype=bool))
+    independent_hit = False
     non_env_tree = (
         cKDTree(occ_non_env_eff, balanced_tree=False, compact_nodes=False, leafsize=24)
         if len(occ_non_env_eff) > 0
@@ -858,6 +863,7 @@ def evaluate_terminal_open_gripper_poses(
                     pose_min_clear[pi] = c_min
                 hits = clrs[pi] < s_margin
                 if np.any(hits):
+                    independent_hit = True  # wrist
                     pose_occ_hits[pi] += int(np.sum(hits))
                     c_i = int(idxs_2d[pi, arg_m])
                     if c_i < len(occ_non_env_eff) and (pose_contact_xyz[pi] is None or c_min < prev_c):
@@ -865,7 +871,7 @@ def evaluate_terminal_open_gripper_poses(
                         pose_contact_xyz[pi] = (float(pt_c[0]), float(pt_c[1]), float(pt_c[2]))
                         pose_contact_eid[pi] = owner_of_point_fn(pt_c)
 
-        for box_c_loc, box_h_loc in non_env_boxes:
+        for box_index, (box_c_loc, box_h_loc) in enumerate(non_env_boxes):
             bound_r = float(np.linalg.norm(box_h_loc))
             search_r = bound_r + s_margin + half_vox + 0.010
             box_ctrs_w = np.einsum("pij,j->pi", rots_term, box_c_loc) + trans_term
@@ -889,6 +895,13 @@ def evaluate_terminal_open_gripper_poses(
                         pose_min_clear[pi] = c_min
                     hits_b = d_box < s_margin
                     if np.any(hits_b):
+                        # A pad margin can encounter a surface of unresolved attribution.
+                        # A palm hit, an identified independent surface or a measured
+                        # return inside a solid is conclusive regardless of attribution.
+                        if not independent_hit:
+                            on_pad = envelope.is_tip_contact or box_index < 2
+                            independent_hit = (not on_pad or not np.all(unresolved[np.asarray(c_idxs)[hits_b]])
+                                               or np.any(d_box[hits_b] <= -half_vox))
                         pose_occ_hits[pi] += int(np.sum(hits_b))
                         if pose_contact_xyz[pi] is None or c_min < prev_c:
                             pt_c = c_pts[min_j]
@@ -910,6 +923,7 @@ def evaluate_terminal_open_gripper_poses(
                     pose_min_clear[pi] = d_min
                 hits_f = sdf_f < target_tol
                 if np.any(hits_f):
+                    independent_hit = True
                     pose_occ_hits[pi] += int(np.sum(hits_f))
                     if pose_contact_xyz[pi] is None or d_min <= 0.0:
                         pt_t = target_surface_pts_w[min_j]
@@ -928,6 +942,7 @@ def evaluate_terminal_open_gripper_poses(
                     pose_min_clear[pi] = d_min
                 hits_w = sdf_w < target_tol
                 if np.any(hits_w):
+                    independent_hit = True
                     pose_occ_hits[pi] += int(np.sum(hits_w))
                     if pose_contact_xyz[pi] is None or d_min <= 0.0:
                         pt_t = target_surface_pts_w[min_j]
@@ -945,6 +960,7 @@ def evaluate_terminal_open_gripper_poses(
             if sup_clr < float(pose_min_clear[pi]):
                 pose_min_clear[pi] = sup_clr
             if sup_clr < MIN_SUPPORT_CORNER_CLEARANCE_M:
+                independent_hit = True
                 pose_occ_hits[pi] += 1
                 if pose_contact_xyz[pi] is None:
                     c_pt = corners_w[pi, min_ci]
@@ -1032,6 +1048,7 @@ def evaluate_terminal_open_gripper_poses(
             contact_cleared_probes = int(np.sum(c_ok))
 
     return {
+        "independent_hit": independent_hit,
         "pose_min_clear": pose_min_clear,
         "pose_occ_hits": pose_occ_hits,
         "pose_contact_xyz": pose_contact_xyz,
@@ -1362,6 +1379,7 @@ def dispatch_candidate_bound_terminal_clearance(
     attached_rejected: tuple[dict[str, Any], ...] = ()
     contact_surface_cleared_probes = 0
     voxel_owner = ""
+    independent_hit = bool(np.any(pose_occ_hits))  # Transit never has contact permission.
 
     if binding_error is None and envelope is not None and p_term_start is not None and isinstance(cand_record, Mapping):
         voxel_owner = resolve_linked_voxel_owner(envelope.entity_id, entity_voxel_keys, entity_states_3d)
@@ -1393,12 +1411,24 @@ def dispatch_candidate_bound_terminal_clearance(
             if support_plane_z_m is not None
             else envelope.support_plane_z_m
         )
+        unresolved_keys = np.empty(0, dtype=np.int64)
+        unresolved_sources = []
+        if cand_record.get("decision") == "unknown":
+            unresolved_keys = occ_keys_raw[in_env_occ & ~in_ex_non_target]
+            # Co-membership with an identified foreign object supplies an independent
+            # witness even if the same cell also belongs to the target or a residual.
+            for owner, keys in (entity_voxel_keys or {}).items():
+                if owner != voxel_owner and not getattr((entity_states_3d or {}).get(owner), "is_residual", False):
+                    unresolved_keys = np.setdiff1d(unresolved_keys, keys)
+            unresolved_sources = sorted(owner for owner, keys in (entity_voxel_keys or {}).items()
+                                        if len(np.intersect1d(unresolved_keys, keys)))
         term_eval = evaluate_terminal_open_gripper_poses(
             rots_term=rots_all[p_term_start:],
             trans_term=trans_all[p_term_start:],
             capsules=capsules,
             envelope=envelope,
             occ_xyz_non_envelope=occ_non_env,
+            unresolved_keys=unresolved_keys,
             target_surface_pts_w=target_surface_pts_w,
             pts_are_unquantized=pts_unquantized,
             target_contact_pts_w=target_contact_pts_w,
@@ -1414,6 +1444,7 @@ def dispatch_candidate_bound_terminal_clearance(
             active_free_history=active_free_history,
             owner_of_point_fn=_owner_of_point,
         )
+        independent_hit |= bool(term_eval["independent_hit"])
         # At closure the inner pad faces travel from the open aperture to the measured
         # contact span. An earlier return in that strip cannot be the intended contact.
         if not envelope.is_tip_contact and len(occ_non_env):
@@ -1422,13 +1453,25 @@ def dispatch_candidate_bound_terminal_clearance(
             strikes = (np.abs(local[:, 0]) >= half_span) & (np.abs(local[:, 0]) <= envelope.inner_jaw_half_x_m)
             strikes &= np.abs(local[:, 1] - envelope.y_center_local_m) <= envelope.pad_width_y_m / 2
             strikes &= (local[:, 2] >= envelope.pad_back_z_m) & (local[:, 2] <= envelope.tip_overhang_z_m)
-            for hit in occ_non_env[strikes]:
+            for idx in np.flatnonzero(strikes):
+                hit = occ_non_env[idx]
                 owner = _owner_of_point(hit)
+                key = _pack_voxel_keys(np.floor(hit.reshape(1, 3) / voxel_size_m))[0]
+                # Shared cells keep a collision witness without inventing a unique owner.
+                has_foreign_owner = any(
+                    eid != voxel_owner and key in keys
+                    and not getattr((entity_states_3d or {}).get(eid), "is_residual", False)
+                    for eid, keys in (entity_voxel_keys or {}).items()
+                ) if owner is None else False
                 state = (entity_states_3d or {}).get(owner)
-                if owner is None or (owner != voxel_owner and getattr(state, "is_residual", False)):
+                if ((owner is None and not has_foreign_owner)
+                        or (owner != voxel_owner and getattr(state, "is_residual", False))):
                     binding_error = "contact_region_unresolved"
                     binding_unknown_cause = "unproven_continuous_clearance"
                     continue
+                if (key not in unresolved_keys or owner != voxel_owner
+                        or abs(local[idx, 0]) > half_span + half_vox):
+                    independent_hit = True
                 term_eval["pose_occ_hits"][-1] += 1
                 term_eval["pose_min_clear"][-1] = min(0.0, term_eval["pose_min_clear"][-1])
                 term_eval["pose_contact_xyz"][-1] = tuple(float(v) for v in hit)
@@ -1456,6 +1499,8 @@ def dispatch_candidate_bound_terminal_clearance(
             binding_error = "contact_region_unresolved"
             binding_unknown_cause = "unproven_continuous_clearance"
         excl_region_dict = envelope.to_excluded_region_dict(excluded_contact_voxels)
+        if unresolved_sources:
+            excl_region_dict["unresolved_surface_entity_ids"] = unresolved_sources
         excl_region_dict["exclusion_resolved"] = binding_error is None
         excl_region_dict["attribution_status"] = "unresolved" if binding_error == "contact_region_unresolved" else "attributed"
         if binding_error:
@@ -1491,6 +1536,7 @@ def dispatch_candidate_bound_terminal_clearance(
                 gap = bottom - payload_support_z
                 pose_min_clear[i] = min(pose_min_clear[i], gap)
                 if gap < safety_margin_m:
+                    independent_hit = True
                     pose_occ_hits[i] += 1
                     pose_contact_xyz[i] = (float(ctr[0]), float(ctr[1]), float(bottom))
                     pose_contact_eid[i] = None
@@ -1503,6 +1549,7 @@ def dispatch_candidate_bound_terminal_clearance(
                 nearest = int(np.argmin(gaps))
                 pose_min_clear[i] = min(pose_min_clear[i], gaps[nearest])
                 if gaps[nearest] < safety_margin_m:
+                    independent_hit = True
                     pose_occ_hits[i] += int(np.sum(gaps < safety_margin_m))
                     pose_contact_xyz[i] = tuple(points[nearest])
                     pose_contact_eid[i] = _owner_of_point(points[nearest])
@@ -1778,7 +1825,7 @@ def dispatch_candidate_bound_terminal_clearance(
 
     return SweptCollisionVerdict(
         decision=overall_decision,
-        attachment_dependent=overall_decision == "unknown" and overall_reason == "contact_region_unresolved",
+        attachment_dependent=binding_error == "contact_region_unresolved" and not independent_hit,
         first_collision_path_distance_m=first_collision_sample,
         first_unobserved_path_distance_m=first_unobserved_sample,
         cursor=cursor,

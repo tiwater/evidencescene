@@ -2289,7 +2289,7 @@
       }
     },
     "ClearanceReceipt": {
-      "doc": "Tri-state clearance at the receipt cursor.\n\n    For swept paths, attachment_dependent is true when resolving the intended\n    contact requires further attribution evidence. A measured independent collision\n    remains blocked with false. Older services can omit the field.",
+      "doc": "Tri-state clearance at the receipt cursor.\n\n    For a bound sweep, attachment_dependent is true when the intended surface is\n    unresolved and there is no independent collision witness. A blocked path can\n    still have this flag when only the finger margin encounters material in the\n    unresolved region. All occupied cells participate in the clearance decision.\n    Older services can omit the field.",
       "fields": [
         {
           "annotation": "SceneCursor",
