@@ -101,6 +101,9 @@ class Projection:
     def __repr__(self) -> str:  # pragma: no cover - display only
         return self.name
 
+    def to_dict(self) -> dict[str, Any]:
+        return {"name": self.name, "value_type": self.value_type}
+
 
 ENTITY = Projection("ENTITY", "EntityRef")
 CATEGORY = Projection("CATEGORY", "str")
@@ -359,6 +362,48 @@ class QueryScope:
             "search_domain": self.search_domain,
         }
 
+    def to_wire_dict(self) -> dict[str, Any]:
+        """JSON-safe form, tagging typed references in ``bound_roles``."""
+        return encode_wire(self.to_dict())
+
+
+
+# ----------------------------------------------------------------------------------
+# Wire encoding for reference types
+# ----------------------------------------------------------------------------------
+# A receipt must round-trip through JSON on the daemon transport, and a local caller must
+# get the same public types as a remote one. Typed references therefore carry a tag so
+# they can be decoded back into EntityRef / EffectorRef / Projection rather than arriving
+# as anonymous dicts.
+
+_REF_TAGS = {"EntityRef": EntityRef, "EffectorRef": EffectorRef, "Projection": Projection}
+
+
+def encode_wire(value: Any) -> Any:
+    """Encode a receipt payload for JSON, tagging typed references."""
+    if isinstance(value, (EntityRef, EffectorRef, Projection)):
+        return {"__ref__": type(value).__name__, **value.to_dict()}
+    if isinstance(value, Mapping):
+        return {str(k): encode_wire(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [encode_wire(v) for v in value]
+    if isinstance(value, SceneCursor):
+        return value.to_dict()
+    return value
+
+
+def decode_wire(value: Any) -> Any:
+    """Inverse of :func:`encode_wire`, reconstructing the tagged public types."""
+    if isinstance(value, Mapping):
+        tag = value.get("__ref__")
+        if tag in _REF_TAGS:
+            payload = {k: v for k, v in value.items() if k != "__ref__"}
+            return _REF_TAGS[tag](**payload)
+        return {str(k): decode_wire(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [decode_wire(v) for v in value]
+    return value
+
 
 # ----------------------------------------------------------------------------------
 # Receipts
@@ -374,30 +419,36 @@ class ClaimReceipt:
     """
 
     cursor: SceneCursor
+    scope: QueryScope
     status: str = "unknown"
     claim: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
-    scope: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     reason: str = ""
     evidence: tuple[Mapping[str, Any], ...] = ()
     reobservation_hint: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.scope, QueryScope):
+            raise ValueError(
+                f"ClaimReceipt.scope must be a QueryScope, got {type(self.scope).__name__}. "
+                "An evaluate verdict is only meaningful relative to a declared search domain."
+            )
         if self.status not in ("supported", "refuted", "unknown"):
             raise ValueError(
                 f"ClaimReceipt.status must be supported, refuted or unknown, got {self.status!r}"
             )
         object.__setattr__(self, "claim", MappingProxyType(dict(self.claim)))
-        object.__setattr__(self, "scope", MappingProxyType(dict(self.scope)))
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "cursor": self.cursor.to_dict(),
             "status": self.status,
-            "claim": dict(self.claim),
-            "scope": dict(self.scope),
+            "claim": encode_wire(dict(self.claim)),
+            "scope": encode_wire(self.scope.to_dict()),
             "reason": self.reason,
-            "evidence": [dict(e) for e in self.evidence],
-            "reobservation_hint": dict(self.reobservation_hint) if self.reobservation_hint else None,
+            "evidence": [encode_wire(dict(e)) for e in self.evidence],
+            "reobservation_hint": (
+                encode_wire(dict(self.reobservation_hint)) if self.reobservation_hint else None
+            ),
         }
 
 
@@ -429,9 +480,9 @@ class CompleteMatches(Generic[T]):
         return {
             "kind": "complete",
             "cursor": self.cursor.to_dict(),
-            "matches": list(self.matches),
-            "scope": self.scope.to_dict(),
-            "evidence": [dict(e) for e in self.evidence],
+            "matches": [encode_wire(m) for m in self.matches],
+            "scope": encode_wire(self.scope.to_dict()),
+            "evidence": [encode_wire(dict(e)) for e in self.evidence],
         }
 
 
@@ -467,10 +518,10 @@ class PartialMatches(Generic[T]):
         return {
             "kind": "partial",
             "cursor": self.cursor.to_dict(),
-            "known_matches": list(self.known_matches),
+            "known_matches": [encode_wire(m) for m in self.known_matches],
             "partial_reason": self.partial_reason,
-            "scope": self.scope.to_dict(),
-            "evidence": [dict(e) for e in self.evidence],
+            "scope": encode_wire(self.scope.to_dict()),
+            "evidence": [encode_wire(dict(e)) for e in self.evidence],
         }
 
 

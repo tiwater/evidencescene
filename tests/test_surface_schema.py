@@ -195,3 +195,75 @@ def test_untyped_mapping_fields_are_flagged_not_hidden() -> None:
                 assert f["name"] in surface["nested_payload_fields"].get(rname, []), (
                     f"{rname}.{f['name']} is an untyped mapping but not reported"
                 )
+
+
+# ----------------------------------------------------------------------------------
+# Claim / find receipts must round-trip through JSON with their public types intact.
+# ----------------------------------------------------------------------------------
+
+
+def _scope():
+    from evidencescene.protocol.claims import EffectorRef, QueryScope
+
+    return QueryScope(
+        predicate="Holds",
+        bound_roles={"effector": EffectorRef("arm0", "ee0")},
+        open_role="entity",
+        open_role_type="EntityRef",
+        search_domain="all objects this effector holds",
+    )
+
+
+def test_complete_matches_with_entity_members_round_trips_through_json() -> None:
+    """A receipt carrying typed references must survive the daemon transport.
+
+    Regression: `json.dumps(receipt.to_dict())` raised
+    "Object of type EntityRef is not JSON serializable", and `bound_roles` carrying typed
+    references had no wire schema at all.
+    """
+    from evidencescene.protocol.claims import CompleteMatches, EntityRef, decode_wire
+    from evidencescene.protocol.types import SceneCursor
+
+    member = EntityRef("s", 0, "cup")
+    r = CompleteMatches(cursor=SceneCursor("s", 0, 1), scope=_scope(), matches=(member,))
+    payload = json.loads(json.dumps(r.to_dict()))
+
+    assert payload["kind"] == "complete"
+    decoded = decode_wire(payload)
+    assert decoded["matches"][0] == member, "scene/epoch identity must survive the round trip"
+    from evidencescene.protocol.claims import EffectorRef
+
+    assert isinstance(decoded["scope"]["bound_roles"]["effector"], EffectorRef)
+
+
+def test_partial_matches_round_trip_with_reason_and_scope() -> None:
+    from evidencescene.protocol.claims import EntityRef, PartialMatches, decode_wire
+    from evidencescene.protocol.types import SceneCursor
+
+    r = PartialMatches(
+        cursor=SceneCursor("s", 0, 1),
+        scope=_scope(),
+        partial_reason="candidate_may_be_occluded",
+        known_matches=(EntityRef("s", 0, "cup"),),
+    )
+    payload = json.loads(json.dumps(r.to_dict()))
+    assert payload["partial_reason"] == "candidate_may_be_occluded"
+    assert decode_wire(payload)["known_matches"][0] == EntityRef("s", 0, "cup")
+
+
+def test_claim_receipt_requires_a_scope() -> None:
+    """evaluate's receipt must carry the same scope guarantee as the find variants.
+
+    Regression: ClaimReceipt.scope defaulted to an empty mapping, so an evaluate verdict
+    had no declared search domain and "supported" was not checkable.
+    """
+    from evidencescene.protocol.claims import ClaimReceipt
+    from evidencescene.protocol.types import SceneCursor
+
+    with pytest.raises(TypeError):
+        ClaimReceipt(cursor=SceneCursor("s", 0, 1))  # type: ignore[call-arg]
+
+    r = ClaimReceipt(cursor=SceneCursor("s", 0, 1), scope=_scope(), status="supported")
+    assert json.dumps(r.to_dict())
+    with pytest.raises(ValueError):
+        ClaimReceipt(cursor=SceneCursor("s", 0, 1), scope={}, status="supported")  # type: ignore[arg-type]

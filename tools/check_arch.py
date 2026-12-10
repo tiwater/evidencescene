@@ -159,6 +159,10 @@ ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
         ("protocol/claims.py", "AssignedName.value"),
         ("protocol/claims.py", "Present.entity"),
         ("protocol/claims.py", "Exists.pattern"),
+        # Generic wire codec: encodes arbitrary receipt payloads (typed references,
+        # mappings, sequences, cursors) by dispatching on runtime type.
+        ("protocol/claims.py", "encode_wire.value"),
+        ("protocol/claims.py", "decode_wire.value"),
     }
 )
 
