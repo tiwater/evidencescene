@@ -9,6 +9,7 @@ import numpy as np
 
 from evidencescene.protocol.errors import InvalidRequestError, RevisionConflict
 from evidencescene.protocol.queries import (
+    CONTACT_CERTIFICATION_VERSION,
     ContactCheck,
     ContainmentCheck,
     CorridorQuery,
@@ -256,7 +257,14 @@ def _handle_changes(scene: Any, p: Mapping[str, Any], default_cur: SceneCursor) 
     return normalize_envelope(out, cur_hint or default_cur)
 
 
-def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: SceneCursor) -> Any:
+def _profile_tool_capsule(gripper: Any) -> Capsule3D:
+    span = gripper.open_jaw_span_m or gripper.max_jaw_width_m or 0.06
+    return Capsule3D((0.0, 0.0, 0.0), (0.0, 0.0, -gripper.wrist_to_tcp_m), max(0.020, 0.5 * span))
+
+
+def _handle_check_clearance(
+    scene: Any, p: Mapping[str, Any], default_cur: SceneCursor, *, proposal_record: Mapping[str, Any] | None = None,
+) -> Any:
     rt = scene.runtime
     ev = scene.evaluator
     pinned_snap, pinned_cur, exp_cur = pin_read_snapshot(scene, p)
@@ -272,8 +280,14 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
     q_obj = parse_clearance_query(p) if "query_kind" in p else SweptPathQuery.from_payload(p)
 
     if isinstance(q_obj, SweptPathQuery):
-        if q_obj.tool_capsule is not None:
-            raw_cap = q_obj.tool_capsule
+        raw_cap = q_obj.tool_capsule
+        if raw_cap is None and q_obj.contact_candidate is not None:
+            record = proposal_record or rt.store.lookup_contact_candidate(pinned_cur, q_obj.contact_candidate.candidate_id)
+            if (record and q_obj.contact_candidate.cursor == pinned_cur
+                    and record.get("robot_id") == rid and record.get("effector_id") == eid
+                    and record.get("tool_capsules_local")):
+                raw_cap = record["tool_capsules_local"]
+        if raw_cap is not None:
             if isinstance(raw_cap, (list, tuple)) and raw_cap and isinstance(raw_cap[0], (Mapping, Capsule3D)):
                 cap: Any = [coerce_capsule(c) for c in raw_cap]
             else:
@@ -282,12 +296,7 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
             if rctx.effector_spec.tool_capsules_local:
                 cap = [coerce_capsule(c) for c in rctx.effector_spec.tool_capsules_local]
             else:
-                span = rctx.effector_spec.open_jaw_span_m or rctx.effector_spec.max_jaw_width_m or 0.06
-                cap = Capsule3D(
-                    p0_local_m=(0.0, 0.0, 0.0),
-                    p1_local_m=(0.0, 0.0, -float(rctx.effector_spec.wrist_to_tcp_m)),
-                    radius_m=max(0.020, 0.5 * float(span)),
-                )
+                cap = _profile_tool_capsule(rctx.effector_spec)
         else:
             raise InvalidRequestError(
                 "SweptPathQuery requires tool_capsule or a registered RobotSpec "
@@ -327,8 +336,12 @@ def _handle_check_clearance(scene: Any, p: Mapping[str, Any], default_cur: Scene
             max_robot_camera_skew_ns=q_obj.max_robot_camera_skew_ns,
             proposed_payload_entity_id=q_obj.proposed_payload_entity_id,
             contact_candidate=q_obj.contact_candidate,
+            _proposal_record=proposal_record,
         )
-        return normalize_envelope(res, pinned_cur or default_cur)
+        envelope = normalize_envelope(res, pinned_cur or default_cur)
+        if q_obj.contact_candidate is not None:
+            envelope["contact_certification"] = CONTACT_CERTIFICATION_VERSION
+        return envelope
 
     if isinstance(q_obj, CorridorQuery):
         owner_held_ids = (rctx.held_entity_id,) if rctx.held_entity_id else ()
@@ -634,9 +647,31 @@ def _handle_propose_contacts(
         tool_capsules_local=eff_tool_capsules or None,
         surface_owner=eff_surface_owner,
     )
+    certificate_tool = gripper.tool_capsules_local
+    if not certificate_tool and (rctx.effector_spec is not None or isinstance(raw_go, Mapping)):
+        certificate_tool = (_profile_tool_capsule(gripper).to_dict(),)
+
+    def check_terminal(record: Mapping[str, Any]) -> Mapping[str, Any] | None:
+        if not certificate_tool:
+            return None
+        payload = {
+            "waypoints": [record["pregrasp_pose_4x4"], record["grasp_pose_4x4"]],
+            "contact_candidate": {key: record[key] for key in ("candidate_id", "entity_id", "cursor")},
+            "held_obb": None, "at_cursor": record["cursor"],
+            "robot_id": req_rid_c, "effector_id": req_eid_c,
+        }
+        payload["tool_capsule"] = certificate_tool
+        return _handle_check_clearance(scene, payload, pinned_cur, proposal_record=record)
+
     res = register_certified_contact_candidates(
         rt.store,
         res,
+        check_terminal=check_terminal,
+        max_jaw_width_m=gripper.max_jaw_width_m,
+        tool_capsules=certificate_tool,
+        robot_id=req_rid_c, effector_id=req_eid_c,
+        max_candidates=max_candidates,
+        jaw_pad_calibration=rctx.effector_spec.jaw_pad_calibration if rctx.effector_spec else None,
         entity_id=entity_id,
         finger_thickness_m=float(gripper.finger_thickness_m),
         finger_pad_length_m=float(finger_pad_len),
@@ -648,6 +683,7 @@ def _handle_propose_contacts(
     )
     env = normalize_envelope(res, pinned_cur or default_cur)
     if isinstance(env, dict):
+        env["contact_certification"] = CONTACT_CERTIFICATION_VERSION
         # Disclose assumed geometry. With no registered effector and no override, both the
         # gripper and the reach envelope fall back to invented defaults, yet the verdict
         # still reads `ready` with a "certified" reason. A positive claim from geometry the

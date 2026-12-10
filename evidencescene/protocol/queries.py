@@ -229,15 +229,16 @@ def _ser_waypoints(waypoints: Sequence[Any]) -> list[Any]:
 # ------------------------------------------------------------------
 
 
+CONTACT_CERTIFICATION_VERSION = "measured_contact_patch.v1"
+
+
 @dataclass(frozen=True)
 class ContactCandidateBinding:
     """Binds a terminal clearance segment to one certified affordance candidate & cursor.
 
-    Authorizes intended contact ONLY with the target entity's measured surface voxels
-    strictly inside ``candidate_id``'s 3D jaw/contact envelope along its certified
-    ``pregrasp -> grasp`` approach segment on ``cursor``. Transit segments, any other
-    entity, target surfaces outside the envelope, unbound waypoints, and stale cursors
-    remain unexcluded.
+    Only measured voxels in the candidate's certified contact patch may be
+    excluded on the terminal approach. Use the proposal cursor and effector to
+    replay its pregrasp and grasp poses with the certified jaw and tool geometry.
     """
 
     candidate_id: str
@@ -296,9 +297,9 @@ def _norm_contact_candidate(val: Any) -> ContactCandidateBinding | None:
 class SweptPathQuery:
     """Continuous 3D swept-volume clearance along effector waypoints.
 
-    When ``tool_capsule`` is ``None``, ``SceneService`` auto-resolves the registered
-    ``RobotSpec.effectors[effector_id].tool_capsules_local``; when ``held_obb == "auto"``,
-    it auto-sweeps the effector's currently held entity OBB.
+    An omitted tool capsule uses the bound candidate's tool geometry when available,
+    then the registered effector geometry. An explicit capsule overrides that choice.
+    With ``held_obb="auto"`` the sweep includes the effector's currently held entity OBB.
     """
 
     waypoints: tuple[Any, ...]

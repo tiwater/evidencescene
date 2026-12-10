@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 import numpy as np
 import pytest
+from tests._scene_helpers import assert_unverified_contact
+
 from evidencescene.spatial_runtime import EvidenceSceneRuntime, RGBDFrameInput
 from evidencescene.volumetric.clearance_field import Capsule3D
 from evidencescene.volumetric.entity_graph import OrientedBox3D
@@ -2523,7 +2525,7 @@ def test_v451_open_backdrop_far_plane_free_space_semantics() -> None:
         assert sw_oof.status == "unknown", sw_oof
 
         aff_opt = sc_opt.queries.propose_contacts("cube", ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.08), seed_world_xyz_m=(0.205, 0.0, 0.045), support_plane_z_m=0.0))
-        assert aff_opt.status == "ready", aff_opt
+        assert_unverified_contact(aff_opt)
         assert len(aff_opt.candidates) >= 1
         assert aff_opt.candidates[0]["neighbor_clearance_decision"] == "clear"
         assert aff_opt.metrics["far_plane_free_space_used"] is True
@@ -4104,7 +4106,7 @@ def test_self_robot_capsules_never_false_block_approach_clearance_or_entity_affo
         assert v_two_cam.metrics["excluded_robot_capsule_hit_count"] >= 1, v_two_cam.metrics
 
         aff_two_cam = scene_c.queries.propose_contacts("target_item", ContactProposalParams(seed_world_xyz_m=(0.30, 0.05, 0.02)))
-        assert aff_two_cam.status == "ready", aff_two_cam
+        assert_unverified_contact(aff_two_cam, "tool_geometry_unavailable")
         assert len(aff_two_cam.candidates) >= 1
     finally:
         svc_c.shutdown()

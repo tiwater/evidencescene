@@ -329,6 +329,7 @@ class VolumetricQueriesMixin:
         snap: Any,
         robot_id: str | None,
         effector_id: str | None,
+        proposal_record: Mapping[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         """Resolve a certified candidate record, or a fail-closed binding error, at ``query_cursor``."""
         if binding is None:
@@ -372,9 +373,15 @@ class VolumetricQueriesMixin:
             ctx["binding_error"] = "contact_candidate_cursor_mismatch"
             ctx["binding_unknown_cause"] = "stale_contact_candidate_cursor"
             return ctx
-        rec = self._store.lookup_contact_candidate(query_cursor, cid)
+        rec = proposal_record if proposal_record is not None else self._store.lookup_contact_candidate(query_cursor, cid)
         if rec is None:
             ctx["binding_error"] = "contact_candidate_not_found_at_cursor"
+            ctx["binding_unknown_cause"] = "invalid_contact_candidate_binding"
+            return ctx
+        if any(rec.get(key, value) != value for key, value in (
+            ("robot_id", robot_id or "default"), ("effector_id", effector_id or "default"),
+        )):
+            ctx["binding_error"] = "contact_candidate_effector_mismatch"
             ctx["binding_unknown_cause"] = "invalid_contact_candidate_binding"
             return ctx
         rec_eid = str(rec.get("entity_id") or "")
@@ -386,6 +393,7 @@ class VolumetricQueriesMixin:
                 ctx["binding_error"] = "contact_candidate_entity_id_mismatch"
                 ctx["binding_unknown_cause"] = "invalid_contact_candidate_binding"
                 return ctx
+        ctx["jaw_pad_calibration"] = rec.get("jaw_pad_calibration", ctx["jaw_pad_calibration"])
         ctx["candidate_record"] = rec
         return ctx
 
@@ -421,6 +429,7 @@ class VolumetricQueriesMixin:
         max_robot_camera_skew_ns: int = 100_000_000,
         proposed_payload_entity_id: str | None = None,
         contact_candidate: Any | None = None,
+        _proposal_record: Mapping[str, Any] | None = None,
     ) -> SweptCollisionVerdict:
         """Read-only tri-state 3D swept collision & clearance check over fused multi-frame geometry.
 
@@ -667,6 +676,7 @@ class VolumetricQueriesMixin:
                         raw_region_mems.append((str(rid_m), b6, dict(cand_m.views)))
             contact_ctx = self._contact_candidate_context(
                 contact_candidate,
+                proposal_record=_proposal_record,
                 query_cursor=cur,
                 snap=snap,
                 robot_id=robot_id,

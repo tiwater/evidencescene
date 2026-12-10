@@ -12,6 +12,8 @@ import sys
 import numpy as np
 import pytest
 
+from tests._scene_helpers import assert_unverified_contact
+
 from evidencescene.affordance import CONTACT_MODES, GraspRejectionTracker, validate_contact_mode
 from evidencescene.client import SceneClient, SceneHandle, SceneQueries, SceneViewer, SceneWatcher, SceneWriter
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
@@ -665,7 +667,8 @@ def test_first_class_robot_1arg_clearance_whole_arm_and_1arg_drop_slots():
         key=lambda k: abs(float(ents.entity_states_3d[k]["obb"]["center_xyz_m"][0]) - (-0.18)),
     )
     contacts = scene.queries.propose_contacts(mug_eid, ContactProposalParams(keep_upright=True, max_tilt_rad=0.35, max_candidates=4))
-    assert contacts.status == "ready" and 1 <= len(contacts.candidates) <= 4, contacts
+    assert_unverified_contact(contacts)
+    assert 1 <= len(contacts.candidates) <= 4
 
     scene.writer.update_entity(mug_eid, HoldEntity())
     slots_1arg = scene.queries.propose_drop_slots("tray")

@@ -330,37 +330,96 @@ def test_bound_contact_uses_snapshot_relations_and_keeps_independent_occupancy()
         "subject_id": "loose", "object_id": "block", "relation": "contained_in",
         "overlap_xy_ratio": 0.1, "vertical_gap_m": 0.005, "observability": "verified",
     }])
-    receipt, _, cid = _certified_candidate(scene)
+    receipt, best, cid = _certified_candidate(scene)
     binding = ContactCandidateBinding(cid, receipt.cursor, "block")
     field = runtime._clearance_field
     original = field._snapshots[field.version]
-    xyz = np.array([[0.008, 0.007, 0.045]])
-    key = _pack_voxel_keys(np.floor(xyz / field.voxel_size_m).astype(np.int64))
-    assert key[0] not in original.voxel_keys
+    pose = np.asarray(best["grasp_pose_4x4"])
+    half_open = best["suggested_open_jaw_width_m"] / 2
+    baseline = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm")
+    count = baseline.excluded_contact_region["excluded_voxel_count"]
+    # The two points are both inside the envelope. Only the second intersects the finger margin.
+    for x, expected in ((0.0, "clear"), (half_open - 0.001, "blocked")):
+        xyz = np.array([[x, 0.0, -0.031]]) @ pose[:3, :3].T + pose[:3, 3]
+        key = _pack_voxel_keys(np.floor(xyz / field.voxel_size_m).astype(np.int64))
+        assert key[0] not in original.voxel_keys
+        for owner in (None, "block", "independent", "fragment", "loose", "shared"):
+            for use_candidate_keys in ((False,) if owner == "block" else (False, True)):
+                ownership = dict(original.entity_voxel_keys)
+                if use_candidate_keys:
+                    ownership.pop("block")
+                if owner == "shared":
+                    ownership["fragment"] = ownership["independent"] = key
+                elif owner:
+                    ownership[owner] = np.union1d(ownership.get(owner, np.empty(0, dtype=np.int64)), key)
+                field._snapshots[field.version] = replace(
+                    original, voxel_keys=np.concatenate((original.voxel_keys, key)),
+                    voxel_xyz=np.concatenate((original.voxel_xyz, xyz)), entity_voxel_keys=ownership,
+                )
+                result = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm")
+                assert result.status == expected, (owner, x, result.to_dict())
+                region = result.excluded_contact_region
+                assert "fragment" in region["attached_entity_ids"] and "loose" not in region["attached_entity_ids"]
+                assert region["attached_excluded_voxels"] == 0
+                assert region["excluded_voxel_count"] == count
 
-    for use_candidate_keys in (False, True):
-        for owner, expected in ((None, "blocked"), ("independent", "blocked"), ("loose", "blocked"),
-                                ("shared", "blocked"), ("fragment", "unknown")):
-            ownership = dict(original.entity_voxel_keys)
-            if use_candidate_keys:
-                ownership.pop("block")
-            if owner == "shared":
-                ownership["fragment"] = ownership["independent"] = key
-            elif owner is not None:
-                ownership[owner] = key
-            field._snapshots[field.version] = replace(
-                original,
-                voxel_keys=np.concatenate((original.voxel_keys, key)),
-                voxel_xyz=np.concatenate((original.voxel_xyz, xyz)),
-                entity_voxel_keys=ownership,
-            )
-            result = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm")
-            assert result.status == expected, result.to_dict()
-            assert "fragment" in result.excluded_contact_region["attached_entity_ids"]
-            assert "loose" not in result.excluded_contact_region["attached_entity_ids"]
-            if owner == "fragment":
-                assert result.excluded_contact_region["attached_excluded_voxels"] == 1
-                assert result.reobservation_hint
-                assert result.reason == "attachment_inferred_from_single_snapshot_not_certified"
-            else:
-                assert result.excluded_contact_region["attached_excluded_voxels"] == 0
+
+def test_publication_requires_attributed_contact_and_a_clear_bound_sweep():
+    from dataclasses import replace
+
+    from evidencescene import GripperSpec
+
+    service, scene = _open_block_scene()
+    rt = service._scenes[scene.scene_id].runtime
+    params = ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm")
+    ready = scene.queries.propose_contacts("block", params)
+    assert ready.status == "ready"
+    for cand in ready.candidates:
+        binding = ContactCandidateBinding(cand["candidate_id"], ready.cursor, "block")
+        replay = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm", at_cursor=ready.cursor)
+        assert replay.status == "clear"
+
+    # A consuming effector cannot inherit another effector's certified geometry.
+    wrong = scene.queries.check_clearance(SweptPathQuery(
+        waypoints=(), tool_capsule={"p0_local_m": [0, 0, 0], "p1_local_m": [0, 0, -0.05], "radius_m": 0.02},
+        contact_candidate=binding,
+    ), robot_id="bot", effector_id="other")
+    assert wrong.status == "unknown" and wrong.reason == "contact_candidate_effector_mismatch"
+
+    # A narrower opening still fits the measured block but violates the swept finger margin.
+    narrow = scene.queries.propose_contacts("block", replace(params, gripper_override=GripperSpec(open_jaw_span_m=0.039)))
+    assert narrow.status == "blocked"
+    assert narrow.best_candidate["approach_clearance"]["first_obstacle_xyz_m"]
+    assert rt.store.lookup_contact_candidate(narrow.cursor, narrow.best_candidate["candidate_id"]) is None
+
+    field = rt._clearance_field
+    original = field._snapshots[field.version]
+    # Keep the occupied field and entity geometry intact. The measured contact faces
+    # can no longer be attributed to this target at the point of certification.
+    field._snapshots[field.version] = replace(original, entity_surface_pts={})
+    missing = scene.queries.propose_contacts("block", params)
+    assert missing.status == "unknown" and missing.reason == "contact_region_unresolved"
+    assert missing.reobservation_hint and missing.missing_evidence
+    assert all(c["approach_clearance"]["decision"] == "unknown" for c in missing.candidates)
+
+
+
+def test_older_service_cannot_supply_a_positive_contact_certificate(monkeypatch):
+    import pytest
+    from evidencescene.protocol.errors import ServiceTransportError
+
+    _, scene = _open_block_scene()
+    ready, _, cid = _certified_candidate(scene)
+    queries = scene.queries
+    original_call = queries._call
+
+    def old_response(*args, **kwargs):
+        raw = dict(original_call(*args, **kwargs))
+        raw.pop("contact_certification", None)
+        return raw
+
+    monkeypatch.setattr(queries, "_call", old_response)
+    with pytest.raises(ServiceTransportError, match="contact patch"):
+        queries.propose_contacts("block", ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm"))
+    with pytest.raises(ServiceTransportError, match="contact patch"):
+        queries.check_clearance(ContactCandidateBinding(cid, ready.cursor), robot_id="bot", effector_id="arm")

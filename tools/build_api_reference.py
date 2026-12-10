@@ -161,8 +161,9 @@ def render_page(spec: dict) -> str:
             w(f"- `{_render_signature(mname, m)}`  _{m.get('member_kind', 'method')}_")
             doc = (m.get("doc") or "").strip()
             if doc:
-                first = doc.splitlines()[0].strip()
-                w(f"  - {first}")
+                w("")
+                out.extend("  " + line if line else "" for line in doc.splitlines())
+                w("")
         w("")
 
     for section, key in (("Specs", "specs"), ("Receipts", "receipts")):
@@ -174,7 +175,7 @@ def render_page(spec: dict) -> str:
             w("")
             doc = (entry.get("doc") or "").strip()
             if doc:
-                w(doc.splitlines()[0].strip())
+                w(doc)
                 w("")
             for line in _render_fields(entry["fields"]):
                 w(line)

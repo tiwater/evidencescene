@@ -15,6 +15,8 @@ from typing import Any
 import numpy as np
 import pytest
 from scipy import ndimage
+from tests._scene_helpers import assert_unverified_contact
+
 from evidencescene import (
     ContactCheck,
     DropSlotQueryParams,
@@ -255,7 +257,7 @@ def test_stateful_service_full_four_planes_across_all_transports(mode: str, tmp_
         # Plane 2 (Query): Agent queries contacts on the shared entity (strictly read-only: must NOT bump revision!)
         aff = agent_scene.queries.propose_contacts(entity_id, ContactProposalParams(contact_mode="auto"))
         assert aff.entity_id == entity_id
-        assert aff.status == "ready"
+        assert_unverified_contact(aff, "tool_geometry_unavailable")
         assert len(aff.candidates) >= 1
 
         # Tool-tip clearance directly above the block vs on the block surface
@@ -694,7 +696,7 @@ def test_phase1_align_vo_envelope_reference_poses_and_best_proposal(mode: str) -
 
         # Item 3: Unified typed receipt & best_candidate on propose_contacts
         aff = scene.queries.propose_contacts("red_block", ContactProposalParams(contact_mode="auto"), expected_cursor=c_bound)
-        assert aff.status == "ready"
+        assert_unverified_contact(aff)
         assert aff.best_candidate is not None
         assert aff.best_candidate == aff.candidates[0]
         assert aff.cursor == c_bound

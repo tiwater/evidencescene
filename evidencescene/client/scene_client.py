@@ -20,6 +20,7 @@ from typing import Any
 from evidencescene.client.transports import HttpTransport, LocalTransport
 from evidencescene.protocol.errors import InvalidRequestError, ServiceTransportError
 from evidencescene.protocol.queries import (
+    CONTACT_CERTIFICATION_VERSION,
     ClearanceQuery,
     ContactCandidateBinding,
     ContactCheck,
@@ -592,7 +593,11 @@ class SceneQueries:
                 "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
             },
         )
-        return ClearanceReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        receipt = ClearanceReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        if (isinstance(q_spec, SweptPathQuery) and q_spec.contact_candidate is not None
+                and receipt.status == "clear" and raw.get("contact_certification") != CONTACT_CERTIFICATION_VERSION):
+            raise ServiceTransportError("Service did not confirm measured contact patch certification")
+        return receipt
 
     def propose_contacts(
         self,
@@ -604,9 +609,10 @@ class SceneQueries:
     ) -> ContactProposalsReceipt:
         """Synthesize ranked Top-K 6-DoF geometric contact proposals using registered MVCC robot geometry.
 
-        Proposal parameters live in the closed :class:`ContactProposalParams` spec. This
-        used to be a 22-parameter flat keyword-only signature -- the only Plane-2 method
-        that did not take a spec object.
+        A ready receipt contains candidates with measured target contacts and a clear
+        pregrasp-to-grasp sweep at the receipt cursor. Replay a candidate with its ID,
+        cursor and queried effector. The suggested opening is the opening checked.
+        An unknown receipt identifies missing evidence and may include unverified poses.
         """
         q = params if params is not None else ContactProposalParams()
         cmode = str(q.contact_mode or "auto").strip().lower()
@@ -668,7 +674,10 @@ class SceneQueries:
             "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
         }
         raw = self._call("propose_contacts", payload, mask_hints=eff_masks)
-        return ContactProposalsReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        receipt = ContactProposalsReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        if receipt.status == "ready" and raw.get("contact_certification") != CONTACT_CERTIFICATION_VERSION:
+            raise ServiceTransportError("Service did not confirm measured contact patch certification")
+        return receipt
 
     def propose_drop_slots(
         self,

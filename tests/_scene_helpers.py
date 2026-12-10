@@ -8,6 +8,7 @@ from typing import Any, Sequence
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from evidencescene import ContactProposalsReceipt
 from evidencescene.client import SceneClient
 from evidencescene.service import SceneService
 from evidencescene.spatial_relations import CalibratedCameraObservation
@@ -161,3 +162,11 @@ def open_in_process_scene(scene_id: str = "test_scene") -> tuple[SceneService, S
     client = SceneClient.in_process(svc)
     scene = client.open_scene(scene_id)
     return svc, client, scene
+
+
+def assert_unverified_contact(receipt: ContactProposalsReceipt, reason: str = "contact_region_unresolved") -> None:
+    """Geometric candidates remain inspectable when the terminal contact lacks evidence."""
+    assert receipt.status == "unknown", receipt
+    assert receipt.reason == reason and receipt.reobservation_hint, receipt
+    assert receipt.best_candidate == receipt.candidates[0]
+    assert receipt.best_candidate["approach_clearance"]["decision"] == "unknown"

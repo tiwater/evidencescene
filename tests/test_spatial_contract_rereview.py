@@ -17,6 +17,8 @@ from typing import Sequence
 import numpy as np
 import pytest
 
+from tests._scene_helpers import assert_unverified_contact
+
 from evidencescene import (
     EffectorSpec,
     EffectorState,
@@ -731,7 +733,7 @@ def test_propose_contacts_opaque_entity_id_invariance_and_explicit_prior_opt_in(
                 )
                 sc.writer.bind_entity(eid, camera_id="cam_front", pixel_uv=uv)
                 res = sc.queries.propose_contacts(eid, ContactProposalParams(gripper_override=GripperSpec(max_jaw_width_m=0.085), support_plane_z_m=0.0))
-                assert res.status == "ready", (eid, res)
+                assert_unverified_contact(res, "swept_corridor_enters_unobserved_or_occluded_space")
                 assert len(res.candidates) >= 1, (eid, res)
                 assert res.metrics.get("prior_consistency_status", "no_prior") in ("no_prior", None)
                 results[eid] = res

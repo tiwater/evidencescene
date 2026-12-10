@@ -78,18 +78,31 @@ These declarations describe claim inputs for the migration. The receiver list be
 
 - `close() -> None`  _method_
 - `connect(url: str, *, timeout_s: float = 30.0, use_shm: bool | None = None) -> SceneClient`  _classmethod_
-  - Connect to a running EvidenceScene daemon via ``http://host:port`` or ``unix:///path.sock``.
+
+  Connect to a running EvidenceScene daemon via ``http://host:port`` or ``unix:///path.sock``.
+
 - `get_scene(scene_id: str) -> SceneHandle`  _method_
 - `health() -> ServiceHealth`  _method_
-  - Typed service liveness probe (connection-level, so not a scene Receipt).
+
+  Typed service liveness probe (connection-level, so not a scene Receipt).
+
 - `in_process(service: LocalServiceDispatch) -> SceneClient`  _classmethod_
-  - Attach directly to an in-process ``SceneService`` with zero-copy RGB-D ingestion.
+
+  Attach directly to an in-process ``SceneService`` with zero-copy RGB-D ingestion.
+
 - `is_local: bool`  _property_
 - `list_scenes() -> list[SceneInfo]`  _method_
 - `open_scene(scene_id: str | None = None, params: SceneOpenParams | None = None) -> SceneHandle`  _method_
-  - Open (or attach to) a scene and return its handle.
+
+  Open (or attach to) a scene and return its handle.
+
+          Construction options live in the closed :class:`SceneOpenParams` spec; this used
+          to be a 10-parameter flat keyword-only signature.
+
 - `scene(scene_id: str) -> SceneHandle`  _method_
-  - Return a lazy handle bound to ``scene_id`` without a round-trip.
+
+  Return a lazy handle bound to ``scene_id`` without a round-trip.
+
 
 ### `handle` — `SceneHandle`
 
@@ -97,55 +110,99 @@ These declarations describe claim inputs for the migration. The receiver list be
 - `cursor: SceneCursor`  _property_
 - `info() -> SceneInfo`  _method_
 - `pin_cursor(cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> WriteReceipt`  _method_
-  - Pin a retained milestone cursor against snapshot, RGB-D, and clearance-field eviction.
+
+  Pin a retained milestone cursor against snapshot, RGB-D, and clearance-field eviction.
+
 - `pinned_cursors() -> PinnedCursorsReceipt`  _method_
-  - List currently pinned milestone cursors for this scene.
+
+  List currently pinned milestone cursors for this scene.
+
 - `reset(*, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, reason: str = 'explicit_reset', epoch_transform_4x4: Sequence[Sequence[float]] | None = None, preserve_fixtures: bool | None = None) -> WriteReceipt`  _method_
 - `scene_id: str`  _property_
 - `unpin_cursor(cursor: SceneCursor | Mapping[str, Any]) -> WriteReceipt`  _method_
-  - Release a previously pinned milestone cursor.
+
+  Release a previously pinned milestone cursor.
+
 
 ### `queries` — `SceneQueries`
 
 - `align_vo_frame(frame: Any, *, dynamic_entities: Mapping[str, Any] | None = None, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> VoAlignmentReceipt`  _method_
-  - Run read-only Schur-gated RGB-D visual odometry alignment for a single calibrated frame.
+
+  Run read-only Schur-gated RGB-D visual odometry alignment for a single calibrated frame.
+
 - `changes(before_cursor: SceneCursor | Mapping[str, Any] | None = None, after_cursor: SceneCursor | Mapping[str, Any] | None = None, *, entity_ids: Sequence[str] | None = None, roi: RoiChangeQuery | None = None, translation_threshold_m: float = 0.012, rotation_threshold_deg: float = 8.0, lift_threshold_m: float = 0.015) -> ChangeReceipt`  _method_
-  - Unified pre/post scene diff combining 3D entity deltas and/or local 3D ROI micro-change.
+
+  Unified pre/post scene diff combining 3D entity deltas and/or local 3D ROI micro-change.
+
 - `check_clearance(query: Sequence[Any] | ClearanceQuery, *, robot_id: str = 'default', effector_id: str = 'default', at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ClearanceReceipt`  _method_
-  - Unified tri-state 3D clearance query (bare ``waypoints`` | ``SweptPathQuery`` | ``ContactCandidateBinding`` | ``CorridorQuery`` | ``ToolTipQuery`` | ``WholeArmTrajectoryQuery``).
+
+  Unified tri-state 3D clearance query (bare ``waypoints`` | ``SweptPathQuery`` | ``ContactCandidateBinding`` | ``CorridorQuery`` | ``ToolTipQuery`` | ``WholeArmTrajectoryQuery``).
+
 - `entities(*, entity_id: str | None = None, states: Sequence[str] | None = None, include_projected_bboxes: bool = True, include_lifecycles: bool = True, include_tracks: bool = True, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> EntitiesReceipt`  _method_
-  - Unified entity readout returning 3D states, lifecycle records, and 4D tracks.
+
+  Unified entity readout returning 3D states, lifecycle records, and 4D tracks.
+
 - `measure_precision(query: PrecisionQuery, *, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> PrecisionReceipt`  _method_
-  - Millimeter-scale metrology (``ForegroundQuery | PrecisionFeatureQuery | MatingAlignmentQuery``).
+
+  Millimeter-scale metrology (``ForegroundQuery | PrecisionFeatureQuery | MatingAlignmentQuery``).
+
 - `observe_roi(camera_id: str, *, bbox_px: Sequence[float] | None = None, zoom: float = 1.0, include_rgb_crop: bool = False, reference_rgb_patch: Any | None = None, reference_lab: Sequence[float] | None = None, read_symbols: bool = False, max_keypoints: int = 12, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> RoiObservationReceipt`  _method_
-  - Cursor-pinned read-only calibrated ROI inspection returning crop intrinsics, depth quantiles, appearance, keypoints, and entities.
+
+  Cursor-pinned read-only calibrated ROI inspection returning crop intrinsics, depth quantiles, appearance, keypoints, and entities.
+
 - `propose_contacts(entity_id: str, params: ContactProposalParams | None = None, *, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ContactProposalsReceipt`  _method_
-  - Synthesize ranked Top-K 6-DoF geometric contact proposals using registered MVCC robot geometry.
+
+  Synthesize ranked Top-K 6-DoF geometric contact proposals using registered MVCC robot geometry.
+
+          A ready receipt contains candidates with measured target contacts and a clear
+          pregrasp-to-grasp sweep at the receipt cursor. Replay a candidate with its ID,
+          cursor and queried effector. The suggested opening is the opening checked.
+          An unknown receipt identifies missing evidence and may include unverified poses.
+
 - `propose_drop_slots(region_id: str, *, item: str | tuple[float, float] | None = None, spec: DropSlotQueryParams | None = None, robot_id: str = 'default', effector_id: str = 'default', at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> DropSlotsReceipt`  _method_
-  - Query ranked collision-free drop slots (auto-resolves held item & robot reach when registered).
+
+  Query ranked collision-free drop slots (auto-resolves held item & robot reach when registered).
+
 - `query_articulation(fixture_id: str, params: ArticulationQueryParams | None = None, *, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ArticulationReceipt`  _method_
-  - Read-only articulation query (revolute or prismatic) from registered baselines or stateless 3D state.
+
+  Read-only articulation query (revolute or prismatic) from registered baselines or stateless 3D state.
+
+          Parameters live in the closed :class:`ArticulationQueryParams` spec; this used to be
+          a 13-parameter flat keyword-only signature with six bare numeric thresholds.
+
 - `query_pixels(queries: Sequence[PixelQueryItem | Mapping[str, Any]] = (), *, mode: str = 'depth', frames: Sequence[Any] = (), mask_hints: Sequence[Any] = (), plane_z_m: float | None = None, region_id: str | None = None, entity_id: str | None = None, dedup_radius_m: float = 0.045, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> PixelsReceipt`  _method_
-  - Backproject calibrated 2D pixels ``(camera_id, u, v, patch_radius_px)`` to 3D world coords & surface normals.
+
+  Backproject calibrated 2D pixels ``(camera_id, u, v, patch_radius_px)`` to 3D world coords & surface normals.
+
 - `snapshot(*, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> SnapshotReceipt`  _method_
-  - Read the full cursor-pinned MVCC scene snapshot (entities, lifecycles, surfaces, robot_specs/states).
+
+  Read the full cursor-pinned MVCC scene snapshot (entities, lifecycles, surfaces, robot_specs/states).
+
 - `verify(check: VerificationCheck, *, robot_id: str = 'default', effector_id: str = 'default', mask_bool_hw: Any | None = None, mask_hints: Sequence[Any] = (), at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> VerificationReceipt`  _method_
-  - Unified typed post-action physical verification across all 8 ``VerificationCheck`` specs.
+
+  Unified typed post-action physical verification across all 8 ``VerificationCheck`` specs.
+
 
 ### `scene` — `Scene`
 
 - `configure(spec: RobotSpec | ReceptacleSpec | FixtureSpec, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt | ReceptacleReceipt`  _method_
-  - Declare robot, receptacle or fixture geometry.
+
+  Declare robot, receptacle or fixture geometry.
+
 - `cursor: SceneCursor`  _property_
 - `destroy() -> WriteReceipt`  _method_
 - `observe(observations: Sequence[Observation | Mapping[str, Any]], *, mode: str = 'full', expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> ObservationReceipt`  _method_
-  - Publish a nonempty batch of typed observations as one atomic input.
+
+  Publish a nonempty batch of typed observations as one atomic input.
+
 - `pin(cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> WriteReceipt`  _method_
 - `pinned_cursors() -> PinnedCursorsReceipt`  _method_
 - `reset(spec: SceneResetParams | None = None, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, reason: str = 'explicit_reset') -> WriteReceipt`  _method_
 - `scene_id: str`  _property_
 - `snapshot(cursor: SceneCursor | Mapping[str, Any] | None = None) -> SnapshotReceipt`  _method_
-  - Read the snapshot receipt at the selected cursor or the head.
+
+  Read the snapshot receipt at the selected cursor or the head.
+
 - `unpin(cursor: SceneCursor | Mapping[str, Any]) -> WriteReceipt`  _method_
 
 ### `viewer` — `SceneViewer`
@@ -154,7 +211,9 @@ These declarations describe claim inputs for the migration. The receiver list be
 - `surface_target_view(entity_id: str, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
 - `surfels(*, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
 - `views_metadata(*, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None) -> ViewerReceipt`  _method_
-  - Public read-only camera/supporting-observation/reference-pose metadata for ``at_cursor``.
+
+  Public read-only camera/supporting-observation/reference-pose metadata for ``at_cursor``.
+
 
 ### `watcher` — `SceneWatcher`
 
@@ -165,31 +224,56 @@ These declarations describe claim inputs for the migration. The receiver list be
 ### `writer` — `SceneWriter`
 
 - `bind_entity(entity_id: str, camera_id: str, pixel_uv: Sequence[int], *, station_xyyaw: Sequence[float] | None = None, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt`  _method_
-  - Bind a persistent semantic entity ID to a calibrated 2D pixel observation.
+
+  Bind a persistent semantic entity ID to a calibrated 2D pixel observation.
+
 - `ingest_frames(frames: Sequence[Any], *, config: IngestConfig | None = None, robot_state: RobotState | None = None, plane_hint: Any = None, roi_bounds_m: tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None = None, entity_hints: Sequence[Any] = (), mask_hints: Sequence[Any] = (), expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> IngestReceipt`  _method_
-  - Ingest calibrated RGB-D frames (with optional atomic frame-synced ``robot_state``).
+
+  Ingest calibrated RGB-D frames (with optional atomic frame-synced ``robot_state``).
+
 - `select_surface_target(entity_id: str, *, point_index: int | None = None, target_xyz_m: Sequence[float] | None = None, reviewer_id: str = 'operator', reason: str = 'operator_selection', expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt`  _method_
-  - Commit an operator-reviewed measured surface vertex on ``entity_id``.
+
+  Commit an operator-reviewed measured surface vertex on ``entity_id``.
+
 - `track_step(frames: Sequence[Any], *, config: TrackConfig | None = None, robot_state: RobotState | None = None, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> TrackReceipt`  _method_
-  - Run full or sub-step (``TrackConfig(fast=True)``) 4D tracking (with optional frame-synced ``robot_state``).
+
+  Run full or sub-step (``TrackConfig(fast=True)``) 4D tracking (with optional frame-synced ``robot_state``).
+
 - `update_entity(entity_id: str, state: EntityUpdateSpec, *, before_cursor: SceneCursor | Mapping[str, Any] | None = None, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt`  _method_
-  - Apply a typed entity state transition (``HoldEntity | ReleaseEntity | RelocateEntity | LifecycleUpdate``).
+
+  Apply a typed entity state transition (``HoldEntity | ReleaseEntity | RelocateEntity | LifecycleUpdate``).
+
 - `update_region_memory(params: RegionMemorySpec, frames: Sequence[Any] = (), *, robot_state: RobotState | None = None, mask_hints: Sequence[Any] = (), expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt`  _method_
-  - Merge close-up frames into (``RegionMergeParams``) or clear (``RegionClearParams``) persistent region memory.
+
+  Merge close-up frames into (``RegionMergeParams``) or clear (``RegionClearParams``) persistent region memory.
+
 - `update_robot(state: RobotState, *, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt`  _method_
-  - Commit high-rate dynamic robot kinematics and atomically sync held-entity lifecycles.
+
+  Commit high-rate dynamic robot kinematics and atomically sync held-entity lifecycles.
+
 - `upsert_fixture(spec: FixtureSpec, *, at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt`  _method_
-  - Register or re-anchor an articulated fixture (``PrismaticFixtureSpec | RevoluteFixtureSpec | ReanchorFixtureSpec``).
+
+  Register or re-anchor an articulated fixture (``PrismaticFixtureSpec | RevoluteFixtureSpec | ReanchorFixtureSpec``).
+
 - `upsert_receptacle(spec: ReceptacleSpec, *, mask_bool_hw: Any | None = None, mask_hints: Sequence[Any] = (), at_cursor: SceneCursor | Mapping[str, Any] | None = None, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> ReceptacleReceipt`  _method_
-  - Register or update a persistent 3D container/surface receptacle from a declarative spec.
+
+  Register or update a persistent 3D container/surface receptacle from a declarative spec.
+
 - `upsert_robot(spec: RobotSpec, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt`  _method_
-  - Register or update static geometric robot morphology in ``SceneStore``.
+
+  Register or update static geometric robot morphology in ``SceneStore``.
+
 
 ## Specs
 
 ### `ArticulationQueryParams`
 
 Layer-0 spec for ``SceneQueries.query_articulation``.
+
+    ``query_articulation`` used to take 13 flat keyword-only parameters, six of them bare
+    numeric thresholds. Cursor arguments ``at_cursor`` / ``expected_cursor`` stay on the
+    method (MVCC envelope); ``before_cursor`` is a domain cursor -- the prior observation
+    the articulation is measured against -- so it belongs here.
 
 | Field | Type | Required |
 |---|---|---|
@@ -228,6 +312,8 @@ Layer-0 spec for ``SceneQueries.query_articulation``.
 
 The matches exhaust the requested domain.
 
+    A complete search refutes membership for an in-domain value it omits.
+
 | Field | Type | Required |
 |---|---|---|
 | `cursor` | `SceneCursor` | yes |
@@ -240,6 +326,10 @@ The matches exhaust the requested domain.
 
 Binds a terminal clearance segment to one certified affordance candidate & cursor.
 
+    Only measured voxels in the candidate's certified contact patch may be
+    excluded on the terminal approach. Use the proposal cursor and effector to
+    replay its pregrasp and grasp poses with the certified jaw and tool geometry.
+
 | Field | Type | Required |
 |---|---|---|
 | `candidate_id` | `str` | yes |
@@ -249,6 +339,12 @@ Binds a terminal clearance segment to one certified affordance candidate & curso
 ### `ContactCheck`
 
 Cross-modal verification of a proprioceptive/FT contact receipt against measured 3D geometry.
+
+    ``expect_contact`` states which physical outcome the caller is verifying. Without it
+    ``passed`` would be ill-defined: ``expected_surface_contact`` (contact corroborated)
+    and ``consistent_free_motion`` (no contact occurred) are opposite physical results,
+    so collapsing both into ``passed=True`` hides the distinction from the consumer.
+    Every ``unobserved_*`` verdict stays ``passed=False`` regardless of the expectation.
 
 | Field | Type | Required |
 |---|---|---|
@@ -260,6 +356,11 @@ Cross-modal verification of a proprioceptive/FT contact receipt against measured
 ### `ContactProposalParams`
 
 Layer-0 spec for ``SceneQueries.propose_contacts``.
+
+    ``propose_contacts`` used to take 22 flat keyword-only parameters -- the only Plane-2
+    method that did not use a spec object, while ``check_clearance`` / ``verify`` /
+    ``measure_precision`` all take closed frozen dataclass unions. Cursor arguments stay
+    on the method: they are the MVCC envelope, not proposal parameters.
 
 | Field | Type | Required |
 |---|---|---|
@@ -378,6 +479,15 @@ Static geometric profile for one end-effector on a ``RobotSpec``.
 
 Dynamic world-frame state of one robot end-effector pinned at a ``SceneCursor``.
 
+    Partial-update semantics (RFC 7396 merge-patch):
+      - ``pose_se3=None`` / ``jaw_width_m=None`` preserve previously stored values.
+      - ``pose_observed=False`` keeps a derived pose available for geometry while
+        excluding it from measured effector-motion evidence.
+      - ``held_entity_id=UNSET`` (default) preserves the previously stored held binding so
+        high-rate pose streaming ``EffectorState(pose_se3=T)`` never silently releases a held item.
+      - ``held_entity_id=None`` explicitly releases any currently held entity.
+      - ``held_entity_id="<id>"`` atomically binds ``<id>`` as held by this effector.
+
 | Field | Type | Required |
 |---|---|---|
 | `pose_se3` | `tuple[tuple[float, float, float, float], ...] \| None` | no |
@@ -390,6 +500,9 @@ Dynamic world-frame state of one robot end-effector pinned at a ``SceneCursor``.
 ### `EntityRef`
 
 An instance within one scene and epoch.
+
+    Equality includes all three fields, so a reference from another scene or a previous
+    epoch never compares equal to a current one.
 
 | Field | Type | Required |
 |---|---|---|
@@ -432,6 +545,18 @@ One calibrated camera exposure in a batch.
 ### `GraspRetentionCheck`
 
 Inspect measured surfaces around the effector.
+
+    Two evidence levels, selected by ``require_observed_comotion``:
+
+    * ``False`` (default) -- retention is the logical inverse of
+      :meth:`assess_entity_separation` over its probe-based free-space evidence, so
+      ``"unknown"``/``"unavailable"`` propagate unchanged and no positive verdict is
+      reachable without measured probes. It does **not** establish that the effector
+      actually moved while holding the entity.
+    * ``True`` -- additionally requires independent RGB-D patch correspondence across
+      ``compare_against_cursor`` and synchronized effector poses at both observations.
+      A stationary effector, an untextured surface or ambiguous matches yield
+      ``unknown``. Supply ``compare_against_cursor`` and an effector ID in this mode.
 
 | Field | Type | Required |
 |---|---|---|
@@ -512,6 +637,12 @@ Caller-meaningful volumetric pipeline, timing, and MVCC options for ``SceneWrite
 
 Explicit entity lifecycle publication.
 
+    ``state`` and ``fov_status`` default to ``"unknown"``. They must never default to a
+    verified value: ``in_fov_verified`` / ``relocated_verified`` are engine-derived
+    conclusions, and the runtime corroborates them against retained calibrated views
+    before accepting the write. A caller that cannot supply such evidence publishes a
+    non-verified state.
+
 | Field | Type | Required |
 |---|---|---|
 | `world_xyz_m` | `tuple[float, float, float] \| None` | no |
@@ -564,6 +695,12 @@ Measure coaxial/insertion alignment between a male feature/pose and a female fea
 
 Calibrated opposing inner jaw-pad contact surfaces in TCP frame (opening along TCP +X).
 
+    Matches ``EffectorState.jaw_axis_world`` (TCP +X). For synchronized aperture ``w = jaw_width_m``,
+    the two opposing inner contact pad faces lie on ``x_local = ±(0.5 * aperture_scale * w + aperture_offset_m)``,
+    spanning ``y_local in [y_center_local_m ± 0.5 * pad_width_y_m]`` and
+    ``z_local in [z_center_local_m ± 0.5 * pad_length_z_m]``, with outward finger backing thickness
+    ``finger_thickness_m`` and calibrated pad-to-surface spatial error bound ``contact_tol_m``.
+
 | Field | Type | Required |
 |---|---|---|
 | `pad_width_y_m` | `float` | yes |
@@ -579,6 +716,9 @@ Calibrated opposing inner jaw-pad contact surfaces in TCP frame (opening along T
 ### `PartialMatches`
 
 Additional or unidentified members may exist.
+
+    A partial search alone cannot establish that an omitted value is absent, so it never
+    refutes membership. ``partial_reason`` is machine-readable.
 
 | Field | Type | Required |
 |---|---|---|
@@ -644,6 +784,10 @@ A typed open role. One per supported projection, so a pattern names its own type
 ### `QueryScope`
 
 What a find/evaluate answer covers.
+
+    A receipt must state the predicate, the bound roles and the searched domain, because a
+    verdict is only meaningful relative to what was asked. An empty scope would make
+    "complete" unverifiable.
 
 | Field | Type | Required |
 |---|---|---|
@@ -810,6 +954,9 @@ Register a 1-DoF revolute (hinged door/lid) articulated fixture.
 
 One robot reading in a batch.
 
+    Identifies the robot and its effectors. It deliberately carries no held-entity claim:
+    the producer need not know what an effector holds.
+
 | Field | Type | Required |
 |---|---|---|
 | `robot_state` | `RobotState` | yes |
@@ -829,6 +976,13 @@ Static Cartesian morphology profile for an operating robot registered in ``Scene
 ### `RobotState`
 
 Dynamic world-frame Cartesian kinematics of an operating robot pinned at a ``SceneCursor``.
+
+    Partial-update semantics:
+      - ``base_pose_xyyaw=None`` preserves the prior base pose.
+      - ``link_capsules_world=None`` (default) preserves prior world link capsules; passing
+        ``link_capsules_world=()`` explicitly clears them.
+      - Omitted effector IDs in ``effectors`` preserve their prior state; included effectors
+        merge per ``EffectorState`` semantics.
 
 | Field | Type | Required |
 |---|---|---|
@@ -857,6 +1011,10 @@ Declarative local 3D ROI micro-change query attached to ``SceneQueries.changes``
 ### `SceneOpenParams`
 
 Layer-0 spec for ``SceneClient.open_scene``.
+
+    ``open_scene`` used to take 10 flat keyword-only parameters, seven of them storage and
+    voxelisation tuning knobs. Grouping them keeps the connection-level call readable and
+    makes the scene-construction options a closed, versionable set.
 
 | Field | Type | Required |
 |---|---|---|
@@ -926,6 +1084,10 @@ Verify whether a bound entity's measured surface patch remained stationary.
 
 Continuous 3D swept-volume clearance along effector waypoints.
 
+    An omitted tool capsule uses the bound candidate's tool geometry when available,
+    then the registered effector geometry. An explicit capsule overrides that choice.
+    With ``held_obb="auto"`` the sweep includes the effector's currently held entity OBB.
+
 | Field | Type | Required |
 |---|---|---|
 | `waypoints` | `tuple[Any, ...]` | yes |
@@ -987,6 +1149,20 @@ Tracking options for ``SceneWriter.track_step`` (full or sub-step ``fast=True``)
 ### `WholeArmTrajectoryQuery`
 
 Whole-arm swept clearance over a sequence of FK world-frame link-capsule frames.
+
+    Notes on interpolation & chord-cutting:
+      - All frames in ``link_capsule_frames`` MUST contain the same non-zero number of
+        capsules ordered consistently along the kinematic chain; mismatched counts fail
+        fast with ``ValueError`` / ``InvalidRequestError``.
+      - Consecutive keyframes are linearly interpolated per capsule endpoint. Because
+        linear endpoint interpolation chord-cuts rotational arcs by ``0.5 * L * (1 - cos(theta/2))``,
+        callers should densify FK keyframes so per-step link rotation stays within
+        ``max_link_rotation_rad`` (default ``0.65`` rad ≈ 37°). Under conservative policy,
+        exceeding this bound fails closed to ``unknown`` rather than fabricating ``clear``.
+      - To sweep a carried object rigidly with the wrist/TCP, supply both ``held_obb``
+        (explicit OBB or entity ID string) and per-frame ``effector_poses_world`` (same
+        length as ``link_capsule_frames``). Registered held entities are auto-excluded
+        from static occupancy when ``auto_exclude_held_lifecycle=True``.
 
 | Field | Type | Required |
 |---|---|---|
@@ -1071,6 +1247,9 @@ Typed receipt for unified ``SceneQueries.changes`` (entity delta + optional loca
 ### `ClaimReceipt`
 
 Result of ``Snapshot.evaluate(claim)``.
+
+    One status of ``supported`` / ``refuted`` / ``unknown``. The proposition is named by the
+    claim the caller supplied, so a status never changes meaning with the call shape.
 
 | Field | Type | Required |
 |---|---|---|
@@ -1202,6 +1381,9 @@ Typed receipt for ``SceneWriter.ingest_frames``.
 
 What one ``Scene.observe`` batch established.
 
+    Carries the published cursor and a reference per submitted observation, so a caller can
+    tell which samples were published together.
+
 | Field | Type | Required |
 |---|---|---|
 | `cursor` | `SceneCursor` | yes |
@@ -1216,6 +1398,9 @@ What one ``Scene.observe`` batch established.
 ### `PinnedCursorsReceipt`
 
 Typed receipt for ``SceneHandle.pinned_cursors``.
+
+    This used to return a bare ``list[dict[str, Any]]``, so the handle plane was the one
+    read that escaped the frozen-Receipt contract.
 
 | Field | Type | Required |
 |---|---|---|

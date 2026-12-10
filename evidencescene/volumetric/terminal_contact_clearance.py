@@ -18,10 +18,8 @@ physical contact model shared by ``propose_contacts`` and ``check_clearance``:
      uncontested measured surface voxels strictly inside the candidate's 3D jaw/contact
      envelope ``E_cand`` (anchored in world frame at ``cand.grasp_pose_4x4``) may enter the
      open jaw cavity.
-   - Any OTHER entity (even inside the jaw cavity), contested/unowned voxels, tabletop
-     penetration, target voxels outside ``E_cand``, or any penetration of the physical
-     left/right finger prisms or palm/wrist housing into ANY target surface point returns
-     ``blocked``.
+   - Occupied space outside the measured contact patch is checked against the swept
+     finger, palm and wrist solids. Empty space between the fingers is not a tool solid.
    - Unknown (occlusion / out-of-FOV / depth-dropout) semantics and thresholds
      (``safety_margin_m``, ``ray_free_margin_m``, ``min_observed_free_ratio``) are unchanged.
 """
@@ -158,6 +156,7 @@ class ContactEnvelope3D:
     finger_pad_length_m: float
     pad_width_y_m: float
     y_center_local_m: float
+    pad_back_z_m: float
     tip_overhang_z_m: float
     cavity_center_local_xyz_m: tuple[float, float, float]
     cavity_half_extents_xyz_m: tuple[float, float, float]
@@ -244,6 +243,7 @@ def build_contact_envelope_3d(
             finger_pad_length_m=pad_len,
             pad_width_y_m=pad_w_y,
             y_center_local_m=y_ctr,
+            pad_back_z_m=-pad_len,
             tip_overhang_z_m=tip_ov_z,
             cavity_center_local_xyz_m=(0.0, y_ctr, 0.5 * (z_lo + z_hi)),
             cavity_half_extents_xyz_m=(hx, hy, 0.5 * (z_hi - z_lo)),
@@ -259,7 +259,8 @@ def build_contact_envelope_3d(
         or cand.get("preferred_open_jaw_width_m")
         or (w_req + 0.012)
     )
-    w_open = max(w_req + 0.004, float(raw_open))
+    w_open = float(raw_open)
+    pad_back_z = -pad_len
     if jaw_pad_calibration is not None:
         def _jget(k: str, default: float) -> float:
             if isinstance(jaw_pad_calibration, Mapping):
@@ -270,21 +271,25 @@ def build_contact_envelope_3d(
 
         ap_scale = _jget("aperture_scale", 1.0)
         ap_off = _jget("aperture_offset_m", 0.0)
-        inner_half_x = max(0.5 * w_span + 0.002, 0.5 * ap_scale * w_open + ap_off)
+        inner_half_x = 0.5 * ap_scale * w_open + ap_off
         f_thick = max(0.004, _jget("finger_thickness_m", f_thick))
         pad_w_y = max(0.008, _jget("pad_width_y_m", pad_w_y))
-        pad_len = max(pad_len, _jget("pad_length_z_m", pad_len))
+        pad_len = _jget("pad_length_z_m", pad_len)
+        z_center = _jget("z_center_local_m", 0.0)
+        pad_back_z = z_center - pad_len / 2
+        tip_ov_z = z_center + pad_len / 2
         y_ctr = _jget("y_center_local_m", 0.0)
     else:
         inner_half_x = 0.5 * w_open
 
     depth_below = float(cand.get("grasp_depth_below_top_m") or 0.0)
-    if depth_below > 0.0:
+    if depth_below > 0.0 and jaw_pad_calibration is None:
         pad_len = max(pad_len, depth_below + 0.006)
+        pad_back_z = -pad_len
 
     hx = float(inner_half_x)
     hy = 0.5 * pad_w_y + s_margin + half_vox + 0.004
-    z_lo = -float(pad_len)
+    z_lo = pad_back_z
     z_hi = float(tip_ov_z) + s_margin + half_vox + 0.004
     return ContactEnvelope3D(
         candidate_id=str(cand["candidate_id"]),
@@ -300,6 +305,7 @@ def build_contact_envelope_3d(
         inner_jaw_half_x_m=inner_half_x,
         finger_thickness_m=f_thick,
         finger_pad_length_m=pad_len,
+        pad_back_z_m=pad_back_z,
         pad_width_y_m=pad_w_y,
         y_center_local_m=y_ctr,
         tip_overhang_z_m=tip_ov_z,
@@ -308,6 +314,35 @@ def build_contact_envelope_3d(
         support_plane_z_m=sup_z,
         frame_convention=str(cand.get("grasp_frame_convention") or GRASP_FRAME_CONVENTION),
     )
+
+
+def measured_contact_patch(
+    record: Mapping[str, Any], points: np.ndarray, foreign_keys: np.ndarray,
+    voxel_size_m: float, jaw_pad_calibration: Any,
+) -> np.ndarray:
+    """Freeze measured, exclusively attributed voxels at the expected tool contact faces."""
+    envelope = build_contact_envelope_3d(
+        record, voxel_size_m=voxel_size_m, safety_margin_m=0.0, jaw_pad_calibration=jaw_pad_calibration,
+    )
+    pose = envelope.grasp_pose_4x4
+    local = (points - pose[:3, 3]) @ pose[:3, :3]
+    keys = _pack_voxel_keys(np.floor(points / voxel_size_m).astype(np.int64))
+    footprint = ~np.isin(keys, foreign_keys) & envelope.contains_points_world(points)
+    footprint &= np.abs(local[:, 1] - envelope.y_center_local_m) <= envelope.pad_width_y_m / 2
+    tolerance = voxel_size_m / 2
+    if envelope.is_tip_contact:
+        footprint &= np.abs(local[:, 0]) <= max(0.006, envelope.finger_thickness_m / 2)
+        footprint &= np.abs(local[:, 2] - envelope.tip_overhang_z_m) <= tolerance
+    else:
+        half_span = float(record.get("measured_contact_span_m") or 0) / 2
+        if half_span <= 0 or envelope.inner_jaw_half_x_m < half_span:
+            return np.empty(0, dtype=np.int64)
+        footprint &= (local[:, 2] >= envelope.pad_back_z_m) & (local[:, 2] <= envelope.tip_overhang_z_m)
+        footprint &= np.abs(np.abs(local[:, 0]) - half_span) <= tolerance
+        sides = local[footprint, 0]
+        if not (np.any(sides < 0) and np.any(sides > 0)):
+            return np.empty(0, dtype=np.int64)
+    return np.unique(keys[footprint])
 
 
 def resolve_terminal_corridor_pose_slice(
@@ -394,33 +429,18 @@ def _classify_probes_on_target_contact_surface(
     active_views: Sequence[CalibratedViewAdapter],
     envelope: ContactEnvelope3D,
     target_contact_pts_w: np.ndarray,
-    target_all_surface_tree: cKDTree | None,
     *,
     voxel_size_m: float,
-    ray_free_margin_m: float,
 ) -> np.ndarray:
-    """Clear terminal jaw-cavity probes ONLY when camera rays hit the target's own measured surface (never occluders)."""
-    n_p = len(probes_w)
-    if n_p == 0 or not active_views or len(target_contact_pts_w) == 0 or target_all_surface_tree is None:
-        return np.zeros((n_p,), dtype=bool)
-
-    in_env = envelope.contains_points_world(probes_w)
-    if not np.any(in_env):
-        return np.zeros((n_p,), dtype=bool)
-
-    env_idx = np.flatnonzero(in_env)
-    contact_tree = cKDTree(target_contact_pts_w, balanced_tree=False, compact_nodes=False, leafsize=24)
-    prox_r = max(0.016, float(envelope.inner_jaw_half_x_m) + 0.008, float(voxel_size_m) + 0.010)
-    d_ct, _ = contact_tree.query(probes_w[env_idx], k=1, distance_upper_bound=prox_r)
-    near_ct = np.flatnonzero(np.isfinite(d_ct))
-    if len(near_ct) == 0:
-        return np.zeros((n_p,), dtype=bool)
-
-    sub_idx = env_idx[near_ct]
+    """Accept an observed surface return only in the same certified cell as the probe."""
+    out = np.zeros(len(probes_w), dtype=bool)
+    if not len(target_contact_pts_w) or not active_views:
+        return out
+    patch_keys = _pack_voxel_keys(np.floor(target_contact_pts_w / voxel_size_m))
+    probe_keys = _pack_voxel_keys(np.floor(probes_w / voxel_size_m))
+    sub_idx = np.flatnonzero(envelope.contains_points_world(probes_w) & np.isin(probe_keys, patch_keys))
     cand_pts = probes_w[sub_idx]
-    cleared_sub = np.zeros((len(sub_idx),), dtype=bool)
-    hit_tol = max(0.018, float(voxel_size_m) + float(ray_free_margin_m) + 0.004)
-
+    cleared_sub = np.zeros(len(sub_idx), dtype=bool)
     for view in active_views:
         rem = np.flatnonzero(~cleared_sub)
         if len(rem) == 0:
@@ -448,30 +468,23 @@ def _classify_probes_on_target_contact_surface(
         g_sub = f_sub[good]
         zm = z_meas[good].astype(np.float64)
         zp = z_p[g_sub].astype(np.float64)
-        # Either ray sees past the probe OR hits the target entity's own measured front surface (never a far foreground baffle!)
-        direct_free = zm >= (zp - float(ray_free_margin_m))
-        if np.any(direct_free):
-            cleared_sub[rem[g_sub[direct_free]]] = True
-        need_surf = np.flatnonzero(~direct_free)
-        if len(need_surf) == 0:
+        near = np.flatnonzero(np.abs(zp - zm) <= voxel_size_m / 2)
+        if not len(near):
             continue
-        ns_idx = g_sub[need_surf]
-        zm_ns = zm[need_surf]
-        ui_ns = ui[good][need_surf].astype(np.float64)
-        vi_ns = vi[good][need_surf].astype(np.float64)
+        ns_idx = g_sub[near]
+        zm_ns = zm[near]
+        ui_ns = ui[good][near].astype(np.float64)
+        vi_ns = vi[good][near].astype(np.float64)
         K = view.intrinsics_3x3
         fx, fy, cx, cy = float(K[0, 0]), float(K[1, 1]), float(K[0, 2]), float(K[1, 2])
         xc = (ui_ns - cx) * zm_ns / fx
         yc = (vi_ns - cy) * zm_ns / fy
         hit_pts_w = np.column_stack([xc, yc, zm_ns]) @ view.world_from_camera_4x4[:3, :3].T + view.world_from_camera_4x4[:3, 3][None, :]
-        d_hit_ent, _ = target_all_surface_tree.query(hit_pts_w, k=1, distance_upper_bound=hit_tol)
-        # Depth behind the target's hit face cannot exceed the local jaw/contact envelope thickness
-        max_depth_through = max(0.045, 2.0 * float(max(envelope.cavity_half_extents_xyz_m)) + 0.015)
-        on_target = np.isfinite(d_hit_ent) & ((zp[need_surf] - zm_ns) <= max_depth_through)
+        hit_keys = _pack_voxel_keys(np.floor(hit_pts_w / voxel_size_m))
+        on_target = hit_keys == probe_keys[sub_idx[rem[ns_idx]]]
         if np.any(on_target):
             cleared_sub[rem[ns_idx[on_target]]] = True
 
-    out = np.zeros((n_p,), dtype=bool)
     out[sub_idx[cleared_sub]] = True
     return out
 
@@ -776,7 +789,7 @@ def evaluate_terminal_open_gripper_poses(
     tip_ov = float(envelope.tip_overhang_z_m)
     palm_t = 0.018
 
-    wrist_caps = _clip_capsules_behind_palm(capsules, -pad_l)
+    wrist_caps = _clip_capsules_behind_palm(capsules, envelope.pad_back_z_m)
     wrist_spines = [c.spine_samples_local(step_m=0.012) for c in wrist_caps]
     wrist_rads = [float(c.radius_m) for c in wrist_caps]
 
@@ -793,24 +806,20 @@ def evaluate_terminal_open_gripper_poses(
         probe_boxes: list[tuple[np.ndarray, np.ndarray]] = [(slab_c, slab_h)]
     else:
         x_in = float(envelope.inner_jaw_half_x_m)
-        z_mid = 0.5 * (tip_ov - pad_l)
-        z_half = 0.5 * (pad_l + tip_ov)
+        z_mid = 0.5 * (tip_ov + envelope.pad_back_z_m)
+        z_half = 0.5 * (tip_ov - envelope.pad_back_z_m)
         f_pos_c = np.array([x_in + 0.5 * f_t, y0, z_mid], dtype=np.float64)
         f_neg_c = np.array([-(x_in + 0.5 * f_t), y0, z_mid], dtype=np.float64)
         f_half = np.array([0.5 * f_t, half_pw, z_half], dtype=np.float64)
-        palm_c = np.array([0.0, y0, -pad_l - 0.5 * palm_t], dtype=np.float64)
+        palm_c = np.array([0.0, y0, envelope.pad_back_z_m - 0.5 * palm_t], dtype=np.float64)
         palm_h = np.array([x_in + f_t, max(half_pw, 0.016), 0.5 * palm_t], dtype=np.float64)
-        slab_c = np.array([0.0, y0, z_mid], dtype=np.float64)
-        slab_h = np.array([x_in + f_t, half_pw, z_half], dtype=np.float64)
         finger_boxes_target = [(f_pos_c, f_half), (f_neg_c, f_half), (palm_c, palm_h)]
-        non_env_boxes = [(slab_c, slab_h), (palm_c, palm_h)]
+        non_env_boxes = finger_boxes_target
         corner_boxes = [(f_pos_c, f_half), (f_neg_c, f_half), (palm_c, palm_h)]
         probe_boxes = [(f_pos_c, f_half), (f_neg_c, f_half), (palm_c, palm_h)]
 
     all_corners_loc = np.vstack([_local_box_corners(bc, bh) for bc, bh in corner_boxes])
     probe_list = [_local_box_probes(bc, bh) for bc, bh in probe_boxes]
-    if not envelope.is_tip_contact:
-        probe_list.append(np.array([[0.0, y0, 0.0], [0.0, y0, -0.45 * pad_l]], dtype=np.float64))
     for wc in wrist_caps:
         probe_list.append(wc.shell_probes_local(step_m=0.025))
     term_probes_loc = np.vstack(probe_list)
@@ -827,12 +836,6 @@ def evaluate_terminal_open_gripper_poses(
         if len(occ_non_env_eff) > 0
         else None
     )
-    target_surf_tree = (
-        cKDTree(target_surface_pts_w, balanced_tree=False, compact_nodes=False, leafsize=24)
-        if len(target_surface_pts_w) > 0
-        else None
-    )
-
     pose_min_clear = np.full((p_term,), np.inf, dtype=np.float64)
     pose_occ_hits = np.zeros((p_term,), dtype=np.int32)
     pose_contact_xyz: list[tuple[float, float, float] | None] = [None] * p_term
@@ -1015,16 +1018,14 @@ def evaluate_terminal_open_gripper_poses(
             free_flat_t[rem_h[h_cleared]] = True
 
     contact_cleared_probes = 0
-    if len(target_contact_pts_w) > 0 and target_surf_tree is not None and active_views and np.any(~free_flat_t):
+    if len(target_contact_pts_w) > 0 and active_views and np.any(~free_flat_t):
         rem_c = np.flatnonzero(~free_flat_t)
         c_ok = _classify_probes_on_target_contact_surface(
             probes_flat_t[rem_c],
             active_views,
             envelope,
             target_contact_pts_w,
-            target_surf_tree,
             voxel_size_m=voxel_size_m,
-            ray_free_margin_m=ray_free_margin_m,
         )
         if np.any(c_ok):
             free_flat_t[rem_c[c_ok]] = True
@@ -1119,23 +1120,9 @@ def dispatch_candidate_bound_terminal_clearance(
     )
 
     def _owner_of_point(pt_w: np.ndarray) -> str | None:
-        if not entity_states_3d:
-            return str(cand_record["entity_id"]) if isinstance(cand_record, Mapping) and cand_record.get("entity_id") else None
-        best_eid: str | None = None
-        best_d = 0.025
-        for eid_k, st_k in entity_states_3d.items():
-            d_b = float(
-                _box_sdf_points(
-                    pt_w.reshape(1, 3),
-                    st_k.obb.center_array(),
-                    st_k.obb.rotation_matrix(),
-                    0.5 * st_k.obb.extents_array(),
-                )[0]
-            )
-            if d_b <= best_d:
-                best_d = d_b
-                best_eid = str(eid_k)
-        return best_eid
+        key = _pack_voxel_keys(np.floor(pt_w.reshape(1, 3) / voxel_size_m))[0]
+        owners = [eid for eid, keys in (entity_voxel_keys or {}).items() if key in keys]
+        return str(owners[0]) if len(owners) == 1 else None
 
     # Handle 0-waypoint call when binding already failed (stale cursor or unknown candidate)
     if len(wps) == 0:
@@ -1371,7 +1358,6 @@ def dispatch_candidate_bound_terminal_clearance(
     # 2. Candidate-bound open-gripper evaluation on terminal poses [p_term_start, p_tot)
     excl_region_dict: dict[str, Any] | None = None
     excluded_contact_voxels = 0
-    attached_excluded_voxels = 0
     attached_ids: tuple[str, ...] = ()
     attached_rejected: tuple[dict[str, Any], ...] = ()
     contact_surface_cleared_probes = 0
@@ -1391,32 +1377,12 @@ def dispatch_candidate_bound_terminal_clearance(
             entity_surface_pts=entity_surface_pts,
             cand_record=cand_record,
             voxel_size_m=voxel_size_m,
-            attached_entity_ids=attached_ids,
         )
         in_env_occ = envelope.contains_points_world(occ_xyz_raw) if len(occ_xyz_raw) > 0 else np.zeros((0,), dtype=bool)
-        in_contact_excl = in_target_owned & in_env_occ
+        patch_keys = cand_record.get("contact_patch_voxel_keys", ())
+        in_contact_excl = in_target_owned & in_env_occ & np.isin(occ_keys_raw, patch_keys)
         excluded_contact_voxels = int(np.sum(in_contact_excl))
-        # How much of that exclusion came from the widened attached ids rather than the
-        # bound target itself. Only a non-zero value makes the widening load-bearing.
-        attached_excluded_voxels = 0
-        if attached_ids and entity_voxel_keys:
-            attached_keys_all = [
-                np.asarray(entity_voxel_keys[a], dtype=np.int64)
-                for a in attached_ids
-                if entity_voxel_keys.get(a) is not None and len(entity_voxel_keys[a]) > 0
-            ]
-            if attached_keys_all:
-                in_attached = np.isin(
-                    occ_keys_raw, np.unique(np.concatenate(attached_keys_all))
-                )
-                attached_excluded_voxels = int(
-                    np.sum(in_attached & in_contact_excl)
-                )
-        target_contact_pts_w = occ_xyz_raw[in_contact_excl] if excluded_contact_voxels > 0 else (
-            target_surface_pts_w[envelope.contains_points_world(target_surface_pts_w)]
-            if len(target_surface_pts_w) > 0
-            else np.empty((0, 3), dtype=np.float64)
-        )
+        target_contact_pts_w = occ_xyz_raw[in_contact_excl]
         occ_non_env = (
             occ_xyz_raw[~(in_ex_non_target | in_contact_excl)]
             if len(occ_xyz_raw) > 0
@@ -1448,6 +1414,26 @@ def dispatch_candidate_bound_terminal_clearance(
             active_free_history=active_free_history,
             owner_of_point_fn=_owner_of_point,
         )
+        # At closure the inner pad faces travel from the open aperture to the measured
+        # contact span. An earlier return in that strip cannot be the intended contact.
+        if not envelope.is_tip_contact and len(occ_non_env):
+            local = (occ_non_env - trans_all[-1]) @ rots_all[-1]
+            half_span = float(cand_record.get("measured_contact_span_m") or 0.0) / 2
+            strikes = (np.abs(local[:, 0]) >= half_span) & (np.abs(local[:, 0]) <= envelope.inner_jaw_half_x_m)
+            strikes &= np.abs(local[:, 1] - envelope.y_center_local_m) <= envelope.pad_width_y_m / 2
+            strikes &= (local[:, 2] >= envelope.pad_back_z_m) & (local[:, 2] <= envelope.tip_overhang_z_m)
+            for hit in occ_non_env[strikes]:
+                owner = _owner_of_point(hit)
+                state = (entity_states_3d or {}).get(owner)
+                if owner is None or (owner != voxel_owner and getattr(state, "is_residual", False)):
+                    binding_error = "contact_region_unresolved"
+                    binding_unknown_cause = "unproven_continuous_clearance"
+                    continue
+                term_eval["pose_occ_hits"][-1] += 1
+                term_eval["pose_min_clear"][-1] = min(0.0, term_eval["pose_min_clear"][-1])
+                term_eval["pose_contact_xyz"][-1] = tuple(float(v) for v in hit)
+                term_eval["pose_contact_eid"][-1] = owner
+                break
         pose_min_clear[p_term_start:] = term_eval["pose_min_clear"]
         pose_occ_hits[p_term_start:] = term_eval["pose_occ_hits"]
         for loc_i in range(p_tot - p_term_start):
@@ -1466,29 +1452,20 @@ def dispatch_candidate_bound_terminal_clearance(
             pose_probes_list[gi] = term_eval["probes_by_pose"][loc_i]
         far_plane_total += int(term_eval["far_plane_free_probes"])
         contact_surface_cleared_probes = int(term_eval["contact_surface_cleared_probes"])
-        if excluded_contact_voxels <= 0 and len(target_contact_pts_w) == 0:
+        if not excluded_contact_voxels:
             binding_error = "contact_region_unresolved"
-            binding_unknown_cause = "invalid_contact_candidate_binding"
-            # Disclose WHICH entity and part the envelope would have covered, with an empty
-            # exclusion count and the reason. Emitting None leaves a caller unable to tell
-            # "the envelope would have covered X" from "we do not know".
-            excl_region_dict = envelope.to_excluded_region_dict(0)
+            binding_unknown_cause = "unproven_continuous_clearance"
+        excl_region_dict = envelope.to_excluded_region_dict(excluded_contact_voxels)
+        excl_region_dict["exclusion_resolved"] = binding_error is None
+        if binding_error:
             excl_region_dict["binding_error"] = binding_error
-            excl_region_dict["exclusion_resolved"] = False
-            excl_region_dict["attached_entity_ids"] = list(attached_ids)
-            excl_region_dict["attached_excluded_voxels"] = int(attached_excluded_voxels)
-            if attached_rejected:
-                excl_region_dict["rejected_attachment_candidates"] = [dict(r) for r in attached_rejected]
-        else:
-            excl_region_dict = envelope.to_excluded_region_dict(excluded_contact_voxels)
-            excl_region_dict["exclusion_resolved"] = True
-            excl_region_dict["attached_excluded_voxels"] = int(attached_excluded_voxels)
-            excl_region_dict["attached_entity_ids"] = list(attached_ids)
-            if attached_rejected:
-                excl_region_dict["rejected_attachment_candidates"] = [dict(r) for r in attached_rejected]
-            if voxel_owner and voxel_owner != envelope.entity_id:
-                excl_region_dict["voxel_owner_entity_id"] = voxel_owner
-                excl_region_dict["alias_entity_ids"] = [voxel_owner]
+        excl_region_dict["attached_entity_ids"] = list(attached_ids)
+        excl_region_dict["attached_excluded_voxels"] = 0
+        if attached_rejected:
+            excl_region_dict["rejected_attachment_candidates"] = [dict(r) for r in attached_rejected]
+        if voxel_owner and voxel_owner != envelope.entity_id:
+            excl_region_dict["voxel_owner_entity_id"] = voxel_owner
+            excl_region_dict["alias_entity_ids"] = [voxel_owner]
 
     if payload_local is not None:
         # Contact permission applies to the bound tool, never to a carried object.
@@ -1729,35 +1706,6 @@ def dispatch_candidate_bound_terminal_clearance(
         first_block_xyz = None
         blocking_eid = None
         safe_dist = total_length
-
-    # Attachment inferred from a SINGLE snapshot cannot authorize `clear`.
-    #
-    # The widening admits an unlabelled residual that is contained flush in the bound
-    # entity. A carafe handle and an unlabelled independent object resting inside a
-    # labelled container satisfy the same single-snapshot criteria, so the exclusion is
-    # not evidence that the residual belongs to the target. Observed rigid co-motion
-    # across revisions would be; a single snapshot cannot supply it.
-    #
-    # So the widened region is disclosed and still blocks nothing, but a `clear` verdict
-    # that rests on it is downgraded to `unknown` with the reason and the ids. A caller
-    # that has independently established attachment can act on the disclosed ids.
-    #
-    # The downgrade fires only when the widening was LOAD-BEARING: if the attached ids
-    # contributed no excluded voxels inside the envelope, the verdict does not rest on the
-    # inferred attachment, and an obstacle far from the trajectory must not be downgraded
-    # merely because attachment ids were inferred.
-    if overall_decision == "clear" and attached_ids and attached_excluded_voxels > 0:
-        overall_decision = "unknown"
-        overall_reason = "attachment_inferred_from_single_snapshot_not_certified"
-        safe_dist = 0.0
-        unknown_cause = "unproven_continuous_clearance"
-        reobs_hint = _build_clearance_reobservation_hint(
-            query_label="Candidate-bound terminal trajectory",
-            missing_evidence=("independent observation distinguishing the residual from the target",),
-            unknown_cause=unknown_cause, can_reposition=can_reposition,
-            rec_cam_role=rec_cam_role, rec_cam_id=rec_cam_id,
-            unobserved_centroid_xyz_m=tuple(wps[-1][:3, 3]),
-        )
 
     # A pose that misses the certified grasp must not be reported as a collision with
     # that same target. The solid tool capsule overlaps the target whenever the waypoint

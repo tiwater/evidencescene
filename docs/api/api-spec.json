@@ -703,7 +703,7 @@
           "returns": "RoiObservationReceipt"
         },
         "propose_contacts": {
-          "doc": "Synthesize ranked Top-K 6-DoF geometric contact proposals using registered MVCC robot geometry.\n\n        Proposal parameters live in the closed :class:`ContactProposalParams` spec. This\n        used to be a 22-parameter flat keyword-only signature -- the only Plane-2 method\n        that did not take a spec object.",
+          "doc": "Synthesize ranked Top-K 6-DoF geometric contact proposals using registered MVCC robot geometry.\n\n        A ready receipt contains candidates with measured target contacts and a clear\n        pregrasp-to-grasp sweep at the receipt cursor. Replay a candidate with its ID,\n        cursor and queried effector. The suggested opening is the opening checked.\n        An unknown receipt identifies missing evidence and may include unverified poses.",
           "member_kind": "method",
           "params": [
             {
@@ -3689,7 +3689,7 @@
       }
     },
     "ContactCandidateBinding": {
-      "doc": "Binds a terminal clearance segment to one certified affordance candidate & cursor.\n\n    Authorizes intended contact ONLY with the target entity's measured surface voxels\n    strictly inside ``candidate_id``'s 3D jaw/contact envelope along its certified\n    ``pregrasp -> grasp`` approach segment on ``cursor``. Transit segments, any other\n    entity, target surfaces outside the envelope, unbound waypoints, and stale cursors\n    remain unexcluded.",
+      "doc": "Binds a terminal clearance segment to one certified affordance candidate & cursor.\n\n    Only measured voxels in the candidate's certified contact patch may be\n    excluded on the terminal approach. Use the proposal cursor and effector to\n    replay its pregrasp and grasp poses with the certified jaw and tool geometry.",
       "fields": [
         {
           "annotation": "str",
@@ -6105,7 +6105,7 @@
       }
     },
     "SweptPathQuery": {
-      "doc": "Continuous 3D swept-volume clearance along effector waypoints.\n\n    When ``tool_capsule`` is ``None``, ``SceneService`` auto-resolves the registered\n    ``RobotSpec.effectors[effector_id].tool_capsules_local``; when ``held_obb == \"auto\"``,\n    it auto-sweeps the effector's currently held entity OBB.",
+      "doc": "Continuous 3D swept-volume clearance along effector waypoints.\n\n    An omitted tool capsule uses the bound candidate's tool geometry when available,\n    then the registered effector geometry. An explicit capsule overrides that choice.\n    With ``held_obb=\"auto\"`` the sweep includes the effector's currently held entity OBB.",
       "fields": [
         {
           "annotation": "tuple[Any, ...]",
