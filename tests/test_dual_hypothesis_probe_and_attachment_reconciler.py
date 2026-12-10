@@ -850,6 +850,16 @@ def test_05_ambiguous_slipping_and_pushing_fail_closed_while_pull_lift_commits_a
         lc_crate = snap_held.entity_lifecycles["crate"]
         assert lc_crate["state"] == "held_by_effector"
         assert lc_crate["reason"] == "reconciled_observed_comotion_and_retention"
+        from evidencescene.client.scene_client import Scene
+        from evidencescene.protocol.claims import ENTITY, EffectorRef, EntityRef, Holds, PartialMatches
+
+        snap = Scene(sc_p).snapshot()
+        eff = EffectorRef("arm0", "ee0")
+        ref = EntityRef(sc_p.scene_id, snap.cursor.epoch, "crate")
+        fact = snap.evaluate(Holds(eff, ref))
+        assert fact.is_supported and fact.evidence[0]["attachment_evidence"]["entity_id"] == "crate"
+        members = snap.find(Holds(eff, ENTITY))
+        assert isinstance(members, PartialMatches) and ref in members.known_matches
         att_ev = lc_crate["metrics"]["attachment_evidence"]
         assert att_ev["entity_id"] == "crate" and att_ev["effector_id"] == "ee0"
         assert att_ev["exposure_interval_ns"] == [3_000_000_000, 4_000_000_000]

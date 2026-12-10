@@ -754,6 +754,8 @@ class EntityLifecycleRecord:
     reason: str = ""
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
 
+    attachment_verified: bool = False
+
     def __post_init__(self) -> None:
         if not isinstance(self.entity_id, str) or not self.entity_id.strip():
             raise ValueError("entity_id must be a non-empty string")
@@ -790,6 +792,7 @@ class EntityLifecycleRecord:
             "fov_status": self.fov_status,
             "observing_camera_id": self.observing_camera_id,
             "effector_id": self.effector_id,
+            "attachment_verified": self.attachment_verified,
             "reason": self.reason,
             "metrics": _deep_unfreeze_meta(self.metrics),
         }

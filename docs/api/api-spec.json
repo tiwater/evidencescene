@@ -1205,6 +1205,12 @@
           ],
           "returns": "SnapshotReceipt"
         },
+        "scene_id": {
+          "doc": "The scene this snapshot belongs to.",
+          "member_kind": "property",
+          "params": [],
+          "returns": "str"
+        },
         "to_dict": {
           "doc": "",
           "member_kind": "method",
@@ -3608,6 +3614,319 @@
     }
   },
   "sdk_version": "0.13.0",
+  "snapshot_result_schemas": {
+    "evaluate": {
+      "additionalProperties": false,
+      "properties": {
+        "claim": {
+          "type": "object"
+        },
+        "cursor": {
+          "properties": {
+            "epoch": {
+              "type": "integer"
+            },
+            "revision": {
+              "type": "integer"
+            },
+            "scene_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "scene_id",
+            "epoch",
+            "revision"
+          ],
+          "type": "object"
+        },
+        "evidence": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "protocol_version": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reobservation_hint": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope": {
+          "properties": {
+            "bound_roles": {
+              "type": "object"
+            },
+            "open_role": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "open_role_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "predicate": {
+              "type": "string"
+            },
+            "search_domain": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "predicate",
+            "bound_roles",
+            "open_role",
+            "open_role_type",
+            "search_domain"
+          ],
+          "type": "object"
+        },
+        "status": {
+          "enum": [
+            "supported",
+            "refuted",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "cursor",
+        "status",
+        "claim",
+        "scope",
+        "reason",
+        "evidence",
+        "reobservation_hint"
+      ],
+      "type": "object"
+    },
+    "find": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "properties": {
+                "epoch": {
+                  "type": "integer"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "scene_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "scene_id",
+                "epoch",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "evidence": {
+              "items": {
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "complete"
+            },
+            "matches": {
+              "items": {},
+              "type": "array"
+            },
+            "protocol_version": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "scope": {
+              "properties": {
+                "bound_roles": {
+                  "type": "object"
+                },
+                "open_role": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "open_role_type": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "predicate": {
+                  "type": "string"
+                },
+                "search_domain": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "predicate",
+                "bound_roles",
+                "open_role",
+                "open_role_type",
+                "search_domain"
+              ],
+              "type": "object"
+            },
+            "status": {
+              "const": "ok"
+            }
+          },
+          "required": [
+            "kind",
+            "cursor",
+            "matches",
+            "scope",
+            "evidence"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "cursor": {
+              "properties": {
+                "epoch": {
+                  "type": "integer"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "scene_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "scene_id",
+                "epoch",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "evidence": {
+              "items": {
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "partial"
+            },
+            "known_matches": {
+              "items": {},
+              "type": "array"
+            },
+            "partial_reason": {
+              "enum": [
+                "attribution_unresolved",
+                "candidate_may_be_occluded",
+                "domain_not_fully_observed",
+                "evidence_stale",
+                "registered_records_only"
+              ]
+            },
+            "protocol_version": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "scope": {
+              "properties": {
+                "bound_roles": {
+                  "type": "object"
+                },
+                "open_role": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "open_role_type": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "predicate": {
+                  "type": "string"
+                },
+                "search_domain": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "predicate",
+                "bound_roles",
+                "open_role",
+                "open_role_type",
+                "search_domain"
+              ],
+              "type": "object"
+            },
+            "status": {
+              "const": "ok"
+            }
+          },
+          "required": [
+            "kind",
+            "cursor",
+            "known_matches",
+            "partial_reason",
+            "scope",
+            "evidence"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
   "spec_schema_version": 1,
   "specs": {
     "ArticulationQueryParams": {

@@ -30,6 +30,9 @@ them without this module pretending they are a typed contract.
 from __future__ import annotations
 
 import dataclasses
+import types
+import typing
+from collections.abc import Mapping
 import importlib
 import inspect
 from typing import Any
@@ -176,6 +179,55 @@ def _describe_union_variants() -> dict[str, Any]:
         }
     return out
 
+def _receipt_field_schema(annotation: Any) -> dict[str, Any]:
+    """JSON shape of a claim receipt field after the protocol serializer has run."""
+    origin = typing.get_origin(annotation)
+    args = typing.get_args(annotation)
+    scalar_types = {str: "string", int: "integer", bool: "boolean", type(None): "null"}
+    if annotation in scalar_types:
+        return {"type": scalar_types[annotation]}
+    if origin is typing.Literal:
+        return {"enum": list(args)}
+    if origin in (typing.Union, types.UnionType):
+        return {"anyOf": [_receipt_field_schema(arg) for arg in args]}
+    if origin is tuple:
+        return {"type": "array", "items": _receipt_field_schema(args[0])}
+    if origin is Mapping:
+        return {"type": "object"}
+    if dataclasses.is_dataclass(annotation):
+        fields = typing.get_type_hints(annotation)
+        return {"type": "object", "properties": {k: _receipt_field_schema(t) for k, t in fields.items()},
+                "required": list(fields)}
+    return {}  # The projected match value depends on the open role.
+
+
+def _snapshot_result_schemas() -> dict[str, Any]:
+    """Extract JSON Schema from receipt annotations and the actual serialized field names."""
+    from evidencescene.protocol.claims import PARTIAL_REASONS, ClaimReceipt, CompleteMatches, PartialMatches, QueryScope
+    from evidencescene.protocol.types import SceneCursor
+
+    cursor = SceneCursor("schema", 0, 0)
+    scope = QueryScope("Present", search_domain="scene")
+    reasons = sorted(PARTIAL_REASONS)
+    variants = []
+    for receipt in (ClaimReceipt(cursor, scope), CompleteMatches(cursor, scope),
+                    PartialMatches(cursor, scope, reasons[0])):
+        wire = receipt.to_dict()
+        hints = typing.get_type_hints(type(receipt))
+        props = {k: _receipt_field_schema(hints[k]) for k in wire if k in hints}
+        if "kind" in wire:
+            props["kind"] = {"const": wire["kind"]}
+        if "partial_reason" in wire:
+            props["partial_reason"] = {"enum": reasons}
+        # A service envelope adds metadata to the same SDK serialization.
+        props.setdefault("status", {"const": "ok"})
+        props.setdefault("reason", {"type": "string"})
+        props["protocol_version"] = {"type": "string"}
+        variants.append({"type": "object", "properties": props, "required": list(wire),
+                         "additionalProperties": False})
+    return {"evaluate": variants[0], "find": {"oneOf": variants[1:]}}
+
+
 def describe_surface() -> dict[str, Any]:
     """Return a JSON-serializable description of the public SDK surface."""
     from evidencescene.protocol.claims import PREDICATES
@@ -259,6 +311,7 @@ def describe_surface() -> dict[str, Any]:
                 "negotiation even when a signature stays the same."
             ),
         },
+        "snapshot_result_schemas": _snapshot_result_schemas(),
         "predicate_roles": {
             name: {
                 f.name: {

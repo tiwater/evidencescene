@@ -138,6 +138,10 @@ def render_page(spec: dict) -> str:
             w(f"| `{name}` | {variants} |")
         w("")
 
+    w("The API spec includes JSON Schema for the serialized results of `Snapshot.evaluate` and")
+    w("`Snapshot.find` under `snapshot_result_schemas`. The find schema distinguishes the")
+    w("`complete` and `partial` variants by their `kind` field.")
+    w("")
     w("## Predicate roles")
     w("")
     w("Use these roles to construct closed claims for `Snapshot.evaluate` and single-projection patterns for `Snapshot.find`.")

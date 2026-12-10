@@ -249,7 +249,7 @@ def test_eviction_is_not_physical_absence():
             return {"entity_states_3d": {}}
 
         def get_entity_lifecycles(self, **_kw):
-            return {"entity_lifecycles": {"gone": {"entity_id": "gone", "state": "evicted"}}}
+            return {"lifecycles": {"gone": {"entity_id": "gone", "state": "evicted"}}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 0))
     status, reason, _ = _eval_present(ev, "gone")
@@ -265,7 +265,7 @@ def test_retained_refuses_to_infer_continuity_from_two_endpoints():
         "entity_id": "mug",
         "state": "held_by_effector",
         "effector_id": "gripper",
-        "reason": "reconciled_observed_comotion_and_retention",
+        "attachment_verified": True, "reason": "reconciled_observed_comotion_and_retention",
         "metrics": {"robot_id": "arm"},
     }
 
@@ -274,7 +274,7 @@ def test_retained_refuses_to_infer_continuity_from_two_endpoints():
             return {"entity_states_3d": {}}
 
         def get_entity_lifecycles(self, **_kw):
-            return {"entity_lifecycles": {"mug": held}}
+            return {"lifecycles": {"mug": held}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 1))
     status, reason, _ = _eval_retained(ev, "arm", "gripper", "mug", SceneCursor("s", 0, 0), _Rt())
@@ -287,7 +287,7 @@ def test_retained_rejects_reference_held_by_a_different_effector():
 
     now_held = {
         "entity_id": "mug", "state": "held_by_effector", "effector_id": "gripper",
-        "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "arm"},
+        "attachment_verified": True, "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "arm"},
     }
     ref_held = dict(now_held, effector_id="other_gripper", metrics={"robot_id": "other_arm"})
 
@@ -297,7 +297,7 @@ def test_retained_rejects_reference_held_by_a_different_effector():
 
         def get_entity_lifecycles(self, cursor=None, **_kw):
             rec = ref_held if cursor is not None else now_held
-            return {"entity_lifecycles": {"mug": rec}}
+            return {"lifecycles": {"mug": rec}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 1))
     status, reason, _ = _eval_retained(ev, "arm", "gripper", "mug", SceneCursor("s", 0, 0), _Rt())
@@ -319,7 +319,7 @@ def test_holds_does_not_refute_on_a_caller_declaration():
             return {"entity_states_3d": {}}
 
         def get_entity_lifecycles(self, **_kw):
-            return {"entity_lifecycles": {"mug": declared}}
+            return {"lifecycles": {"mug": declared}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 0))
     status, reason, _ = _eval_holds(ev, "arm", "gripper", "mug")
@@ -332,7 +332,7 @@ def test_holds_compares_robot_id_not_only_effector_id():
 
     verified = {
         "entity_id": "mug", "state": "held_by_effector", "effector_id": "gripper",
-        "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "other_arm"},
+        "attachment_verified": True, "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "other_arm"},
     }
 
     class _Rt:
@@ -340,7 +340,7 @@ def test_holds_compares_robot_id_not_only_effector_id():
             return {"entity_states_3d": {}}
 
         def get_entity_lifecycles(self, **_kw):
-            return {"entity_lifecycles": {"mug": verified}}
+            return {"lifecycles": {"mug": verified}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 0))
     status, reason, _ = _eval_holds(ev, "arm", "gripper", "mug")
@@ -362,7 +362,7 @@ def test_inside_walks_nested_containers():
             return {"entity_states_3d": states}
 
         def get_entity_lifecycles(self, **_kw):
-            return {"entity_lifecycles": {}}
+            return {"lifecycles": {}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 0))
     assert _eval_inside(ev, "mug", "tray_inner")[0] == "supported"
@@ -381,7 +381,7 @@ def test_inside_handles_multiple_direct_containers():
             return {"entity_states_3d": states}
 
         def get_entity_lifecycles(self, **_kw):
-            return {"entity_lifecycles": {}}
+            return {"lifecycles": {}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 0))
     assert _eval_inside(ev, "mug", "tray_a")[0] == "supported"
@@ -416,7 +416,7 @@ def test_holds_missing_robot_identity_cannot_support_another_robot():
 
     anonymous = {
         "entity_id": "mug", "state": "held_by_effector", "effector_id": "gripper",
-        "reason": "reconciled_observed_comotion_and_retention", "metrics": {},
+        "attachment_verified": True, "reason": "reconciled_observed_comotion_and_retention", "metrics": {},
     }
 
     class _Rt:
@@ -424,7 +424,7 @@ def test_holds_missing_robot_identity_cannot_support_another_robot():
             return {"entity_states_3d": {}}
 
         def get_entity_lifecycles(self, **_kw):
-            return {"entity_lifecycles": {"mug": anonymous}}
+            return {"lifecycles": {"mug": anonymous}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 0))
     status, reason, _ = _eval_holds(ev, "arm", "gripper", "mug")
@@ -437,7 +437,7 @@ def test_retained_unobserved_reference_lifecycle_does_not_refute():
 
     now_held = {
         "entity_id": "mug", "state": "held_by_effector", "effector_id": "gripper",
-        "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "arm"},
+        "attachment_verified": True, "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "arm"},
     }
     ref_unknown = {"entity_id": "mug", "state": "unknown", "effector_id": None, "reason": ""}
 
@@ -447,7 +447,7 @@ def test_retained_unobserved_reference_lifecycle_does_not_refute():
 
         def get_entity_lifecycles(self, cursor=None, **_kw):
             is_ref = cursor is not None and int(cursor.revision) == 0
-            return {"entity_lifecycles": {"mug": ref_unknown if is_ref else now_held}}
+            return {"lifecycles": {"mug": ref_unknown if is_ref else now_held}}
 
     ev = _Evidence(_Rt(), SceneCursor("s", 0, 1))
     status, reason, _ = _eval_retained(ev, "arm", "gripper", "mug", SceneCursor("s", 0, 0), _Rt())
@@ -461,7 +461,7 @@ def test_retained_same_cursor_verified_is_supported():
 
     held = {
         "entity_id": "mug", "state": "held_by_effector", "effector_id": "gripper",
-        "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "arm"},
+        "attachment_verified": True, "reason": "reconciled_observed_comotion_and_retention", "metrics": {"robot_id": "arm"},
     }
 
     class _Rt:
@@ -469,7 +469,7 @@ def test_retained_same_cursor_verified_is_supported():
             return {"entity_states_3d": {}}
 
         def get_entity_lifecycles(self, cursor=None, **_kw):
-            return {"entity_lifecycles": {"mug": held}}
+            return {"lifecycles": {"mug": held}}
 
     cur = SceneCursor("s", 0, 1)
     ev = _Evidence(_Rt(), cur)
@@ -614,3 +614,47 @@ def test_transport_rejects_cross_epoch_reference(mode, request):
     snap = scene.snapshot()
     with pytest.raises((InvalidRequestError, ValueError)):
         snap.evaluate(Present(entity=EntityRef(scene_id=snap.scene_id, epoch=99, entity_id="mug")))
+
+
+def test_user_lifecycle_declaration_does_not_supply_measured_attachment():
+    from evidencescene import LifecycleUpdate
+    from tests.failure_scenes import open_block_scene
+
+    _, handle = open_block_scene()
+    handle.writer.update_entity("block", LifecycleUpdate(
+        state="held_by_effector", fov_status="in_fov", effector_id="arm",
+        reason="reconciled_observed_comotion_and_retention",
+        metrics={"robot_id": "bot", "attachment_verified": True},
+    ))
+    snap = Scene(handle).snapshot()
+    effector = EffectorRef("bot", "arm")
+    entity = EntityRef(handle.scene_id, snap.cursor.epoch, "block")
+    assert snap.evaluate(Holds(effector, entity)).is_unknown
+    members = snap.find(Holds(effector, ENTITY))
+    assert isinstance(members, PartialMatches) and not members.known_matches
+
+
+def test_ambiguous_category_and_region_projections_agree_with_closed_claims():
+    from evidencescene.protocol.claims import REGION
+    from evidencescene.service._claims import evaluate_claim, find_matches
+
+    class Runtime:
+        def get_entity_states(self, **kwargs):
+            return {"entity_states_3d": {"a": {
+                "concept_label": "cup", "label_ambiguity": True, "contained_in": ["bin"],
+                "provenance_sources": ["operator:camera", "mask:front"],
+            }}}
+
+        def get_entity_lifecycles(self, **kwargs):
+            return {"lifecycles": {}}
+
+    rt, cursor = Runtime(), SceneCursor("s", 0, 1)
+    a = EntityRef("s", 0, "a")
+    for pattern in (Category(a, CATEGORY), AssignedName(a, NAME)):
+        result = find_matches(rt, pattern, cursor)
+        assert isinstance(result, PartialMatches) and not result.known_matches
+        assert evaluate_claim(rt, Exists(pattern), cursor).is_unknown
+    regions = find_matches(rt, Inside(a, REGION), cursor)
+    assert regions.known_matches == (RegionRef("s", 0, "bin"),)
+    assert regions.scope.open_role_type == "RegionRef"
+    assert evaluate_claim(rt, Inside(a, regions.known_matches[0]), cursor).is_supported

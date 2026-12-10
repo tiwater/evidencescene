@@ -7,27 +7,19 @@ enumeration issued through it answers about the same world state.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Protocol
+from collections.abc import Callable, Mapping
+from dataclasses import fields
 from typing import Any
 
-from evidencescene.protocol.claims import Claim, ClaimReceipt, MatchReceipt, Pattern, encode_wire
-from evidencescene.protocol.errors import InvalidRequestError
-from dataclasses import fields
-
+from evidencescene.protocol.claims import (
+    Claim, ClaimReceipt, CompleteMatches, MatchReceipt, PartialMatches, Pattern, QueryScope, decode_wire, encode_wire,
+)
+from evidencescene.protocol.errors import InvalidRequestError, ServiceTransportError
 from evidencescene.protocol.receipts import SnapshotReceipt
-
-
-class _ReadHandle(Protocol):
-    """The narrow slice of the scene handle that a Snapshot needs."""
-
-    def _call(self, query_name: str, payload: Mapping[str, Any], **kwargs: Any) -> Any: ...
 from evidencescene.protocol.types import SceneCursor
 
 
-def _scope_from_wire(raw: Any) -> Any:
-    from evidencescene.protocol.claims import QueryScope
-
+def _scope_from_wire(raw: Any) -> QueryScope:
     if not isinstance(raw, Mapping):
         raise InvalidRequestError("receipt is missing its scope")
     return QueryScope(
@@ -45,9 +37,8 @@ def _cursor_from_wire(raw: Any) -> SceneCursor:
     return SceneCursor(str(raw["scene_id"]), int(raw["epoch"]), int(raw["revision"]))
 
 
-def _claim_receipt_from_wire(raw: Any) -> Any:
+def _claim_receipt_from_wire(raw: Any) -> ClaimReceipt:
     """Rebuild a typed :class:`ClaimReceipt` from the transport mapping."""
-    from evidencescene.protocol.claims import ClaimReceipt, decode_wire
 
     if not isinstance(raw, Mapping):
         raise InvalidRequestError("evaluate returned a non-mapping receipt")
@@ -62,9 +53,8 @@ def _claim_receipt_from_wire(raw: Any) -> Any:
     )
 
 
-def _match_receipt_from_wire(raw: Any) -> Any:
+def _match_receipt_from_wire(raw: Any) -> MatchReceipt:
     """Rebuild the :class:`CompleteMatches` | :class:`PartialMatches` tagged union."""
-    from evidencescene.protocol.claims import CompleteMatches, PartialMatches, decode_wire
 
     if not isinstance(raw, Mapping):
         raise InvalidRequestError("find returned a non-mapping receipt")
@@ -73,6 +63,8 @@ def _match_receipt_from_wire(raw: Any) -> Any:
     scope = _scope_from_wire(raw.get("scope"))
     evidence = tuple(decode_wire(e) for e in (raw.get("evidence") or ()))
     if kind == "complete":
+        if not isinstance(raw.get("matches"), list) or "known_matches" in raw or "partial_reason" in raw:
+            raise ServiceTransportError("Malformed complete match receipt")
         return CompleteMatches(
             cursor=cursor,
             scope=scope,
@@ -80,6 +72,8 @@ def _match_receipt_from_wire(raw: Any) -> Any:
             evidence=evidence,
         )
     if kind == "partial":
+        if not isinstance(raw.get("known_matches"), list) or "matches" in raw:
+            raise ServiceTransportError("Malformed partial match receipt")
         return PartialMatches(
             cursor=cursor,
             scope=scope,
@@ -99,9 +93,9 @@ class Snapshot(SnapshotReceipt):
     state. Acquiring a handle never re-reads the head.
     """
 
-    def __init__(self, handle: "_ReadHandle", receipt: SnapshotReceipt) -> None:
+    def __init__(self, query: Callable[[str, Mapping[str, Any]], Any], receipt: SnapshotReceipt) -> None:
         super().__init__(**{f.name: getattr(receipt, f.name) for f in fields(SnapshotReceipt)})
-        object.__setattr__(self, "_handle", handle)
+        object.__setattr__(self, "_query", query)
 
     def __repr__(self) -> str:
         return f"Snapshot(cursor={self.cursor!r})"
@@ -118,11 +112,14 @@ class Snapshot(SnapshotReceipt):
         ``unknown``. ``unknown`` is never a pass: branch on ``is_supported`` /
         ``is_refuted`` / ``is_unknown`` rather than on a string comparison.
         """
-        raw = self._handle.queries._call(
+        raw = self._query(
             "evaluate",
             {"at_cursor": self.cursor.to_dict(), "claim": encode_wire(claim)},
         )
-        return _claim_receipt_from_wire(raw)
+        receipt = _claim_receipt_from_wire(raw)
+        if receipt.cursor != self.cursor:
+            raise ServiceTransportError("Service answered at a different snapshot cursor")
+        return receipt
 
     def find(self, pattern: Pattern) -> MatchReceipt:
         """Enumerate the supported values for one open role of ``pattern``.
@@ -131,13 +128,11 @@ class Snapshot(SnapshotReceipt):
         partial result permits additional or unidentified members; it never silently
         narrows the requested domain to the visible region.
         """
-        raw = self._handle.queries._call(
+        raw = self._query(
             "find",
             {"at_cursor": self.cursor.to_dict(), "pattern": encode_wire(pattern)},
         )
-        return _match_receipt_from_wire(raw)
-
-
-def wrap_snapshot(handle: "_ReadHandle", receipt: SnapshotReceipt) -> Snapshot:
-    """Bind a read receipt into the handle that also answers ``evaluate`` and ``find``."""
-    return Snapshot(handle, receipt)
+        receipt = _match_receipt_from_wire(raw)
+        if receipt.cursor != self.cursor:
+            raise ServiceTransportError("Service answered at a different snapshot cursor")
+        return receipt

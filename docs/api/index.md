@@ -53,6 +53,10 @@ An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a pas
 | `RegionMemorySpec` | `RegionMergeParams`, `RegionClearParams` |
 | `VerificationCheck` | `ContactCheck`, `RelocationCheck`, `StabilityCheck`, `ContainmentCheck`, `GraspRetentionCheck`, `SeparationCheck`, `LiftEvacuationCheck`, `SurfaceContinuityCheck` |
 
+The API spec includes JSON Schema for the serialized results of `Snapshot.evaluate` and
+`Snapshot.find` under `snapshot_result_schemas`. The find schema distinguishes the
+`complete` and `partial` variants by their `kind` field.
+
 ## Predicate roles
 
 Use these roles to construct closed claims for `Snapshot.evaluate` and single-projection patterns for `Snapshot.find`.
@@ -224,6 +228,10 @@ Use these roles to construct closed claims for `Snapshot.evaluate` and single-pr
   narrows the requested domain to the visible region.
 
 - `from_dict(payload: Mapping[str, Any], *, default_scene_id: str = '') -> SnapshotReceipt`  _classmethod_
+- `scene_id: str`  _property_
+
+  The scene this snapshot belongs to.
+
 - `to_dict() -> dict[str, Any]`  _method_
 
 ### `viewer` — `SceneViewer`

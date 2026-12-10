@@ -45,31 +45,17 @@ from evidencescene.protocol.claims import (
     RegionRef,
     Retained,
 )
+from evidencescene.protocol.errors import RevisionConflict
 from evidencescene.protocol.types import SceneCursor
 
 # Lifecycle states that mean "the effector carries this entity".
 _HELD_STATES = frozenset({"held_by_effector", "attached_to_effector"})
 
-# Only a reason produced by ES's own attachment reconciliation counts as verified
-# holding. A caller-declared binding is an attributed declaration, not an observation,
-# so it may not certify ``supported``.
-_VERIFIED_HELD_REASONS = frozenset({"reconciled_observed_comotion_and_retention"})
-
 # Lifecycle states that mean the entity was observed in the field of view.
-_OBSERVED_STATES = frozenset({"in_fov_verified", "relocated_verified", "held_by_effector", "attached_to_effector"})
+_OBSERVED_STATES = frozenset({"in_fov_verified", "relocated_verified"})
 
-# Lifecycle states that positively show the entity is NOT held. Anything outside this
-# set and outside _HELD_STATES is indeterminate, so it may not refute a temporal claim.
-_KNOWN_NON_HELD_STATES = frozenset({"in_fov_verified", "relocated_verified", "evicted", "removed"})
-
-# Lifecycle states that mean the entity is known to be gone.
+# An evicted record alone cannot answer a question about physical presence.
 _ABSENT_STATES = frozenset({"evicted", "removed"})
-
-# Provenance prefixes that identify an operator assignment rather than a detector estimate.
-_OPERATOR_PROVENANCE_PREFIXES = ("operator:", "assigned:", "declared:")
-
-# Provenance prefixes that identify a detector/mask estimate.
-_DETECTOR_PROVENANCE_PREFIXES = ("mask:", "detector:", "sam3:")
 
 REASON_ENTITY_NOT_OBSERVED = "entity_not_observed_at_cursor"
 REASON_NO_OPERATOR_ASSIGNMENT = "no_operator_assignment_at_cursor"
@@ -95,10 +81,6 @@ def _provenance(state: Mapping[str, Any]) -> tuple[str, ...]:
     return ()
 
 
-def _has_prefix(provenance: Sequence[str], prefixes: Sequence[str]) -> bool:
-    return any(str(p).startswith(tuple(prefixes)) for p in provenance)
-
-
 class _Evidence:
     """Cursor-pinned entity states and lifecycles, read once per query."""
 
@@ -107,7 +89,7 @@ class _Evidence:
         raw_states = rt.get_entity_states(cursor=cursor, expected_cursor=None)
         self.states: Mapping[str, Any] = _as_mapping(raw_states.get("entity_states_3d"))
         raw_lc = rt.get_entity_lifecycles(entity_id=None, states=None, cursor=cursor)
-        self.lifecycles: Mapping[str, Any] = _as_mapping(raw_lc.get("entity_lifecycles"))
+        self.lifecycles: Mapping[str, Any] = _as_mapping(raw_lc.get("lifecycles"))
 
     def state(self, entity_id: str) -> Mapping[str, Any]:
         return _as_mapping(self.states.get(entity_id))
@@ -165,7 +147,7 @@ def _eval_present(ev: _Evidence, entity_id: str) -> tuple[str, str, dict[str, An
         # Eviction drops a record from the engine's memory. It is not evidence that the
         # object left the world, so it may never refute presence.
         return "unknown", f"lifecycle_state_{state}_is_not_physical_absence", {"lifecycle_state": state}
-    if state in _OBSERVED_STATES and str(lc.get("fov_status") or "") == "in_fov":
+    if (state in _OBSERVED_STATES or lc.get("attachment_verified") is True) and lc.get("fov_status") == "in_fov":
         return "supported", f"lifecycle_state_{state}_in_fov", {
             "lifecycle_state": state,
             "fov_status": "in_fov",
@@ -209,17 +191,9 @@ def _eval_assigned_name(ev: _Evidence, entity_id: str, value: str) -> tuple[str,
     st = ev.state(entity_id)
     if not st:
         return "unknown", REASON_ENTITY_NOT_OBSERVED, {}
-    prov = _provenance(st)
-    if not _has_prefix(prov, _OPERATOR_PROVENANCE_PREFIXES):
-        return "unknown", REASON_NO_OPERATOR_ASSIGNMENT, {"provenance_sources": list(prov)}
-    label = st.get("concept_label")
-    if label is None or not str(label).strip():
-        return "unknown", "no_assigned_name_at_cursor", {"provenance_sources": list(prov)}
-    label_s = str(label).strip()
-    evidence = {"assigned_name": label_s, "provenance_sources": list(prov)}
-    if label_s == str(value).strip():
-        return "supported", "assigned_name_matches", evidence
-    return "refuted", "assigned_name_differs", evidence
+    # Current entity records contain category labels and observation provenance.
+    # Neither is a name assignment to this instance.
+    return "unknown", REASON_NO_OPERATOR_ASSIGNMENT, {"provenance_sources": list(_provenance(st))}
 
 
 def _eval_holds(ev: _Evidence, robot_id: str, effector_id: str, entity_id: str) -> tuple[str, str, dict[str, Any]]:
@@ -239,7 +213,7 @@ def _eval_holds(ev: _Evidence, robot_id: str, effector_id: str, entity_id: str) 
         # Not held according to the record. That does not refute holding: the effector may
         # be self-occluded, or the entity may be out of view.
         return "unknown", f"lifecycle_state_{state or 'unknown'}", evidence
-    if reason not in _VERIFIED_HELD_REASONS:
+    if lc.get("attachment_verified") is not True:
         # A caller declaration is an attributed input, not an observation. It cannot
         # certify holding, and it cannot refute another effector's holding either.
         return "unknown", REASON_DECLARED_NOT_VERIFIED, evidence
@@ -252,7 +226,8 @@ def _eval_holds(ev: _Evidence, robot_id: str, effector_id: str, entity_id: str) 
         return "unknown", REASON_ROBOT_IDENTITY_MISSING, {**evidence, "robot_id": ""}
     if bound_robot != robot_id:
         return "refuted", "verified_held_by_a_different_robot", {**evidence, "robot_id": bound_robot}
-    return "supported", "reconciled_attachment", evidence
+    return "supported", "reconciled_attachment", {**evidence, "robot_id": bound_robot,
+                                                 "attachment_evidence": metrics.get("attachment_evidence")}
 
 
 def _direct_containers(st: Mapping[str, Any]) -> tuple[str, ...]:
@@ -329,9 +304,9 @@ def _eval_retained(
         return now_status, now_reason, now_ev
     try:
         ref_raw = rt.get_entity_lifecycles(entity_id=None, states=None, cursor=since)
-    except Exception:
+    except RevisionConflict:
         return "unknown", REASON_TEMPORAL_UNAVAILABLE, {"since": since.to_dict()}
-    ref_lc = _as_mapping(_as_mapping(ref_raw).get("entity_lifecycles")).get(entity_id)
+    ref_lc = _as_mapping(_as_mapping(ref_raw).get("lifecycles")).get(entity_id)
     if not ref_lc:
         return "unknown", REASON_TEMPORAL_UNAVAILABLE, {"since": since.to_dict()}
     ref_lc = _as_mapping(ref_lc)
@@ -350,16 +325,13 @@ def _eval_retained(
     if since == ev.cursor:
         # A zero-length interval has no discontinuity to hide, so a verified endpoint
         # settles the claim without an interval scan.
-        if ref_reason in _VERIFIED_HELD_REASONS and ref_eff == effector_id and ref_robot == robot_id:
+        if ref_lc.get("attachment_verified") is True and ref_eff == effector_id and ref_robot == robot_id:
             return "supported", "held_at_reference_cursor_which_is_the_bound_cursor", evidence
         return "unknown", REASON_INTERVAL_CONTINUITY_UNVERIFIED, evidence
     if ref_state not in _HELD_STATES:
-        if ref_state not in _KNOWN_NON_HELD_STATES:
-            # An unobserved or indeterminate reference record is not evidence of absence.
-            return "unknown", REASON_REFERENCE_LIFECYCLE_UNOBSERVED, evidence
-        # A reference endpoint that positively shows a non-held state refutes "held since".
-        return "refuted", "not_held_at_reference_cursor", evidence
-    if ref_reason not in _VERIFIED_HELD_REASONS:
+        # A visible/relocated object can still be held; eviction is not a separation measurement.
+        return "unknown", REASON_REFERENCE_LIFECYCLE_UNOBSERVED, evidence
+    if ref_lc.get("attachment_verified") is not True:
         return "unknown", REASON_DECLARED_NOT_VERIFIED, evidence
     if ref_eff != effector_id or (ref_robot and ref_robot != robot_id):
         return "refuted", "held_by_a_different_effector_at_reference_cursor", evidence
@@ -404,6 +376,8 @@ def _validate_refs(value: Any, cursor: SceneCursor, _depth: int = 0) -> None:
                 f"Retained.since is bound to scene {value.since.scene_id!r} but this snapshot is "
                 f"scene {cursor.scene_id!r}"
             )
+        if value.since.revision > cursor.revision:
+            raise ValueError("Retained.since cannot follow the selected snapshot")
         if value.since.epoch != cursor.epoch:
             raise ValueError(
                 f"Retained.since is bound to epoch {value.since.epoch} but this snapshot is epoch "
@@ -581,11 +555,9 @@ def find_matches(rt: Any, pattern: Any, cursor: SceneCursor) -> MatchReceipt:
             raise ValueError("find requires an open role; Holds.entity must be the ENTITY projection")
         domain = "all entities the effector actually holds in the world at the bound cursor"
         eff = pattern.effector
-        any_binding = False
         for eid in ev.entity_ids():
             lc = ev.lifecycle(eid)
             if str(lc.get("state") or "") in _HELD_STATES and str(lc.get("effector_id") or "") == eff.effector_id:
-                any_binding = True
                 status, reason, evd = _eval_holds(ev, eff.robot_id, eff.effector_id, eid)
                 if status == "supported":
                     matches.append(EntityRef(scene_id=cursor.scene_id, epoch=cursor.epoch, entity_id=eid))
@@ -594,10 +566,8 @@ def find_matches(rt: Any, pattern: Any, cursor: SceneCursor) -> MatchReceipt:
                 else:
                     # A declared-but-unverified binding may still be a true member.
                     partial_reason = partial_reason or "attribution_unresolved"
-        if not any_binding:
-            # An empty candidate table never infers an empty hand: the gripper may be
-            # self-occluded, or the held object may be out of view.
-            partial_reason = "domain_not_fully_observed"
+        # An unidentified additional payload can coexist with a verified member.
+        partial_reason = partial_reason or "domain_not_fully_observed"
 
     elif isinstance(pattern, Category):
         entity_open = isinstance(pattern.entity, Projection)
@@ -629,8 +599,6 @@ def find_matches(rt: Any, pattern: Any, cursor: SceneCursor) -> MatchReceipt:
                 partial_reason = "domain_not_fully_observed"
             elif bool(st.get("label_ambiguity")):
                 partial_reason = "attribution_unresolved"
-                matches.append(str(label).strip())
-                evidence.append({"entity_id": eid, "concept_label": str(label).strip()})
             else:
                 matches.append(str(label).strip())
                 evidence.append({"entity_id": eid, "concept_label": str(label).strip()})
@@ -641,35 +609,28 @@ def find_matches(rt: Any, pattern: Any, cursor: SceneCursor) -> MatchReceipt:
         if not isinstance(pattern.value, Projection):
             raise ValueError("find requires an open role; AssignedName.value must be the NAME projection")
         domain = "operator-assigned names for the bound entity"
-        eid = pattern.entity.entity_id
-        st = ev.state(eid)
-        prov = _provenance(st)
-        if not _has_prefix(prov, _OPERATOR_PROVENANCE_PREFIXES):
-            # Only detector provenance exists, so the requested domain cannot be answered.
-            partial_reason = "registered_records_only"
-        else:
-            label = st.get("concept_label")
-            if label is None or not str(label).strip():
-                partial_reason = "domain_not_fully_observed"
-            else:
-                matches.append(str(label).strip())
-                evidence.append({"entity_id": eid, "assigned_name": str(label).strip()})
+        partial_reason = "registered_records_only"
 
     elif isinstance(pattern, Inside):
-        if not isinstance(pattern.entity, Projection):
-            raise ValueError("find requires an open role; Inside.entity must be the ENTITY projection")
-        rid = _region_id_of(pattern.region)
-        if rid is None:
-            raise ValueError("Inside.region must be a RegionRef for find")
-        domain = "entities inside the bound region in the world at the bound cursor"
-        for eid in ev.entity_ids():
-            status, reason, evd = _eval_inside(ev, eid, rid)
-            if status == "supported":
-                matches.append(EntityRef(scene_id=cursor.scene_id, epoch=cursor.epoch, entity_id=eid))
-                if evd:
-                    evidence.append({"entity_id": eid, "reason": reason, **evd})
-            elif status == "unknown":
-                partial_reason = partial_reason or "candidate_may_be_occluded"
+        if isinstance(pattern.entity, EntityRef) and pattern.region == REGION:
+            eid = pattern.entity.entity_id
+            domain = "regions containing the bound entity at the cursor"
+            for rid in _container_closure(ev, eid):
+                matches.append(RegionRef(cursor.scene_id, cursor.epoch, rid))
+                evidence.append({"entity_id": eid, "region_id": rid})
+        elif pattern.entity == ENTITY and isinstance(pattern.region, RegionRef):
+            rid = pattern.region.region_id
+            domain = "entities inside the bound region in the world at the bound cursor"
+            for eid in ev.entity_ids():
+                status, reason, evd = _eval_inside(ev, eid, rid)
+                if status == "supported":
+                    matches.append(EntityRef(scene_id=cursor.scene_id, epoch=cursor.epoch, entity_id=eid))
+                    if evd:
+                        evidence.append({"entity_id": eid, "reason": reason, **evd})
+                elif status == "unknown":
+                    partial_reason = partial_reason or "candidate_may_be_occluded"
+        else:
+            raise ValueError("find requires exactly one open role in Inside")
         # An open entity role cannot be certified exhaustive from the registered table.
         partial_reason = partial_reason or "domain_not_fully_observed"
 
@@ -680,23 +641,27 @@ def find_matches(rt: Any, pattern: Any, cursor: SceneCursor) -> MatchReceipt:
     open_role: str | None = None
     open_type: str | None = None
     if isinstance(pattern, Present):
-        open_role, open_type = "entity", ENTITY.name
+        open_role, open_type = "entity", ENTITY.value_type
     elif isinstance(pattern, Holds):
         bound["effector"] = pattern.effector.to_dict()
-        open_role, open_type = "entity", ENTITY.name
+        open_role, open_type = "entity", ENTITY.value_type
     elif isinstance(pattern, Category):
         if isinstance(pattern.entity, Projection):
             bound["value"] = pattern.value
-            open_role, open_type = "entity", ENTITY.name
+            open_role, open_type = "entity", ENTITY.value_type
         else:
             bound["entity"] = pattern.entity.entity_id
-            open_role, open_type = "value", CATEGORY.name
+            open_role, open_type = "value", CATEGORY.value_type
     elif isinstance(pattern, AssignedName):
         bound["entity"] = pattern.entity.entity_id
-        open_role, open_type = "value", NAME.name
+        open_role, open_type = "value", NAME.value_type
     elif isinstance(pattern, Inside):
-        bound["region"] = _region_id_of(pattern.region)
-        open_role, open_type = "entity", ENTITY.name
+        if pattern.region == REGION:
+            bound["entity"] = pattern.entity.entity_id
+            open_role, open_type = "region", REGION.value_type
+        else:
+            bound["region"] = _region_id_of(pattern.region)
+            open_role, open_type = "entity", ENTITY.value_type
 
     scope = _scope_for(type(pattern).__name__, bound, open_role, open_type, domain)
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
+from evidencescene.client._snapshot_handle import Snapshot
 from evidencescene.client.transports import HttpTransport, LocalTransport
 from evidencescene.protocol.errors import InvalidRequestError, ServiceTransportError
 from evidencescene.protocol.queries import (
@@ -1014,10 +1015,6 @@ class SceneHandle:
         return WriteReceipt.from_dict(raw, default_scene_id=self._scene_id)
 
 
-
-from evidencescene.client._snapshot_handle import Snapshot, wrap_snapshot as _wrap_snapshot
-
-
 class Scene:
     """The evolving world selected by a scene id.
 
@@ -1136,7 +1133,7 @@ class Scene:
 
     def snapshot(self, cursor: SceneCursor | Mapping[str, Any] | None = None) -> Snapshot:
         """Read the cursor-pinned snapshot: the receipt, and the handle that answers evaluate/find."""
-        return _wrap_snapshot(self._handle, self._handle.queries.snapshot(at_cursor=cursor))
+        return Snapshot(self._handle.queries._call, self._handle.queries.snapshot(at_cursor=cursor))
 
     def pin(self, cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> WriteReceipt:
         return self._handle.pin_cursor(cursor, label=label)

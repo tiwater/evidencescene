@@ -123,3 +123,26 @@ def test_spec_projection_roles_match_constructor_and_wire_contract():
     assert c.decode_wire(json.loads(json.dumps(c.encode_wire(scope)))) == scope
     with pytest.raises(ValueError):
         c.Inside(c.EntityRef("world", 2, "obj"), c.Projection("REGION", "EntityRef"))
+
+
+def test_snapshot_wire_schema_describes_the_serialized_receipts():
+    from evidencescene import describe_surface
+    from evidencescene.protocol.claims import CATEGORY, ENTITY, Category, EntityRef, Present, encode_wire
+    from tests.failure_scenes import open_block_scene
+
+    svc, scene = open_block_scene()
+    ref = EntityRef(scene.scene_id, scene.cursor.epoch, "block")
+    schemas = describe_surface()["snapshot_result_schemas"]
+    for verb, param, schema in (
+        ("evaluate", Present(ref), schemas["evaluate"]),
+        ("find", Present(ENTITY), schemas["find"]["oneOf"][1]),
+        ("find", Category(ref, CATEGORY), schemas["find"]["oneOf"][0]),
+    ):
+        key = "claim" if verb == "evaluate" else "pattern"
+        raw = svc.dispatch_query(scene.scene_id, verb, {key: encode_wire(param), "at_cursor": scene.cursor.to_dict()})
+        assert set(schema["required"]) <= raw.keys() <= schema["properties"].keys()
+        if verb == "find":
+            assert raw["kind"] == schema["properties"]["kind"]["const"]
+        else:
+            assert raw["status"] in schema["properties"]["status"]["enum"]
+        assert set(raw["scope"]) == set(schema["properties"]["scope"]["required"])

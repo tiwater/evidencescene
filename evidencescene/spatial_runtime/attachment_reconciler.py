@@ -796,6 +796,7 @@ def reconcile_observed_attachments(
                 observing_camera_id=(win_st.observing_camera_ids[0] if win_st.observing_camera_ids else None),
                 effector_id=eff_id,
                 reason="reconciled_observed_comotion_and_retention",
+                attachment_verified=True,
                 metrics={
                     "robot_id": rid,
                     "effector_pose_se3": T_after.tolist(),
