@@ -18,9 +18,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import Any, Generic, Mapping, TypeVar
 
 from evidencescene.protocol.types import SceneCursor
+
+
+# Closed vocabulary for PartialMatches.partial_reason. A reason is always one of these, so
+# a caller can branch on it; "unspecified" is not an acceptable answer because "additional
+# members may exist" must always say why.
+PARTIAL_REASONS: frozenset[str] = frozenset(
+    {
+        "domain_not_fully_observed",
+        "candidate_may_be_occluded",
+        "attribution_unresolved",
+        "registered_records_only",
+        "evidence_stale",
+    }
+)
 
 
 # ----------------------------------------------------------------------------------
@@ -310,6 +324,42 @@ PREDICATES: Mapping[str, type] = MappingProxyType(
 )
 
 
+
+@dataclass(frozen=True)
+class QueryScope:
+    """What a find/evaluate answer covers.
+
+    A receipt must state the predicate, the bound roles and the searched domain, because a
+    verdict is only meaningful relative to what was asked. An empty scope would make
+    "complete" unverifiable.
+    """
+
+    predicate: str
+    bound_roles: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    open_role: str | None = None
+    open_role_type: str | None = None
+    search_domain: str = ""
+
+    def __post_init__(self) -> None:
+        if not str(self.predicate).strip():
+            raise ValueError("QueryScope.predicate must be non-empty")
+        if not str(self.search_domain).strip():
+            raise ValueError(
+                "QueryScope.search_domain must be non-empty: a verdict is only meaningful "
+                "relative to the domain that was searched"
+            )
+        object.__setattr__(self, "bound_roles", MappingProxyType(dict(self.bound_roles)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "predicate": self.predicate,
+            "bound_roles": dict(self.bound_roles),
+            "open_role": self.open_role,
+            "open_role_type": self.open_role_type,
+            "search_domain": self.search_domain,
+        }
+
+
 # ----------------------------------------------------------------------------------
 # Receipts
 # ----------------------------------------------------------------------------------
@@ -351,20 +401,27 @@ class ClaimReceipt:
         }
 
 
+T = TypeVar("T")
+
+
 @dataclass(frozen=True)
-class CompleteMatches:
+class CompleteMatches(Generic[T]):
     """The matches exhaust the requested domain.
 
     A complete search refutes membership for an in-domain value it omits.
     """
 
     cursor: SceneCursor
-    matches: tuple[Any, ...] = ()
-    scope: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    scope: QueryScope
+    matches: tuple[T, ...] = ()
     evidence: tuple[Mapping[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "scope", MappingProxyType(dict(self.scope)))
+        if not isinstance(self.scope, QueryScope):
+            raise ValueError(
+                f"CompleteMatches.scope must be a QueryScope, got {type(self.scope).__name__}. "
+                "A complete verdict is only meaningful relative to a declared search domain."
+            )
 
     complete: bool = field(default=True, init=False)
 
@@ -373,13 +430,13 @@ class CompleteMatches:
             "kind": "complete",
             "cursor": self.cursor.to_dict(),
             "matches": list(self.matches),
-            "scope": dict(self.scope),
+            "scope": self.scope.to_dict(),
             "evidence": [dict(e) for e in self.evidence],
         }
 
 
 @dataclass(frozen=True)
-class PartialMatches:
+class PartialMatches(Generic[T]):
     """Additional or unidentified members may exist.
 
     A partial search alone cannot establish that an omitted value is absent, so it never
@@ -387,15 +444,22 @@ class PartialMatches:
     """
 
     cursor: SceneCursor
-    known_matches: tuple[Any, ...] = ()
-    partial_reason: str = "unspecified"
-    scope: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    scope: QueryScope
+    partial_reason: str
+    known_matches: tuple[T, ...] = ()
     evidence: tuple[Mapping[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
-        if not str(self.partial_reason).strip():
-            raise ValueError("PartialMatches.partial_reason must be non-empty")
-        object.__setattr__(self, "scope", MappingProxyType(dict(self.scope)))
+        if not isinstance(self.scope, QueryScope):
+            raise ValueError(
+                f"PartialMatches.scope must be a QueryScope, got {type(self.scope).__name__}"
+            )
+        if str(self.partial_reason) not in PARTIAL_REASONS:
+            raise ValueError(
+                f"PartialMatches.partial_reason must be one of {sorted(PARTIAL_REASONS)}, "
+                f"got {self.partial_reason!r}. 'Additional members may exist' must always say "
+                "why, so there is no unspecified default."
+            )
 
     complete: bool = field(default=False, init=False)
 
@@ -405,7 +469,7 @@ class PartialMatches:
             "cursor": self.cursor.to_dict(),
             "known_matches": list(self.known_matches),
             "partial_reason": self.partial_reason,
-            "scope": dict(self.scope),
+            "scope": self.scope.to_dict(),
             "evidence": [dict(e) for e in self.evidence],
         }
 

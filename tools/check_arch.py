@@ -400,8 +400,22 @@ def main(argv: list[str] | None = None) -> int:
                 for f in node.body
                 if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and not f.name.startswith("_")
             }
+            def _base_name(b: ast.expr) -> str | None:
+                if isinstance(b, ast.Name):
+                    return b.id
+                if isinstance(b, ast.Attribute):
+                    return b.attr
+                if isinstance(b, ast.Subscript):
+                    # e.g. `class CompleteMatches(Generic[T])`
+                    inner = b.value
+                    if isinstance(inner, ast.Name):
+                        return inner.id
+                    if isinstance(inner, ast.Attribute):
+                        return inner.attr
+                return None
+
             class_bases[node.name] = [
-                b.id if isinstance(b, ast.Name) else b.attr for b in node.bases
+                n for n in (_base_name(b) for b in node.bases) if n is not None
             ]
             class_locations[node.name] = (str(rel), node.lineno)
 

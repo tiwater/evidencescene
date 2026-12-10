@@ -9,6 +9,7 @@ from evidencescene.protocol.claims import (
     REGION,
     AssignedName,
     Category,
+    PARTIAL_REASONS,
     ClaimReceipt,
     CompleteMatches,
     EffectorRef,
@@ -19,6 +20,7 @@ from evidencescene.protocol.claims import (
     PartialMatches,
     Present,
     Projection,
+    QueryScope,
     Retained,
 )
 from evidencescene.protocol.errors import (
