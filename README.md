@@ -5,7 +5,7 @@
 **Tiwater**<br>
 [research@tiwater.com](mailto:research@tiwater.com)
 
-[**Architecture (`ARCHITECTURE.md`)**](ARCHITECTURE.md) • [**Python SDK Quickstart**](docs/python-quickstart.md) • [**Measured Surfaces**](docs/measured-surfaces.md) • [**License (AGPL-3.0 / Commercial)**](LICENSING.md)
+[**Architecture (`ARCHITECTURE.md`)**](ARCHITECTURE.md) • [**API Reference**](docs/api/index.md) • [**Python SDK Quickstart**](docs/python-quickstart.md) • [**Measured Surfaces**](docs/measured-surfaces.md) • [**License (AGPL-3.0 / Commercial)**](LICENSING.md)
 
 </div>
 

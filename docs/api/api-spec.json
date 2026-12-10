@@ -1,0 +1,5772 @@
+{
+  "errors": {
+    "InvalidRequestError": {
+      "base": [
+        "SceneStateError"
+      ],
+      "doc": "Malformed service command or query arguments.",
+      "member_kind": "exception"
+    },
+    "RevisionConflict": {
+      "base": [
+        "SceneStateError"
+      ],
+      "doc": "The expected scene cursor, requested historical snapshot, or owner version is obsolete/evicted.",
+      "member_kind": "exception"
+    },
+    "SceneAlreadyExistsError": {
+      "base": [
+        "SceneStateError"
+      ],
+      "doc": "A scene with the given scene_id already exists and if_exists='error'.",
+      "member_kind": "exception"
+    },
+    "SceneCapacityError": {
+      "base": [
+        "SceneStateError"
+      ],
+      "doc": "The candidate update would exceed configured bounded scene capacity.",
+      "member_kind": "exception"
+    },
+    "SceneNotFoundError": {
+      "base": [
+        "SceneStateError"
+      ],
+      "doc": "Requested scene_id does not exist on the service.",
+      "member_kind": "exception"
+    },
+    "SceneStateError": {
+      "base": [
+        "ValueError"
+      ],
+      "doc": "Failure carrying the cursor of the snapshot against which the operation was checked.",
+      "member_kind": "exception"
+    },
+    "ServiceTransportError": {
+      "base": [
+        "RuntimeError"
+      ],
+      "doc": "Transport-level error communicating with an EvidenceScene service.",
+      "member_kind": "exception"
+    }
+  },
+  "nested_payload_fields": {
+    "ArticulationReceipt": [
+      "reobservation_hint",
+      "metrics"
+    ],
+    "ChangeReceipt": [
+      "entity_deltas",
+      "relation_edges_added",
+      "relation_edges_removed",
+      "roi_change",
+      "metrics"
+    ],
+    "ClearanceReceipt": [
+      "segments",
+      "reobservation_hint",
+      "data",
+      "metrics",
+      "excluded_contact_region"
+    ],
+    "ContactProposalsReceipt": [
+      "best_candidate",
+      "candidates",
+      "grasp_geometry",
+      "bimanual_candidates",
+      "entity_geometry",
+      "hollow_rim",
+      "protruding_handle",
+      "tapered_neck",
+      "prior_consistency",
+      "approach_clearance",
+      "reobservation_hint",
+      "metrics"
+    ],
+    "DropSlotsReceipt": [
+      "receptacle",
+      "best_slot",
+      "slots",
+      "free_space",
+      "reobservation_hint",
+      "metrics"
+    ],
+    "EntitiesReceipt": [
+      "entities",
+      "entity_states_3d",
+      "entity_lifecycles",
+      "entity_tracks",
+      "support_planes",
+      "relation_edges",
+      "metrics"
+    ],
+    "IngestReceipt": [
+      "support_planes",
+      "entity_states_3d",
+      "entity_lifecycles",
+      "relation_edges",
+      "volumetric_graph",
+      "tracking",
+      "ingest_timing_ms",
+      "reference_poses_xyz_m",
+      "metrics"
+    ],
+    "PinnedCursorsReceipt": [
+      "pinned_cursors"
+    ],
+    "PixelsReceipt": [
+      "results",
+      "metrics",
+      "ray_plane"
+    ],
+    "PrecisionReceipt": [
+      "feature",
+      "alignment",
+      "foreground",
+      "metrics"
+    ],
+    "ReceptacleReceipt": [
+      "receptacle",
+      "metrics"
+    ],
+    "RoiObservationReceipt": [
+      "depth_quantiles_m",
+      "entities_in_roi",
+      "reference_similarity",
+      "surface_keypoints_2d",
+      "surface_keypoints_3d_m",
+      "symbol_readout",
+      "shape_descriptors",
+      "metrics"
+    ],
+    "SnapshotReceipt": [
+      "entity_states_3d",
+      "entity_lifecycles",
+      "robot_specs",
+      "robot_states",
+      "relation_edges",
+      "data"
+    ],
+    "TrackReceipt": [
+      "entity_tracks",
+      "events",
+      "intruder_verdict",
+      "metrics"
+    ],
+    "VerificationReceipt": [
+      "details",
+      "reobservation_hint",
+      "metrics"
+    ],
+    "ViewerReceipt": [
+      "data",
+      "metrics"
+    ],
+    "VoAlignmentReceipt": [
+      "metrics"
+    ],
+    "WriteReceipt": [
+      "data",
+      "metrics"
+    ]
+  },
+  "planes": {
+    "client": {
+      "class": "SceneClient",
+      "methods": {
+        "close": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [],
+          "returns": "None"
+        },
+        "get_scene": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "scene_id",
+              "required": true
+            }
+          ],
+          "returns": "SceneHandle"
+        },
+        "health": {
+          "doc": "Typed service liveness probe (connection-level, so not a scene Receipt).",
+          "member_kind": "method",
+          "params": [],
+          "returns": "ServiceHealth"
+        },
+        "list_scenes": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [],
+          "returns": "list[SceneInfo]"
+        },
+        "open_scene": {
+          "doc": "Open (or attach to) a scene and return its handle.\n\n        Construction options live in the closed :class:`SceneOpenParams` spec; this used\n        to be a 10-parameter flat keyword-only signature.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "scene_id",
+              "required": false
+            },
+            {
+              "annotation": "SceneOpenParams | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "params",
+              "required": false
+            }
+          ],
+          "returns": "SceneHandle"
+        },
+        "scene": {
+          "doc": "Return a lazy handle bound to ``scene_id`` without a round-trip.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "scene_id",
+              "required": true
+            }
+          ],
+          "returns": "SceneHandle"
+        }
+      }
+    },
+    "handle": {
+      "class": "SceneHandle",
+      "methods": {
+        "close": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [],
+          "returns": "WriteReceipt"
+        },
+        "info": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [],
+          "returns": "SceneInfo"
+        },
+        "pin_cursor": {
+          "doc": "Pin a retained milestone cursor against snapshot, RGB-D, and clearance-field eviction.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "cursor",
+              "required": true
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "label",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        },
+        "pinned_cursors": {
+          "doc": "List currently pinned milestone cursors for this scene.",
+          "member_kind": "method",
+          "params": [],
+          "returns": "PinnedCursorsReceipt"
+        },
+        "reset": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'explicit_reset'",
+              "kind": "KEYWORD_ONLY",
+              "name": "reason",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[Sequence[float]] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "epoch_transform_4x4",
+              "required": false
+            },
+            {
+              "annotation": "bool | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "preserve_fixtures",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        },
+        "unpin_cursor": {
+          "doc": "Release a previously pinned milestone cursor.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "cursor",
+              "required": true
+            }
+          ],
+          "returns": "WriteReceipt"
+        }
+      }
+    },
+    "queries": {
+      "class": "SceneQueries",
+      "methods": {
+        "align_vo_frame": {
+          "doc": "Run read-only Schur-gated RGB-D visual odometry alignment for a single calibrated frame.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Any",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "frame",
+              "required": true
+            },
+            {
+              "annotation": "Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "dynamic_entities",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "VoAlignmentReceipt"
+        },
+        "changes": {
+          "doc": "Unified pre/post scene diff combining 3D entity deltas and/or local 3D ROI micro-change.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "before_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "after_cursor",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[str] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "entity_ids",
+              "required": false
+            },
+            {
+              "annotation": "RoiChangeQuery | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "roi",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "0.012",
+              "kind": "KEYWORD_ONLY",
+              "name": "translation_threshold_m",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "8.0",
+              "kind": "KEYWORD_ONLY",
+              "name": "rotation_threshold_deg",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "0.015",
+              "kind": "KEYWORD_ONLY",
+              "name": "lift_threshold_m",
+              "required": false
+            }
+          ],
+          "returns": "ChangeReceipt"
+        },
+        "check_clearance": {
+          "doc": "Unified tri-state 3D clearance query (bare ``waypoints`` | ``SweptPathQuery`` | ``ContactCandidateBinding`` | ``CorridorQuery`` | ``ToolTipQuery`` | ``WholeArmTrajectoryQuery``).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Sequence[Any] | ClearanceQuery",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "query",
+              "required": true
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "robot_id",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "effector_id",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "ClearanceReceipt"
+        },
+        "entities": {
+          "doc": "Unified entity readout returning 3D states, lifecycle records, and 4D tracks.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "entity_id",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[str] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "states",
+              "required": false
+            },
+            {
+              "annotation": "bool",
+              "default": "True",
+              "kind": "KEYWORD_ONLY",
+              "name": "include_projected_bboxes",
+              "required": false
+            },
+            {
+              "annotation": "bool",
+              "default": "True",
+              "kind": "KEYWORD_ONLY",
+              "name": "include_lifecycles",
+              "required": false
+            },
+            {
+              "annotation": "bool",
+              "default": "True",
+              "kind": "KEYWORD_ONLY",
+              "name": "include_tracks",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "EntitiesReceipt"
+        },
+        "measure_precision": {
+          "doc": "Millimeter-scale metrology (``ForegroundQuery | PrecisionFeatureQuery | MatingAlignmentQuery``).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "PrecisionQuery",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "query",
+              "required": true
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "PrecisionReceipt"
+        },
+        "observe_roi": {
+          "doc": "Cursor-pinned read-only calibrated ROI inspection returning crop intrinsics, depth quantiles, appearance, keypoints, and entities.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "camera_id",
+              "required": true
+            },
+            {
+              "annotation": "Sequence[float] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "bbox_px",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "1.0",
+              "kind": "KEYWORD_ONLY",
+              "name": "zoom",
+              "required": false
+            },
+            {
+              "annotation": "bool",
+              "default": "False",
+              "kind": "KEYWORD_ONLY",
+              "name": "include_rgb_crop",
+              "required": false
+            },
+            {
+              "annotation": "Any | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "reference_rgb_patch",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[float] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "reference_lab",
+              "required": false
+            },
+            {
+              "annotation": "bool",
+              "default": "False",
+              "kind": "KEYWORD_ONLY",
+              "name": "read_symbols",
+              "required": false
+            },
+            {
+              "annotation": "int",
+              "default": "12",
+              "kind": "KEYWORD_ONLY",
+              "name": "max_keypoints",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "RoiObservationReceipt"
+        },
+        "propose_contacts": {
+          "doc": "Synthesize ranked Top-K 6-DoF geometric contact proposals using registered MVCC robot geometry.\n\n        Proposal parameters live in the closed :class:`ContactProposalParams` spec. This\n        used to be a 22-parameter flat keyword-only signature -- the only Plane-2 method\n        that did not take a spec object.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "entity_id",
+              "required": true
+            },
+            {
+              "annotation": "ContactProposalParams | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "params",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "ContactProposalsReceipt"
+        },
+        "propose_drop_slots": {
+          "doc": "Query ranked collision-free drop slots (auto-resolves held item & robot reach when registered).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "region_id",
+              "required": true
+            },
+            {
+              "annotation": "str | tuple[float, float] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "item",
+              "required": false
+            },
+            {
+              "annotation": "DropSlotQueryParams | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "spec",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "robot_id",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "effector_id",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "DropSlotsReceipt"
+        },
+        "query_articulation": {
+          "doc": "Read-only articulation query (revolute or prismatic) from registered baselines or stateless 3D state.\n\n        Parameters live in the closed :class:`ArticulationQueryParams` spec; this used to be\n        a 13-parameter flat keyword-only signature with six bare numeric thresholds.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "fixture_id",
+              "required": true
+            },
+            {
+              "annotation": "ArticulationQueryParams | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "params",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "ArticulationReceipt"
+        },
+        "query_pixels": {
+          "doc": "Backproject calibrated 2D pixels ``(camera_id, u, v, patch_radius_px)`` to 3D world coords & surface normals.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Sequence[PixelQueryItem | Mapping[str, Any]]",
+              "default": "()",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "queries",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'depth'",
+              "kind": "KEYWORD_ONLY",
+              "name": "mode",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[Any]",
+              "default": "()",
+              "kind": "KEYWORD_ONLY",
+              "name": "frames",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[Any]",
+              "default": "()",
+              "kind": "KEYWORD_ONLY",
+              "name": "mask_hints",
+              "required": false
+            },
+            {
+              "annotation": "float | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "plane_z_m",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "region_id",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "entity_id",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "0.045",
+              "kind": "KEYWORD_ONLY",
+              "name": "dedup_radius_m",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "PixelsReceipt"
+        },
+        "snapshot": {
+          "doc": "Read the full cursor-pinned MVCC scene snapshot (entities, lifecycles, surfaces, robot_specs/states).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "SnapshotReceipt"
+        },
+        "verify": {
+          "doc": "Unified typed post-action physical verification across all 8 ``VerificationCheck`` specs.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "VerificationCheck",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "check",
+              "required": true
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "robot_id",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "effector_id",
+              "required": false
+            },
+            {
+              "annotation": "Any | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "mask_bool_hw",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[Any]",
+              "default": "()",
+              "kind": "KEYWORD_ONLY",
+              "name": "mask_hints",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "VerificationReceipt"
+        }
+      }
+    },
+    "viewer": {
+      "class": "SceneViewer",
+      "methods": {
+        "project_active_entities": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Any",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "camera_obs_or_id",
+              "required": true
+            },
+            {
+              "annotation": "bool",
+              "default": "True",
+              "kind": "KEYWORD_ONLY",
+              "name": "include_affordances",
+              "required": false
+            },
+            {
+              "annotation": "Mapping[str, Sequence[float]] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "query_points_xyz_m",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "0.025",
+              "kind": "KEYWORD_ONLY",
+              "name": "surface_tol_m",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "0.018",
+              "kind": "KEYWORD_ONLY",
+              "name": "free_margin_m",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "0.015",
+              "kind": "KEYWORD_ONLY",
+              "name": "occluder_margin_m",
+              "required": false
+            },
+            {
+              "annotation": "int",
+              "default": "2",
+              "kind": "KEYWORD_ONLY",
+              "name": "patch_radius_px",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "ViewerReceipt"
+        },
+        "surface_target_view": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "entity_id",
+              "required": true
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "ViewerReceipt"
+        },
+        "surfels": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "ViewerReceipt"
+        },
+        "views_metadata": {
+          "doc": "Public read-only camera/supporting-observation/reference-pose metadata for ``at_cursor``.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            }
+          ],
+          "returns": "ViewerReceipt"
+        }
+      }
+    },
+    "watcher": {
+      "class": "SceneWatcher",
+      "methods": {
+        "changes_since": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "cursor",
+              "required": true
+            }
+          ],
+          "returns": "ChangeEventBatch"
+        },
+        "wait_for_changes": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "cursor",
+              "required": true
+            },
+            {
+              "annotation": "float | None",
+              "default": "5.0",
+              "kind": "KEYWORD_ONLY",
+              "name": "timeout_s",
+              "required": false
+            }
+          ],
+          "returns": "ChangeEventBatch"
+        },
+        "watch": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "from_cursor",
+              "required": false
+            },
+            {
+              "annotation": "float | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "timeout_s",
+              "required": false
+            },
+            {
+              "annotation": "float",
+              "default": "0.5",
+              "kind": "KEYWORD_ONLY",
+              "name": "poll_interval_s",
+              "required": false
+            },
+            {
+              "annotation": "Any",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "stop_event",
+              "required": false
+            }
+          ],
+          "returns": "Iterator[ChangeEventBatch]"
+        }
+      }
+    },
+    "writer": {
+      "class": "SceneWriter",
+      "methods": {
+        "bind_entity": {
+          "doc": "Bind a persistent semantic entity ID to a calibrated 2D pixel observation.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "entity_id",
+              "required": true
+            },
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "camera_id",
+              "required": true
+            },
+            {
+              "annotation": "Sequence[int]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "pixel_uv",
+              "required": true
+            },
+            {
+              "annotation": "Sequence[float] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "station_xyyaw",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        },
+        "ingest_frames": {
+          "doc": "Ingest calibrated RGB-D frames (with optional atomic frame-synced ``robot_state``).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Sequence[Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "frames",
+              "required": true
+            },
+            {
+              "annotation": "IngestConfig | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "config",
+              "required": false
+            },
+            {
+              "annotation": "RobotState | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "robot_state",
+              "required": false
+            },
+            {
+              "annotation": "Any",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "plane_hint",
+              "required": false
+            },
+            {
+              "annotation": "tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "roi_bounds_m",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[Any]",
+              "default": "()",
+              "kind": "KEYWORD_ONLY",
+              "name": "entity_hints",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[Any]",
+              "default": "()",
+              "kind": "KEYWORD_ONLY",
+              "name": "mask_hints",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "IngestReceipt"
+        },
+        "select_surface_target": {
+          "doc": "Commit an operator-reviewed measured surface vertex on ``entity_id``.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "entity_id",
+              "required": true
+            },
+            {
+              "annotation": "int | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "point_index",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[float] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "target_xyz_m",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'operator'",
+              "kind": "KEYWORD_ONLY",
+              "name": "reviewer_id",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'operator_selection'",
+              "kind": "KEYWORD_ONLY",
+              "name": "reason",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        },
+        "track_step": {
+          "doc": "Run full or sub-step (``TrackConfig(fast=True)``) 4D tracking (with optional frame-synced ``robot_state``).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Sequence[Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "frames",
+              "required": true
+            },
+            {
+              "annotation": "TrackConfig | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "config",
+              "required": false
+            },
+            {
+              "annotation": "RobotState | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "robot_state",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "TrackReceipt"
+        },
+        "update_entity": {
+          "doc": "Apply a typed entity state transition (``HoldEntity | ReleaseEntity | RelocateEntity | LifecycleUpdate``).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "entity_id",
+              "required": true
+            },
+            {
+              "annotation": "EntityUpdateSpec",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "state",
+              "required": true
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "before_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        },
+        "update_region_memory": {
+          "doc": "Merge close-up frames into (``RegionMergeParams``) or clear (``RegionClearParams``) persistent region memory.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "RegionMemorySpec",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "params",
+              "required": true
+            },
+            {
+              "annotation": "Sequence[Any]",
+              "default": "()",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "frames",
+              "required": false
+            },
+            {
+              "annotation": "RobotState | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "robot_state",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[Any]",
+              "default": "()",
+              "kind": "KEYWORD_ONLY",
+              "name": "mask_hints",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        },
+        "update_robot": {
+          "doc": "Commit high-rate dynamic robot kinematics and atomically sync held-entity lifecycles.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "RobotState",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "state",
+              "required": true
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        },
+        "upsert_fixture": {
+          "doc": "Register or re-anchor an articulated fixture (``PrismaticFixtureSpec | RevoluteFixtureSpec | ReanchorFixtureSpec``).",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "FixtureSpec",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "spec",
+              "required": true
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        },
+        "upsert_receptacle": {
+          "doc": "Register or update a persistent 3D container/surface receptacle from a declarative spec.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "ReceptacleSpec",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "spec",
+              "required": true
+            },
+            {
+              "annotation": "Any | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "mask_bool_hw",
+              "required": false
+            },
+            {
+              "annotation": "Sequence[Any]",
+              "default": "()",
+              "kind": "KEYWORD_ONLY",
+              "name": "mask_hints",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "at_cursor",
+              "required": false
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "ReceptacleReceipt"
+        },
+        "upsert_robot": {
+          "doc": "Register or update static geometric robot morphology in ``SceneStore``.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "RobotSpec",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "spec",
+              "required": true
+            },
+            {
+              "annotation": "SceneCursor | Mapping[str, Any] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "expected_cursor",
+              "required": false
+            },
+            {
+              "annotation": "str | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "transaction_id",
+              "required": false
+            }
+          ],
+          "returns": "WriteReceipt"
+        }
+      }
+    }
+  },
+  "protocol_version": "es.service.v2",
+  "receipts": {
+    "ArticulationReceipt": {
+      "doc": "Typed receipt for unified read-only ``SceneQueries.query_articulation``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "fixture_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "kind",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "state",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "opening_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "opening_angle_rad",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "opening_angle_deg",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "hinge_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "axis_xyz",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "contact_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "pull_direction_xyz",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "approach_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "registered",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "confidence",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "freshness_status",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "missing_evidence",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "reobservation_hint",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "approach_xyz_m": "tuple[float, float, float] | None",
+        "axis_xyz": "tuple[float, float, float] | None",
+        "confidence": "float",
+        "contact_xyz_m": "tuple[float, float, float] | None",
+        "cursor": "SceneCursor",
+        "fixture_id": "str",
+        "freshness_status": "str",
+        "hinge_xyz_m": "tuple[float, float, float] | None",
+        "kind": "str",
+        "metrics": "Mapping[str, Any]",
+        "missing_evidence": "tuple[str, ...]",
+        "opening_angle_deg": "float | None",
+        "opening_angle_rad": "float | None",
+        "opening_m": "float | None",
+        "pull_direction_xyz": "tuple[float, float, float] | None",
+        "reason": "str",
+        "registered": "bool",
+        "reobservation_hint": "Mapping[str, Any] | None",
+        "state": "str",
+        "status": "str"
+      }
+    },
+    "ChangeReceipt": {
+      "doc": "Typed receipt for unified ``SceneQueries.changes`` (entity delta + optional local ROI change).",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "SceneCursor | None",
+          "name": "before_cursor",
+          "required": false
+        },
+        {
+          "annotation": "SceneCursor | None",
+          "name": "after_cursor",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_deltas",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "changed_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "unobserved_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "moved_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "appeared_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "disappeared_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "relation_edges_added",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "relation_edges_removed",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "warnings",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "ephemeral_cursor_used",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "roi_change",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "after_cursor": "SceneCursor | None",
+        "appeared_entity_ids": "tuple[str, ...]",
+        "before_cursor": "SceneCursor | None",
+        "changed_entity_ids": "tuple[str, ...]",
+        "cursor": "SceneCursor",
+        "disappeared_entity_ids": "tuple[str, ...]",
+        "entity_deltas": "Mapping[str, Any]",
+        "ephemeral_cursor_used": "bool",
+        "metrics": "Mapping[str, Any]",
+        "moved_entity_ids": "tuple[str, ...]",
+        "reason": "str",
+        "relation_edges_added": "tuple[Mapping[str, Any], ...]",
+        "relation_edges_removed": "tuple[Mapping[str, Any], ...]",
+        "roi_change": "Mapping[str, Any] | None",
+        "status": "str",
+        "unobserved_entity_ids": "tuple[str, ...]",
+        "warnings": "tuple[str, ...]"
+      }
+    },
+    "ClearanceReceipt": {
+      "doc": "Typed receipt for unified ``SceneQueries.check_clearance``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "safe_travel_fraction",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "safe_travel_distance_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "total_path_length_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "min_clearance_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "observed_free_ratio",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "first_blocking_segment",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "first_blocking_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "blocking_entity_id",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "collision_phase",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "distance_to_goal_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "unknown_cause",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "camera_repositioning_supported",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "segments",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "reobservation_hint",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "data",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "first_collision_path_distance_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "first_unobserved_path_distance_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "candidate_id",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "excluded_contact_region",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "blocking_entity_id": "str | None",
+        "camera_repositioning_supported": "bool",
+        "candidate_id": "str | None",
+        "collision_phase": "str | None",
+        "cursor": "SceneCursor",
+        "data": "Mapping[str, Any]",
+        "distance_to_goal_m": "float | None",
+        "excluded_contact_region": "Mapping[str, Any] | None",
+        "first_blocking_segment": "int | None",
+        "first_blocking_xyz_m": "tuple[float, float, float] | None",
+        "first_collision_path_distance_m": "float | None",
+        "first_unobserved_path_distance_m": "float | None",
+        "metrics": "Mapping[str, Any]",
+        "min_clearance_m": "float | None",
+        "observed_free_ratio": "float | None",
+        "reason": "str",
+        "reobservation_hint": "Mapping[str, Any] | None",
+        "safe_travel_distance_m": "float | None",
+        "safe_travel_fraction": "float | None",
+        "segments": "tuple[Mapping[str, Any], ...]",
+        "status": "str",
+        "total_path_length_m": "float | None",
+        "unknown_cause": "str | None"
+      }
+    },
+    "ContactProposalsReceipt": {
+      "doc": "Typed receipt for unified ``SceneQueries.propose_contacts`` (contact candidates + grasp geometry).",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "entity_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "contact_mode",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "best_candidate",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "candidates",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "grasp_geometry",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "bimanual_candidates",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "entity_geometry",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "hollow_rim",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "protruding_handle",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "tapered_neck",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "prior_consistency",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "approach_clearance",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "ungraspable_exceeds_jaw_width",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "freshness_status",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "missing_evidence",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "reobservation_hint",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "approach_clearance": "Mapping[str, Any] | None",
+        "best_candidate": "Mapping[str, Any] | None",
+        "bimanual_candidates": "tuple[Mapping[str, Any], ...]",
+        "candidates": "tuple[Mapping[str, Any], ...]",
+        "contact_mode": "str",
+        "cursor": "SceneCursor",
+        "entity_geometry": "Mapping[str, Any] | None",
+        "entity_id": "str",
+        "freshness_status": "str",
+        "grasp_geometry": "Mapping[str, Any] | None",
+        "hollow_rim": "Mapping[str, Any] | None",
+        "metrics": "Mapping[str, Any]",
+        "missing_evidence": "tuple[str, ...]",
+        "prior_consistency": "Mapping[str, Any] | None",
+        "protruding_handle": "Mapping[str, Any] | None",
+        "reason": "str",
+        "reobservation_hint": "Mapping[str, Any] | None",
+        "status": "str",
+        "tapered_neck": "Mapping[str, Any] | None",
+        "ungraspable_exceeds_jaw_width": "bool"
+      }
+    },
+    "DropSlotsReceipt": {
+      "doc": "Typed receipt for unified ``SceneQueries.propose_drop_slots`` (slots + optional free-space summary).",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "region_id",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "receptacle",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "best_slot",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "slots",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "free_space",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "missing_evidence",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "reobservation_hint",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "best_slot": "Mapping[str, Any] | None",
+        "cursor": "SceneCursor",
+        "free_space": "Mapping[str, Any] | None",
+        "metrics": "Mapping[str, Any]",
+        "missing_evidence": "tuple[str, ...]",
+        "reason": "str",
+        "receptacle": "Mapping[str, Any] | None",
+        "region_id": "str",
+        "reobservation_hint": "Mapping[str, Any] | None",
+        "slots": "tuple[Mapping[str, Any], ...]",
+        "status": "str"
+      }
+    },
+    "EntitiesReceipt": {
+      "doc": "Typed receipt for unified ``SceneQueries.entities`` (states + lifecycles + tracks).",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entities",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_states_3d",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_lifecycles",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_tracks",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "support_plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "support_planes",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "camera_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "ambiguous_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "relation_edges",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "ambiguous_entity_ids": "tuple[str, ...]",
+        "camera_ids": "tuple[str, ...]",
+        "cursor": "SceneCursor",
+        "entities": "Mapping[str, Any]",
+        "entity_lifecycles": "Mapping[str, Any]",
+        "entity_states_3d": "Mapping[str, Any]",
+        "entity_tracks": "Mapping[str, Any]",
+        "metrics": "Mapping[str, Any]",
+        "relation_edges": "tuple[Mapping[str, Any], ...]",
+        "status": "str",
+        "support_plane_z_m": "float | None",
+        "support_planes": "tuple[Mapping[str, Any], ...]"
+      }
+    },
+    "IngestReceipt": {
+      "doc": "Typed receipt for ``SceneWriter.ingest_frames``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "stale_dropped",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "support_plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "support_planes",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_states_3d",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_lifecycles",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "relation_edges",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "volumetric_graph",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "tracking",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "ingest_timing_ms",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "reference_poses_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "evicted_auto_entity_count",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cursor": "SceneCursor",
+        "entity_lifecycles": "Mapping[str, Any]",
+        "entity_states_3d": "Mapping[str, Any]",
+        "evicted_auto_entity_count": "int",
+        "ingest_timing_ms": "Mapping[str, Any]",
+        "metrics": "Mapping[str, Any]",
+        "reason": "str",
+        "reference_poses_xyz_m": "Mapping[str, Any]",
+        "relation_edges": "tuple[Mapping[str, Any], ...]",
+        "stale_dropped": "bool",
+        "status": "str",
+        "support_plane_z_m": "float",
+        "support_planes": "tuple[Mapping[str, Any], ...]",
+        "tracking": "Mapping[str, Any] | None",
+        "volumetric_graph": "Mapping[str, Any] | None"
+      }
+    },
+    "PinnedCursorsReceipt": {
+      "doc": "Typed receipt for ``SceneHandle.pinned_cursors``.\n\n    This used to return a bare ``list[dict[str, Any]]``, so the handle plane was the one\n    read that escaped the frozen-Receipt contract.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "pinned_cursors",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cursor": "SceneCursor",
+        "pinned_cursors": "tuple[Mapping[str, Any], ...]",
+        "status": "str"
+      }
+    },
+    "PixelsReceipt": {
+      "doc": "Typed receipt for ``SceneQueries.query_pixels``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "results",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "valid_count",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "query_count",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "support_plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "latency_ms",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "ray_plane",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cursor": "SceneCursor",
+        "latency_ms": "float",
+        "metrics": "Mapping[str, Any]",
+        "query_count": "int",
+        "ray_plane": "Mapping[str, Any] | None",
+        "reason": "str",
+        "results": "tuple[Mapping[str, Any], ...]",
+        "status": "str",
+        "support_plane_z_m": "float | None",
+        "valid_count": "int"
+      }
+    },
+    "PrecisionReceipt": {
+      "doc": "Typed receipt for unified ``SceneQueries.measure_precision`` (foreground, feature, alignment).",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "kind",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "feature",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "alignment",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "foreground",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "alignment": "Mapping[str, Any] | None",
+        "cursor": "SceneCursor",
+        "feature": "Mapping[str, Any] | None",
+        "foreground": "Mapping[str, Any] | None",
+        "kind": "str",
+        "metrics": "Mapping[str, Any]",
+        "reason": "str",
+        "status": "str"
+      }
+    },
+    "ReceptacleReceipt": {
+      "doc": "Typed receipt for ``SceneWriter.upsert_receptacle``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "receptacle_id",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "receptacle",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cursor": "SceneCursor",
+        "metrics": "Mapping[str, Any]",
+        "reason": "str",
+        "receptacle": "Mapping[str, Any]",
+        "receptacle_id": "str",
+        "status": "str"
+      }
+    },
+    "RoiObservationReceipt": {
+      "doc": "Typed receipt for ``SceneQueries.observe_roi`` and ``SceneViewer.observe_roi``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "camera_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[int, int] | None",
+          "name": "image_size_hw",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float, float] | None",
+          "name": "bbox_px",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "zoom",
+          "required": false
+        },
+        {
+          "annotation": "tuple[int, int] | None",
+          "name": "crop_size_hw",
+          "required": false
+        },
+        {
+          "annotation": "tuple[tuple[float, ...], ...] | None",
+          "name": "crop_intrinsics_3x3",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "valid_depth_fraction",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, float] | None",
+          "name": "depth_quantiles_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "entities_in_roi",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "available_camera_ids",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "observability",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "mean_lab",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "dominant_color",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "reference_similarity",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "surface_keypoints_2d",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "surface_keypoints_3d_m",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "keypoints_status",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "symbol_readout",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "shape_descriptors",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "rgb_png_b64",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "latency_ms",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "available_camera_ids": "tuple[str, ...]",
+        "bbox_px": "tuple[float, float, float, float] | None",
+        "camera_id": "str",
+        "crop_intrinsics_3x3": "tuple[tuple[float, ...], ...] | None",
+        "crop_size_hw": "tuple[int, int] | None",
+        "cursor": "SceneCursor",
+        "depth_quantiles_m": "Mapping[str, float] | None",
+        "dominant_color": "str",
+        "entities_in_roi": "tuple[Mapping[str, Any], ...]",
+        "image_size_hw": "tuple[int, int] | None",
+        "keypoints_status": "str",
+        "latency_ms": "float",
+        "mean_lab": "tuple[float, float, float] | None",
+        "metrics": "Mapping[str, Any]",
+        "observability": "str",
+        "reason": "str",
+        "reference_similarity": "Mapping[str, Any] | None",
+        "rgb_png_b64": "str | None",
+        "shape_descriptors": "Mapping[str, Any] | None",
+        "status": "str",
+        "surface_keypoints_2d": "tuple[Mapping[str, Any], ...]",
+        "surface_keypoints_3d_m": "tuple[Mapping[str, Any], ...]",
+        "symbol_readout": "Mapping[str, Any] | None",
+        "valid_depth_fraction": "float",
+        "zoom": "float"
+      }
+    },
+    "SnapshotReceipt": {
+      "doc": "Typed receipt for ``SceneQueries.snapshot`` and ``SceneViewer.snapshot``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "frame_id",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "support_plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_states_3d",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_lifecycles",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "robot_specs",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "robot_states",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "relation_edges",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "cameras_used",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "data",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cameras_used": "tuple[str, ...]",
+        "cursor": "SceneCursor",
+        "data": "Mapping[str, Any]",
+        "entity_lifecycles": "Mapping[str, Any]",
+        "entity_states_3d": "Mapping[str, Any]",
+        "frame_id": "str",
+        "relation_edges": "tuple[Mapping[str, Any], ...]",
+        "robot_specs": "Mapping[str, Any]",
+        "robot_states": "Mapping[str, Any]",
+        "status": "str",
+        "support_plane_z_m": "float"
+      }
+    },
+    "TrackReceipt": {
+      "doc": "Typed receipt for ``SceneWriter.track_step`` (full or sub-step ``fast=True``).",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "entity_tracks",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "events",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "intruder_verdict",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "cursor_kind",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "pinnable",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "latency_ms",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cursor": "SceneCursor",
+        "cursor_kind": "str",
+        "entity_tracks": "Mapping[str, Any]",
+        "events": "tuple[Mapping[str, Any], ...]",
+        "intruder_verdict": "Mapping[str, Any] | None",
+        "latency_ms": "float",
+        "metrics": "Mapping[str, Any]",
+        "pinnable": "bool",
+        "reason": "str",
+        "status": "str"
+      }
+    },
+    "VerificationReceipt": {
+      "doc": "Typed receipt for unified post-action verification ``SceneQueries.verify``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "kind",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "passed",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "confidence",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "details",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "reobservation_hint",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "confidence": "float | None",
+        "cursor": "SceneCursor",
+        "details": "Mapping[str, Any]",
+        "kind": "str",
+        "metrics": "Mapping[str, Any]",
+        "passed": "bool",
+        "reason": "str",
+        "reobservation_hint": "Mapping[str, Any] | None",
+        "status": "str"
+      }
+    },
+    "ViewerReceipt": {
+      "doc": "Typed receipt for ``SceneViewer`` read-only visualization queries.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "data",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cursor": "SceneCursor",
+        "data": "Mapping[str, Any]",
+        "metrics": "Mapping[str, Any]",
+        "status": "str"
+      }
+    },
+    "VoAlignmentReceipt": {
+      "doc": "Typed receipt for ``SceneQueries.align_vo_frame``.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "camera_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "method",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "accepted",
+          "required": false
+        },
+        {
+          "annotation": "tuple[tuple[float, ...], ...] | None",
+          "name": "aligned_world_from_camera_4x4",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "observability_status",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "observability_rank",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "inlier_count",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "residual_rmse_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "correction_delta_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "correction_delta_deg",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "drift_bound_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "latency_ms",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "accepted": "bool",
+        "aligned_world_from_camera_4x4": "tuple[tuple[float, ...], ...] | None",
+        "camera_id": "str",
+        "correction_delta_deg": "float | None",
+        "correction_delta_m": "float | None",
+        "cursor": "SceneCursor",
+        "drift_bound_m": "float | None",
+        "inlier_count": "int",
+        "latency_ms": "float",
+        "method": "str",
+        "metrics": "Mapping[str, Any]",
+        "observability_rank": "int | None",
+        "observability_status": "str",
+        "reason": "str",
+        "residual_rmse_m": "float | None",
+        "status": "str"
+      }
+    },
+    "WriteReceipt": {
+      "doc": "Typed receipt for scene mutations and operator commands.",
+      "fields": [
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "status",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "subject_id",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "data",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any]",
+          "name": "metrics",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cursor": "SceneCursor",
+        "data": "Mapping[str, Any]",
+        "metrics": "Mapping[str, Any]",
+        "status": "str",
+        "subject_id": "str | None"
+      }
+    }
+  },
+  "sdk_version": "0.13.0",
+  "spec_schema_version": 1,
+  "specs": {
+    "ArticulationQueryParams": {
+      "doc": "Layer-0 spec for ``SceneQueries.query_articulation``.\n\n    ``query_articulation`` used to take 13 flat keyword-only parameters, six of them bare\n    numeric thresholds. Cursor arguments ``at_cursor`` / ``expected_cursor`` stay on the\n    method (MVCC envelope); ``before_cursor`` is a domain cursor -- the prior observation\n    the articulation is measured against -- so it belongs here.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "kind",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "hinge_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "axis_xyz",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "before_cursor",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "closed_threshold_rad",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "open_threshold_rad",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "max_opening_angle_rad",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "closed_threshold_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "open_threshold_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "max_travel_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...] | None",
+          "name": "camera_ids",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "robot_id",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "axis_xyz": "tuple[float, float, float] | None",
+        "before_cursor": "Any",
+        "camera_ids": "tuple[str, ...] | None",
+        "closed_threshold_m": "float",
+        "closed_threshold_rad": "float",
+        "hinge_xyz_m": "tuple[float, float, float] | None",
+        "kind": "str",
+        "max_opening_angle_rad": "float",
+        "max_travel_m": "float",
+        "open_threshold_m": "float",
+        "open_threshold_rad": "float",
+        "robot_id": "str"
+      }
+    },
+    "ContactCandidateBinding": {
+      "doc": "Binds a terminal clearance segment to one certified affordance candidate & cursor.\n\n    Authorizes intended contact ONLY with the target entity's measured surface voxels\n    strictly inside ``candidate_id``'s 3D jaw/contact envelope along its certified\n    ``pregrasp -> grasp`` approach segment on ``cursor``. Transit segments, any other\n    entity, target surfaces outside the envelope, unbound waypoints, and stale cursors\n    remain unexcluded.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "candidate_id",
+          "required": true
+        },
+        {
+          "annotation": "SceneCursor",
+          "name": "cursor",
+          "required": true
+        },
+        {
+          "annotation": "str | None",
+          "name": "entity_id",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "candidate_id": "str",
+        "cursor": "SceneCursor",
+        "entity_id": "str | None"
+      }
+    },
+    "ContactCheck": {
+      "doc": "Cross-modal verification of a proprioceptive/FT contact receipt against measured 3D geometry.\n\n    ``expect_contact`` states which physical outcome the caller is verifying. Without it\n    ``passed`` would be ill-defined: ``expected_surface_contact`` (contact corroborated)\n    and ``consistent_free_motion`` (no contact occurred) are opposite physical results,\n    so collapsing both into ``passed=True`` hides the distinction from the consumer.\n    Every ``unobserved_*`` verdict stays ``passed=False`` regardless of the expectation.",
+      "fields": [
+        {
+          "annotation": "Any",
+          "name": "contact",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "surface_tol_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "free_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "expect_contact",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "contact": "Any",
+        "expect_contact": "bool",
+        "free_margin_m": "float",
+        "surface_tol_m": "float"
+      }
+    },
+    "ContactProposalParams": {
+      "doc": "Layer-0 spec for ``SceneQueries.propose_contacts``.\n\n    ``propose_contacts`` used to take 22 flat keyword-only parameters -- the only Plane-2\n    method that did not use a spec object, while ``check_clearance`` / ``verify`` /\n    ``measure_precision`` all take closed frozen dataclass unions. Cursor arguments stay\n    on the method: they are the MVCC envelope, not proposal parameters.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "contact_mode",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "keep_upright",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "max_tilt_rad",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "max_candidates",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "robot_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "effector_id",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "gripper_override",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "reach_override",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "include_grasp_geometry",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "seed_world_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float] | None",
+          "name": "push_target_xy_m",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "entity_obb",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "support_plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "avoid_parts",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "part_regions_3d",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "external_part_scores",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "prior_label_or_spec_id",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "prior_spec",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "entity_mask_by_camera",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Any, ...]",
+          "name": "mask_hints",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "avoid_parts": "tuple[str, ...]",
+        "contact_mode": "str",
+        "effector_id": "str",
+        "entity_mask_by_camera": "Mapping[str, Any] | None",
+        "entity_obb": "Any",
+        "external_part_scores": "Mapping[str, Any] | None",
+        "gripper_override": "Any",
+        "include_grasp_geometry": "bool",
+        "keep_upright": "bool",
+        "mask_hints": "tuple[Any, ...]",
+        "max_candidates": "int",
+        "max_tilt_rad": "float | None",
+        "part_regions_3d": "Mapping[str, Any] | None",
+        "prior_label_or_spec_id": "str | None",
+        "prior_spec": "Mapping[str, Any] | None",
+        "push_target_xy_m": "tuple[float, float] | None",
+        "reach_override": "Any",
+        "robot_id": "str",
+        "seed_world_xyz_m": "tuple[float, float, float] | None",
+        "support_plane_z_m": "float | None"
+      }
+    },
+    "ContainmentCheck": {
+      "doc": "Verify whether ``entity_id`` is geometrically contained inside ``region_id``.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "entity_id",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "region_id",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "compare_against_cursor",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "require_post_baseline",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "supersedes_revision",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "decision_ns",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "decision_clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "maximum_age_ns",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "compare_against_cursor": "Any",
+        "decision_clock_id": "str | None",
+        "decision_ns": "int | None",
+        "entity_id": "str",
+        "maximum_age_ns": "int | None",
+        "region_id": "str",
+        "require_post_baseline": "bool",
+        "supersedes_revision": "int | None"
+      }
+    },
+    "CorridorQuery": {
+      "doc": "Linear 3D approach corridor clearance from ``start_xyz_m`` to ``target_xyz_m``.",
+      "fields": [
+        {
+          "annotation": "tuple[float, float, float]",
+          "name": "start_xyz_m",
+          "required": true
+        },
+        {
+          "annotation": "tuple[float, float, float]",
+          "name": "target_xyz_m",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "corridor_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "step_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "safety_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "held_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "exclude_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "held_obb",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "held_exclusion_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "auto_exclude_held_lifecycle",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "decision_ns",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "decision_clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "maximum_age_ns",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "max_robot_camera_skew_ns",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "auto_exclude_held_lifecycle": "bool",
+        "corridor_radius_m": "float",
+        "decision_clock_id": "str | None",
+        "decision_ns": "int | None",
+        "exclude_entity_ids": "tuple[str, ...]",
+        "held_entity_ids": "tuple[str, ...]",
+        "held_exclusion_radius_m": "float | None",
+        "held_obb": "Any",
+        "max_robot_camera_skew_ns": "int",
+        "maximum_age_ns": "int | None",
+        "safety_margin_m": "float",
+        "start_xyz_m": "tuple[float, float, float]",
+        "step_m": "float",
+        "target_xyz_m": "tuple[float, float, float]"
+      }
+    },
+    "DropSlotQueryParams": {
+      "doc": "Declarative request contract for ``SceneQueries.propose_drop_slots`` (incl. directional/region free space).",
+      "fields": [
+        {
+          "annotation": "str | None",
+          "name": "region_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float] | None",
+          "name": "item_footprint_xy_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "item_entity_id",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "item_yaw_rad",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "max_slots",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_wall_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_clearance_m",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "allow_stable_stacking",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "max_stack_height_m",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "packing_mode",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "allow_tight_fallback",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float, float] | None",
+          "name": "reachable_xy_bounds_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[dict[str, Any], ...] | None",
+          "name": "reachable_circles_xy_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "direction",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "include_free_space",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "observer_camera_id",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "require_post_baseline",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "allow_stable_stacking": "bool",
+        "allow_tight_fallback": "bool",
+        "direction": "str | None",
+        "include_free_space": "bool",
+        "item_entity_id": "str | None",
+        "item_footprint_xy_m": "tuple[float, float] | None",
+        "item_yaw_rad": "float | None",
+        "max_slots": "int",
+        "max_stack_height_m": "float | None",
+        "min_clearance_m": "float",
+        "min_wall_margin_m": "float",
+        "observer_camera_id": "str | None",
+        "packing_mode": "str",
+        "reachable_circles_xy_m": "tuple[dict[str, Any], ...] | None",
+        "reachable_xy_bounds_m": "tuple[float, float, float, float] | None",
+        "region_id": "str | None",
+        "require_post_baseline": "bool"
+      }
+    },
+    "EffectorSpec": {
+      "doc": "Static geometric profile for one end-effector on a ``RobotSpec``.",
+      "fields": [
+        {
+          "annotation": "tuple[Any, ...]",
+          "name": "tool_capsules_local",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "max_jaw_width_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "open_jaw_span_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "finger_thickness_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "finger_pad_length_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_grasp_depth_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "wrist_to_tcp_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "r_vertical_max_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float] | None",
+          "name": "preferred_reach_range_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "max_approach_tilt_rad",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "reachable_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "min_reach_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float, float] | None",
+          "name": "reachable_xy_bounds_local_m",
+          "required": false
+        },
+        {
+          "annotation": "ParallelJawPadCalibration | None",
+          "name": "jaw_pad_calibration",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "finger_pad_length_m": "float",
+        "finger_thickness_m": "float",
+        "jaw_pad_calibration": "ParallelJawPadCalibration | None",
+        "max_approach_tilt_rad": "float",
+        "max_jaw_width_m": "float | None",
+        "min_grasp_depth_m": "float",
+        "min_reach_radius_m": "float | None",
+        "open_jaw_span_m": "float | None",
+        "preferred_reach_range_m": "tuple[float, float] | None",
+        "r_vertical_max_m": "float | None",
+        "reachable_radius_m": "float | None",
+        "reachable_xy_bounds_local_m": "tuple[float, float, float, float] | None",
+        "tool_capsules_local": "tuple[Any, ...]",
+        "wrist_to_tcp_m": "float"
+      }
+    },
+    "EffectorState": {
+      "doc": "Dynamic world-frame state of one robot end-effector pinned at a ``SceneCursor``.\n\n    Partial-update semantics (RFC 7396 merge-patch):\n      - ``pose_se3=None`` / ``jaw_width_m=None`` preserve previously stored values.\n      - ``pose_observed=False`` keeps a derived pose available for geometry while\n        excluding it from measured effector-motion evidence.\n      - ``held_entity_id=UNSET`` (default) preserves the previously stored held binding so\n        high-rate pose streaming ``EffectorState(pose_se3=T)`` never silently releases a held item.\n      - ``held_entity_id=None`` explicitly releases any currently held entity.\n      - ``held_entity_id=\"<id>\"`` atomically binds ``<id>`` as held by this effector.",
+      "fields": [
+        {
+          "annotation": "tuple[tuple[float, float, float, float], ...] | None",
+          "name": "pose_se3",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "jaw_width_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None | _UnsetType",
+          "name": "held_entity_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...] | None",
+          "name": "link_capsules_world",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "pose_observed",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float] | None",
+          "name": "pad_contact_loads_n",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "held_entity_id": "str | None | _UnsetType",
+        "jaw_width_m": "float | None",
+        "link_capsules_world": "tuple[Mapping[str, Any], ...] | None",
+        "pad_contact_loads_n": "tuple[float, float] | None",
+        "pose_observed": "bool",
+        "pose_se3": "tuple[tuple[float, float, float, float], ...] | None"
+      }
+    },
+    "ForegroundQuery": {
+      "doc": "Bimodal millimeter-scale foreground isolation inside a local 3D ROI.",
+      "fields": [
+        {
+          "annotation": "tuple[float, float, float]",
+          "name": "roi_center_xyz_m",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "radius_m",
+          "required": true
+        },
+        {
+          "annotation": "tuple[str, ...] | None",
+          "name": "camera_ids",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_separation_m",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "min_foreground_pixels",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "occluder_margin_m",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "camera_ids": "tuple[str, ...] | None",
+        "min_foreground_pixels": "int",
+        "min_separation_m": "float",
+        "occluder_margin_m": "float",
+        "radius_m": "float",
+        "roi_center_xyz_m": "tuple[float, float, float]"
+      }
+    },
+    "GraspRetentionCheck": {
+      "doc": "Inspect measured surfaces around the effector.\n\n    Two evidence levels, selected by ``require_observed_comotion``:\n\n    * ``False`` (default) -- retention is the logical inverse of\n      :meth:`assess_entity_separation` over its probe-based free-space evidence, so\n      ``\"unknown\"``/``\"unavailable\"`` propagate unchanged and no positive verdict is\n      reachable without measured probes. It does **not** establish that the effector\n      actually moved while holding the entity.\n    * ``True`` -- additionally requires independent RGB-D patch correspondence across\n      ``compare_against_cursor`` and synchronized effector poses at both observations.\n      A stationary effector, an untextured surface or ambiguous matches yield\n      ``unknown``. Supply ``compare_against_cursor`` and an effector ID in this mode.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "entity_id",
+          "required": true
+        },
+        {
+          "annotation": "str | None",
+          "name": "reference_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "reference_pose_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "region_id",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "compare_against_cursor",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "decision_ns",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "decision_clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "maximum_age_ns",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "require_observed_comotion",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "compare_against_cursor": "Any",
+        "decision_clock_id": "str | None",
+        "decision_ns": "int | None",
+        "entity_id": "str",
+        "maximum_age_ns": "int | None",
+        "reference_id": "str | None",
+        "reference_pose_xyz_m": "tuple[float, float, float] | None",
+        "region_id": "str | None",
+        "require_observed_comotion": "bool"
+      }
+    },
+    "GripperSpec": {
+      "doc": "Pure static physical end-effector geometry (per-query overrides or effector profile).",
+      "fields": [
+        {
+          "annotation": "float | None",
+          "name": "max_jaw_width_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "open_jaw_span_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "finger_thickness_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "finger_pad_length_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_grasp_depth_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "wrist_to_tcp_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Any, ...]",
+          "name": "tool_capsules_local",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "finger_pad_length_m": "float",
+        "finger_thickness_m": "float",
+        "max_jaw_width_m": "float | None",
+        "min_grasp_depth_m": "float",
+        "open_jaw_span_m": "float | None",
+        "tool_capsules_local": "tuple[Any, ...]",
+        "wrist_to_tcp_m": "float"
+      }
+    },
+    "HoldEntity": {
+      "doc": "Bind an entity as held by a robot effector (syncs RobotState + entity_lifecycles).",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "robot_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "effector_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[tuple[float, float, float, float], ...] | None",
+          "name": "effector_pose_se3",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "effector_id": "str",
+        "effector_pose_se3": "tuple[tuple[float, float, float, float], ...] | None",
+        "robot_id": "str"
+      }
+    },
+    "IngestConfig": {
+      "doc": "Caller-meaningful volumetric pipeline, timing, and MVCC options for ``SceneWriter.ingest_frames``.",
+      "fields": [
+        {
+          "annotation": "str | None",
+          "name": "clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "observation_ns",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "evidence_source",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "observation_tag",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "stride",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "enable_entity_graph",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "enable_clearance_field",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "enable_tracking",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "detect_intruders",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...] | None",
+          "name": "tracking_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "entity_graph_mode",
+          "required": false
+        },
+        {
+          "annotation": "bool | None",
+          "name": "far_plane_is_free_space",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "drop_stale_observation",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "invalidate_free_history",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "clock_id": "str | None",
+        "detect_intruders": "bool",
+        "drop_stale_observation": "bool",
+        "enable_clearance_field": "bool",
+        "enable_entity_graph": "bool",
+        "enable_tracking": "bool",
+        "entity_graph_mode": "str",
+        "evidence_source": "str",
+        "far_plane_is_free_space": "bool | None",
+        "invalidate_free_history": "bool",
+        "observation_ns": "int | None",
+        "observation_tag": "str | None",
+        "stride": "int",
+        "tracking_entity_ids": "tuple[str, ...] | None"
+      }
+    },
+    "LifecycleUpdate": {
+      "doc": "Explicit entity lifecycle publication.\n\n    ``state`` and ``fov_status`` default to ``\"unknown\"``. They must never default to a\n    verified value: ``in_fov_verified`` / ``relocated_verified`` are engine-derived\n    conclusions, and the runtime corroborates them against retained calibrated views\n    before accepting the write. A caller that cannot supply such evidence publishes a\n    non-verified state.",
+      "fields": [
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "world_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "state",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "fov_status",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "observing_camera_id",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "effector_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "station_xyyaw",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, Any] | None",
+          "name": "metrics",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "cause",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "cause": "str",
+        "effector_id": "str | None",
+        "fov_status": "str",
+        "metrics": "Mapping[str, Any] | None",
+        "observing_camera_id": "str | None",
+        "reason": "str",
+        "state": "str",
+        "station_xyyaw": "tuple[float, float, float] | None",
+        "world_xyz_m": "tuple[float, float, float] | None"
+      }
+    },
+    "LiftEvacuationCheck": {
+      "doc": "Verify whether a prior support/pick site was positively evacuated between two cursors.",
+      "fields": [
+        {
+          "annotation": "tuple[float, float, float]",
+          "name": "reference_point_xyz_m",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "before_cursor",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "after_cursor",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...] | None",
+          "name": "camera_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "fixed_camera_roles",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "wrist_camera_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "tool_center_after_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "patch_radius_px",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "evacuation_threshold_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "stay_tolerance_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "occlusion_threshold_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_valid_fraction",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "after_cursor": "Any",
+        "before_cursor": "Any",
+        "camera_ids": "tuple[str, ...] | None",
+        "evacuation_threshold_m": "float",
+        "fixed_camera_roles": "tuple[str, ...]",
+        "min_valid_fraction": "float",
+        "occlusion_threshold_m": "float",
+        "patch_radius_px": "int",
+        "reference_point_xyz_m": "tuple[float, float, float]",
+        "stay_tolerance_m": "float",
+        "tool_center_after_xyz_m": "tuple[float, float, float] | None",
+        "wrist_camera_id": "str | None"
+      }
+    },
+    "MatingAlignmentQuery": {
+      "doc": "Measure coaxial/insertion alignment between a male feature/pose and a female feature/ROI.",
+      "fields": [
+        {
+          "annotation": "Any",
+          "name": "male_pose_or_feature",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "female_feature_or_roi",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "max_radial_error_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "max_tilt_deg",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "target_insertion_depth_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "depth_tolerance_m",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "contact_receipt",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "female_expected_kind",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "occluder_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "stationary_anchor_shift_tol_m",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "contact_receipt": "Any",
+        "depth_tolerance_m": "float",
+        "female_expected_kind": "str",
+        "female_feature_or_roi": "Any",
+        "male_pose_or_feature": "Any",
+        "max_radial_error_m": "float",
+        "max_tilt_deg": "float",
+        "occluder_margin_m": "float",
+        "stationary_anchor_shift_tol_m": "float",
+        "target_insertion_depth_m": "float | None"
+      }
+    },
+    "ParallelJawPadCalibration": {
+      "doc": "Calibrated opposing inner jaw-pad contact surfaces in TCP frame (opening along TCP +X).\n\n    Matches ``EffectorState.jaw_axis_world`` (TCP +X). For synchronized aperture ``w = jaw_width_m``,\n    the two opposing inner contact pad faces lie on ``x_local = ±(0.5 * aperture_scale * w + aperture_offset_m)``,\n    spanning ``y_local in [y_center_local_m ± 0.5 * pad_width_y_m]`` and\n    ``z_local in [z_center_local_m ± 0.5 * pad_length_z_m]``, with outward finger backing thickness\n    ``finger_thickness_m`` and calibrated pad-to-surface spatial error bound ``contact_tol_m``.",
+      "fields": [
+        {
+          "annotation": "float",
+          "name": "pad_width_y_m",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "pad_length_z_m",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "finger_thickness_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "y_center_local_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "z_center_local_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "aperture_scale",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "aperture_offset_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "contact_tol_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_bilateral_pad_load_n",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "aperture_offset_m": "float",
+        "aperture_scale": "float",
+        "contact_tol_m": "float",
+        "finger_thickness_m": "float",
+        "min_bilateral_pad_load_n": "float",
+        "pad_length_z_m": "float",
+        "pad_width_y_m": "float",
+        "y_center_local_m": "float",
+        "z_center_local_m": "float"
+      }
+    },
+    "PixelQueryItem": {
+      "doc": "Single calibrated 2D pixel backprojection query item.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "camera_id",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "u",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "v",
+          "required": true
+        },
+        {
+          "annotation": "int",
+          "name": "patch_radius_px",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "camera_id": "str",
+        "patch_radius_px": "int",
+        "u": "float",
+        "v": "float"
+      }
+    },
+    "PrecisionFeatureQuery": {
+      "doc": "Measure a thin 3D geometric primitive (rod, rim, bore hole, slot, planar ledge).",
+      "fields": [
+        {
+          "annotation": "tuple[float, float, float]",
+          "name": "roi_center_xyz_m",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "radius_m",
+          "required": true
+        },
+        {
+          "annotation": "str | None",
+          "name": "expected_kind",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...] | None",
+          "name": "camera_ids",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_separation_m",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "camera_ids": "tuple[str, ...] | None",
+        "expected_kind": "str | None",
+        "min_separation_m": "float",
+        "radius_m": "float",
+        "roi_center_xyz_m": "tuple[float, float, float]"
+      }
+    },
+    "PrismaticFixtureSpec": {
+      "doc": "Register a 1-DoF prismatic (sliding drawer/panel) articulated fixture.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "fixture_id",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "camera_id",
+          "required": true
+        },
+        {
+          "annotation": "tuple[int, int]",
+          "name": "pixel_uv",
+          "required": true
+        },
+        {
+          "annotation": "tuple[float, float]",
+          "name": "pull_normal_xy",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "baseline_state",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "baseline_state": "str",
+        "camera_id": "str",
+        "fixture_id": "str",
+        "pixel_uv": "tuple[int, int]",
+        "pull_normal_xy": "tuple[float, float]"
+      }
+    },
+    "ReachCapabilitySpec": {
+      "doc": "Coarse reach bounds used for soft candidate ranking and drop-slot reach filtering.",
+      "fields": [
+        {
+          "annotation": "tuple[float, float] | None",
+          "name": "base_xy_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "r_vertical_max_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float] | None",
+          "name": "preferred_reach_range_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "max_approach_tilt_rad",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "open_jaw_span_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "finger_pad_length_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "wrist_to_tcp_m",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "base_xy_m": "tuple[float, float] | None",
+        "finger_pad_length_m": "float",
+        "max_approach_tilt_rad": "float",
+        "open_jaw_span_m": "float | None",
+        "preferred_reach_range_m": "tuple[float, float] | None",
+        "r_vertical_max_m": "float | None",
+        "wrist_to_tcp_m": "float"
+      }
+    },
+    "ReanchorFixtureSpec": {
+      "doc": "Re-anchor an existing revolute fixture after base relocation or VO epoch abstention.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "fixture_id",
+          "required": true
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "hinge_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "camera_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[int, int] | None",
+          "name": "panel_pixel_uv",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "panel_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "closed_panel_normal_xyz",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "hinge_axis",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "baseline_state",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "preserve_baseline_state",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "baseline_state": "str | None",
+        "camera_id": "str | None",
+        "closed_panel_normal_xyz": "tuple[float, float, float] | None",
+        "fixture_id": "str",
+        "hinge_axis": "str | None",
+        "hinge_xyz_m": "tuple[float, float, float] | None",
+        "panel_pixel_uv": "tuple[int, int] | None",
+        "panel_xyz_m": "tuple[float, float, float] | None",
+        "preserve_baseline_state": "bool"
+      }
+    },
+    "ReceptacleSpec": {
+      "doc": "Declarative geometry and mode spec for ``SceneWriter.upsert_receptacle``.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "receptacle_id",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "mode",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float, float] | None",
+          "name": "bounds_xy_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "center_world_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float] | None",
+          "name": "half_extents_xy_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "floor_z_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "rim_z_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "support_plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "entity_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "seed_world_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "wall_peel_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[tuple[float, float], ...] | None",
+          "name": "polygon_xy_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "camera_id",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "union_with_bounds",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "expand_footprint",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "bounds_xy_m": "tuple[float, float, float, float] | None",
+        "camera_id": "str | None",
+        "center_world_xyz_m": "tuple[float, float, float] | None",
+        "entity_id": "str | None",
+        "expand_footprint": "bool",
+        "floor_z_m": "float | None",
+        "half_extents_xy_m": "tuple[float, float] | None",
+        "mode": "str",
+        "polygon_xy_m": "tuple[tuple[float, float], ...] | None",
+        "receptacle_id": "str",
+        "rim_z_m": "float | None",
+        "seed_world_xyz_m": "tuple[float, float, float] | None",
+        "support_plane_z_m": "float | None",
+        "union_with_bounds": "bool",
+        "wall_peel_m": "float | None"
+      }
+    },
+    "RegionClearParams": {
+      "doc": "Clear persisted interior memory and region clearance voxels for ``region_id``.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "region_id",
+          "required": true
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "region_id": "str"
+      }
+    },
+    "RegionMergeParams": {
+      "doc": "Merge close-up frames into persistent interior memory for a receptacle.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "region_id",
+          "required": true
+        },
+        {
+          "annotation": "bool",
+          "name": "replace",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "max_age_revisions",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "update_entity_graph",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "update_clearance_field",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "dedup_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "observation_ns",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "clock_id": "str | None",
+        "dedup_radius_m": "float",
+        "max_age_revisions": "int | None",
+        "observation_ns": "int | None",
+        "plane_z_m": "float | None",
+        "region_id": "str",
+        "replace": "bool",
+        "update_clearance_field": "bool",
+        "update_entity_graph": "bool"
+      }
+    },
+    "ReleaseEntity": {
+      "doc": "Release a held entity from a robot effector (syncs RobotState + entity_lifecycles).",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "robot_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "effector_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "release_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "settling",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "effector_id": "str",
+        "release_xyz_m": "tuple[float, float, float] | None",
+        "robot_id": "str",
+        "settling": "bool"
+      }
+    },
+    "RelocateEntity": {
+      "doc": "Record (and optionally volumetrically verify) relocation of an entity to a new pose or region.",
+      "fields": [
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "world_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "camera_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[int, int] | None",
+          "name": "pixel_uv",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "station_xyyaw",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "verify",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "surface_tol_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "occlude_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_appearance_similarity",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "region_id",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "whole_cavity_verify",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_added_volume_cm3",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "robot_id",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "effector_id",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "camera_id": "str | None",
+        "effector_id": "str",
+        "min_added_volume_cm3": "float",
+        "min_appearance_similarity": "float",
+        "occlude_margin_m": "float",
+        "pixel_uv": "tuple[int, int] | None",
+        "region_id": "str | None",
+        "robot_id": "str",
+        "station_xyyaw": "tuple[float, float, float] | None",
+        "surface_tol_m": "float",
+        "verify": "bool",
+        "whole_cavity_verify": "bool",
+        "world_xyz_m": "tuple[float, float, float] | None"
+      }
+    },
+    "RelocationCheck": {
+      "doc": "Whole-cavity volumetric relocation verification with cross-ID association.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "entity_id",
+          "required": true
+        },
+        {
+          "annotation": "str | None",
+          "name": "region_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "target_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "before_cursor",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_added_volume_cm3",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "allow_cross_id_association",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "allow_cross_id_association": "bool",
+        "before_cursor": "Any",
+        "entity_id": "str",
+        "min_added_volume_cm3": "float",
+        "region_id": "str | None",
+        "target_xyz_m": "tuple[float, float, float] | None"
+      }
+    },
+    "RevoluteFixtureSpec": {
+      "doc": "Register a 1-DoF revolute (hinged door/lid) articulated fixture.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "fixture_id",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "camera_id",
+          "required": true
+        },
+        {
+          "annotation": "tuple[int, int]",
+          "name": "pixel_uv",
+          "required": true
+        },
+        {
+          "annotation": "tuple[float, float, float]",
+          "name": "hinge_xyz_m",
+          "required": true
+        },
+        {
+          "annotation": "str",
+          "name": "hinge_axis",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "baseline_state",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "baseline_state": "str",
+        "camera_id": "str",
+        "fixture_id": "str",
+        "hinge_axis": "str",
+        "hinge_xyz_m": "tuple[float, float, float]",
+        "pixel_uv": "tuple[int, int]"
+      }
+    },
+    "RobotSpec": {
+      "doc": "Static Cartesian morphology profile for an operating robot registered in ``SceneStore``.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "robot_id",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, EffectorSpec]",
+          "name": "effectors",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "effectors": "Mapping[str, EffectorSpec]",
+        "robot_id": "str"
+      }
+    },
+    "RobotState": {
+      "doc": "Dynamic world-frame Cartesian kinematics of an operating robot pinned at a ``SceneCursor``.\n\n    Partial-update semantics:\n      - ``base_pose_xyyaw=None`` preserves the prior base pose.\n      - ``link_capsules_world=None`` (default) preserves prior world link capsules; passing\n        ``link_capsules_world=()`` explicitly clears them.\n      - Omitted effector IDs in ``effectors`` preserve their prior state; included effectors\n        merge per ``EffectorState`` semantics.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "robot_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "base_pose_xyyaw",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...] | None",
+          "name": "link_capsules_world",
+          "required": false
+        },
+        {
+          "annotation": "Mapping[str, EffectorState]",
+          "name": "effectors",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "timestamp_ns",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "clock_id",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "base_pose_xyyaw": "tuple[float, float, float] | None",
+        "clock_id": "str | None",
+        "effectors": "Mapping[str, EffectorState]",
+        "link_capsules_world": "tuple[Mapping[str, Any], ...] | None",
+        "robot_id": "str",
+        "timestamp_ns": "int | None"
+      }
+    },
+    "RoiChangeQuery": {
+      "doc": "Declarative local 3D ROI micro-change query attached to ``SceneQueries.changes``.",
+      "fields": [
+        {
+          "annotation": "tuple[float, float, float]",
+          "name": "center_xyz_m",
+          "required": true
+        },
+        {
+          "annotation": "float",
+          "name": "radius_m",
+          "required": true
+        },
+        {
+          "annotation": "tuple[str, ...] | None",
+          "name": "camera_ids",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "depth_change_threshold_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "appearance_change_threshold",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "normal_change_threshold_deg",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "min_visible_pixels",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "occluder_margin_m",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "appearance_change_threshold": "float",
+        "camera_ids": "tuple[str, ...] | None",
+        "center_xyz_m": "tuple[float, float, float]",
+        "depth_change_threshold_m": "float",
+        "min_visible_pixels": "int",
+        "normal_change_threshold_deg": "float",
+        "occluder_margin_m": "float",
+        "radius_m": "float"
+      }
+    },
+    "SceneOpenParams": {
+      "doc": "Layer-0 spec for ``SceneClient.open_scene``.\n\n    ``open_scene`` used to take 10 flat keyword-only parameters, seven of them storage and\n    voxelisation tuning knobs. Grouping them keeps the connection-level call readable and\n    makes the scene-construction options a closed, versionable set.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "frame_id",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "robot",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "if_exists",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "voxel_size_m",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "max_points",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "planar_cell_size_m",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "max_retained_rgbd_revisions",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "max_retained_rgbd_bytes",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "max_retained_rgbd_window_ns",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "max_pinned_cursors",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "frame_id": "str",
+        "if_exists": "str",
+        "max_pinned_cursors": "int | None",
+        "max_points": "int | None",
+        "max_retained_rgbd_bytes": "int | None",
+        "max_retained_rgbd_revisions": "int | None",
+        "max_retained_rgbd_window_ns": "int | None",
+        "planar_cell_size_m": "float | None",
+        "robot": "Any",
+        "voxel_size_m": "float | None"
+      }
+    },
+    "SeparationCheck": {
+      "doc": "Verify whether ``entity_id`` has cleanly separated from the robot effector (auto-uses RobotState).",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "entity_id",
+          "required": true
+        },
+        {
+          "annotation": "str | None",
+          "name": "reference_id",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "reference_pose_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "region_id",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "compare_against_cursor",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "supersedes_revision",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "decision_ns",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "decision_clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "maximum_age_ns",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "compare_against_cursor": "Any",
+        "decision_clock_id": "str | None",
+        "decision_ns": "int | None",
+        "entity_id": "str",
+        "maximum_age_ns": "int | None",
+        "reference_id": "str | None",
+        "reference_pose_xyz_m": "tuple[float, float, float] | None",
+        "region_id": "str | None",
+        "supersedes_revision": "int | None"
+      }
+    },
+    "StabilityCheck": {
+      "doc": "Pre-release receptacle/entity stability check distinguishing displacement from occlusion.",
+      "fields": [
+        {
+          "annotation": "str | None",
+          "name": "region_id",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "entity_id",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "camera_id",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "displacement_threshold_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_visible_envelope_fraction",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_extent_consistency_ratio",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "camera_id": "str | None",
+        "displacement_threshold_m": "float",
+        "entity_id": "str | None",
+        "min_extent_consistency_ratio": "float",
+        "min_visible_envelope_fraction": "float",
+        "region_id": "str | None"
+      }
+    },
+    "SurfaceContinuityCheck": {
+      "doc": "Verify whether a bound entity's measured surface patch remained stationary.",
+      "fields": [
+        {
+          "annotation": "str",
+          "name": "entity_id",
+          "required": true
+        },
+        {
+          "annotation": "int | None",
+          "name": "decision_ns",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "decision_clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "maximum_age_ns",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "decision_clock_id": "str | None",
+        "decision_ns": "int | None",
+        "entity_id": "str",
+        "maximum_age_ns": "int | None"
+      }
+    },
+    "SweptPathQuery": {
+      "doc": "Continuous 3D swept-volume clearance along effector waypoints.\n\n    When ``tool_capsule`` is ``None``, ``SceneService`` auto-resolves the registered\n    ``RobotSpec.effectors[effector_id].tool_capsules_local``; when ``held_obb == \"auto\"``,\n    it auto-sweeps the effector's currently held entity OBB.",
+      "fields": [
+        {
+          "annotation": "tuple[Any, ...]",
+          "name": "waypoints",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "tool_capsule",
+          "required": false
+        },
+        {
+          "annotation": "Any",
+          "name": "held_obb",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "step_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "safety_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "held_obb_frame",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "held_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "exclude_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "exclude_initial_held_volume",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "exclude_initial_tool_volume",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "held_exclusion_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "unknown_policy",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_observed_free_ratio",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "ray_free_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "exclude_support_plane_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "support_plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "exclude_goal_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "exclude_target_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "max_robot_camera_skew_ns",
+          "required": false
+        },
+        {
+          "annotation": "str | None",
+          "name": "proposed_payload_entity_id",
+          "required": false
+        },
+        {
+          "annotation": "ContactCandidateBinding | None",
+          "name": "contact_candidate",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "contact_candidate": "ContactCandidateBinding | None",
+        "exclude_entity_ids": "tuple[str, ...]",
+        "exclude_goal_radius_m": "float",
+        "exclude_initial_held_volume": "bool",
+        "exclude_initial_tool_volume": "bool",
+        "exclude_support_plane_m": "float | None",
+        "exclude_target_xyz_m": "tuple[float, float, float] | None",
+        "held_entity_ids": "tuple[str, ...]",
+        "held_exclusion_radius_m": "float | None",
+        "held_obb": "Any",
+        "held_obb_frame": "str",
+        "max_robot_camera_skew_ns": "int",
+        "min_observed_free_ratio": "float",
+        "proposed_payload_entity_id": "str | None",
+        "ray_free_margin_m": "float",
+        "safety_margin_m": "float",
+        "step_m": "float",
+        "support_plane_z_m": "float | None",
+        "tool_capsule": "Any",
+        "unknown_policy": "str",
+        "waypoints": "tuple[Any, ...]"
+      }
+    },
+    "ToolTipQuery": {
+      "doc": "Near-field pre-grasp tool-tip occupancy check (auto-uses registered effector pose if omitted).",
+      "fields": [
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "tool_center_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...] | None",
+          "name": "camera_ids",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "patch_radius_px",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "surface_tol_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "free_gap_threshold_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "occluder_tol_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_valid_fraction",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "prefer_camera_roles",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "foreground_occupancy_mode",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "jaw_span_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "jaw_axis_world",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "min_foreground_pixels",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "camera_ids": "tuple[str, ...] | None",
+        "foreground_occupancy_mode": "str",
+        "free_gap_threshold_m": "float",
+        "jaw_axis_world": "tuple[float, float, float] | None",
+        "jaw_span_m": "float | None",
+        "min_foreground_pixels": "int",
+        "min_valid_fraction": "float",
+        "occluder_tol_m": "float",
+        "patch_radius_px": "int",
+        "prefer_camera_roles": "tuple[str, ...]",
+        "surface_tol_m": "float",
+        "tool_center_xyz_m": "tuple[float, float, float] | None"
+      }
+    },
+    "TrackConfig": {
+      "doc": "Tracking options for ``SceneWriter.track_step`` (full or sub-step ``fast=True``).",
+      "fields": [
+        {
+          "annotation": "str | None",
+          "name": "clock_id",
+          "required": false
+        },
+        {
+          "annotation": "int | None",
+          "name": "observation_ns",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...] | None",
+          "name": "entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "bool | None",
+          "name": "detect_intruders",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "fast",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "roi_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "stride",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "retain_frames",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "clock_id": "str | None",
+        "detect_intruders": "bool | None",
+        "entity_ids": "tuple[str, ...] | None",
+        "fast": "bool",
+        "observation_ns": "int | None",
+        "retain_frames": "bool",
+        "roi_radius_m": "float",
+        "stride": "int"
+      }
+    },
+    "WholeArmTrajectoryQuery": {
+      "doc": "Whole-arm swept clearance over a sequence of FK world-frame link-capsule frames.\n\n    Notes on interpolation & chord-cutting:\n      - All frames in ``link_capsule_frames`` MUST contain the same non-zero number of\n        capsules ordered consistently along the kinematic chain; mismatched counts fail\n        fast with ``ValueError`` / ``InvalidRequestError``.\n      - Consecutive keyframes are linearly interpolated per capsule endpoint. Because\n        linear endpoint interpolation chord-cuts rotational arcs by ``0.5 * L * (1 - cos(theta/2))``,\n        callers should densify FK keyframes so per-step link rotation stays within\n        ``max_link_rotation_rad`` (default ``0.65`` rad ≈ 37°). Under conservative policy,\n        exceeding this bound fails closed to ``unknown`` rather than fabricating ``clear``.\n      - To sweep a carried object rigidly with the wrist/TCP, supply both ``held_obb``\n        (explicit OBB or entity ID string) and per-frame ``effector_poses_world`` (same\n        length as ``link_capsule_frames``). Registered held entities are auto-excluded\n        from static occupancy when ``auto_exclude_held_lifecycle=True``.",
+      "fields": [
+        {
+          "annotation": "tuple[tuple[Mapping[str, Any], ...], ...]",
+          "name": "link_capsule_frames",
+          "required": true
+        },
+        {
+          "annotation": "Any",
+          "name": "held_obb",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Any, ...] | None",
+          "name": "effector_poses_world",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "held_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "held_exclusion_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "exclude_initial_held_volume",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "held_obb_frame",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "auto_exclude_held_lifecycle",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "max_link_rotation_rad",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "safety_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "step_m",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "unknown_policy",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "min_observed_free_ratio",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "ray_free_margin_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[str, ...]",
+          "name": "exclude_entity_ids",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "exclude_support_plane_m",
+          "required": false
+        },
+        {
+          "annotation": "float | None",
+          "name": "support_plane_z_m",
+          "required": false
+        },
+        {
+          "annotation": "float",
+          "name": "exclude_goal_radius_m",
+          "required": false
+        },
+        {
+          "annotation": "tuple[float, float, float] | None",
+          "name": "exclude_target_xyz_m",
+          "required": false
+        },
+        {
+          "annotation": "int",
+          "name": "max_robot_camera_skew_ns",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...] | None",
+          "name": "depth_self_mask_capsules",
+          "required": false
+        },
+        {
+          "annotation": "tuple[Mapping[str, Any], ...]",
+          "name": "obstacle_capsules_world",
+          "required": false
+        },
+        {
+          "annotation": "bool",
+          "name": "check_sibling_arms",
+          "required": false
+        },
+        {
+          "annotation": "ContactCandidateBinding | None",
+          "name": "contact_candidate",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "auto_exclude_held_lifecycle": "bool",
+        "check_sibling_arms": "bool",
+        "contact_candidate": "ContactCandidateBinding | None",
+        "depth_self_mask_capsules": "tuple[Mapping[str, Any], ...] | None",
+        "effector_poses_world": "tuple[Any, ...] | None",
+        "exclude_entity_ids": "tuple[str, ...]",
+        "exclude_goal_radius_m": "float",
+        "exclude_initial_held_volume": "bool",
+        "exclude_support_plane_m": "float | None",
+        "exclude_target_xyz_m": "tuple[float, float, float] | None",
+        "held_entity_ids": "tuple[str, ...]",
+        "held_exclusion_radius_m": "float",
+        "held_obb": "Any",
+        "held_obb_frame": "str",
+        "link_capsule_frames": "tuple[tuple[Mapping[str, Any], ...], ...]",
+        "max_link_rotation_rad": "float",
+        "max_robot_camera_skew_ns": "int",
+        "min_observed_free_ratio": "float",
+        "obstacle_capsules_world": "tuple[Mapping[str, Any], ...]",
+        "ray_free_margin_m": "float",
+        "safety_margin_m": "float",
+        "step_m": "float",
+        "support_plane_z_m": "float | None",
+        "unknown_policy": "str"
+      }
+    }
+  },
+  "union_variants": {
+    "ClearanceQuery": {
+      "member_kind": "union",
+      "module": "evidencescene.protocol.queries",
+      "variants": [
+        "SweptPathQuery",
+        "CorridorQuery",
+        "ToolTipQuery",
+        "WholeArmTrajectoryQuery",
+        "ContactCandidateBinding"
+      ]
+    },
+    "EntityUpdateSpec": {
+      "member_kind": "union",
+      "module": "evidencescene.protocol.requests",
+      "variants": [
+        "HoldEntity",
+        "ReleaseEntity",
+        "RelocateEntity",
+        "LifecycleUpdate"
+      ]
+    },
+    "PrecisionQuery": {
+      "member_kind": "union",
+      "module": "evidencescene.protocol.queries",
+      "variants": [
+        "ForegroundQuery",
+        "PrecisionFeatureQuery",
+        "MatingAlignmentQuery"
+      ]
+    },
+    "VerificationCheck": {
+      "member_kind": "union",
+      "module": "evidencescene.protocol.queries",
+      "variants": [
+        "ContactCheck",
+        "RelocationCheck",
+        "StabilityCheck",
+        "ContainmentCheck",
+        "GraspRetentionCheck",
+        "SeparationCheck",
+        "LiftEvacuationCheck",
+        "SurfaceContinuityCheck"
+      ]
+    }
+  },
+  "vocabularies": {
+    "ARTICULATION_KINDS": [
+      "auto",
+      "prismatic",
+      "revolute"
+    ],
+    "CLEARANCE_DECISIONS": [
+      "blocked",
+      "clear",
+      "unknown"
+    ],
+    "CLEARANCE_UNKNOWN_CAUSES": [
+      "depth_dropout",
+      "foreground_occlusion",
+      "invalid_contact_candidate_binding",
+      "missing_sibling_robot_geometry",
+      "no_observation",
+      "out_of_camera_fov",
+      "robot_self_occlusion",
+      "robot_state_unsynchronized",
+      "stale_contact_candidate_cursor",
+      "unproven_continuous_clearance"
+    ],
+    "CONTACT_MODES": [
+      "antipodal",
+      "auto",
+      "handle_wrap",
+      "normal_press",
+      "planar_push",
+      "rim_pinch"
+    ],
+    "ENTITY_FOV_STATUSES": [
+      "in_fov",
+      "masked",
+      "occluded",
+      "out_of_fov",
+      "unknown"
+    ],
+    "ENTITY_LIFECYCLE_STATES": [
+      "held_by_effector",
+      "in_fov_verified",
+      "missing_after_revisit",
+      "post_release_settling",
+      "relocated_verified",
+      "remembered_out_of_fov",
+      "unknown"
+    ],
+    "HELD_OBB_FRAMES": [
+      "tool",
+      "world"
+    ],
+    "SCENE_IF_EXISTS": [
+      "attach",
+      "error"
+    ],
+    "UNKNOWN_POLICIES": [
+      "allow_unknown_with_ratio",
+      "conservative"
+    ]
+  },
+  "wire_compatibility": {
+    "negotiation": "fail_closed",
+    "note": "An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a pass; LocalTransport verifies health()['protocol_version'] at construction. A change of physical meaning requires explicit version or capability negotiation even when a signature stays the same.",
+    "protocol_version": "es.service.v2"
+  }
+}

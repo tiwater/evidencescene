@@ -1,0 +1,94 @@
+"""The API reference artifacts must match the installed SDK.
+
+ARCHITECTURE 4.4 requires the reference to be rendered from the spec extracted from the
+same release artifact, the machine-readable spec to be published alongside the page, and
+the rendered entries to be verified against the release spec.
+
+These tests are that verification. They re-run the extraction and compare it with the
+checked-in artifacts, so neither the page nor the spec can drift from the SDK without
+failing here.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import subprocess
+import sys
+
+import pytest
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+SPEC_PATH = REPO_ROOT / "docs" / "api" / "api-spec.json"
+PAGE_PATH = REPO_ROOT / "docs" / "api" / "index.md"
+GENERATOR = REPO_ROOT / "tools" / "build_api_reference.py"
+
+
+def test_generator_reports_artifacts_are_current() -> None:
+    """`--check` must pass: the committed page and spec match a fresh extraction."""
+    proc = subprocess.run(
+        [sys.executable, str(GENERATOR), "--check"],
+        capture_output=True,
+        text=True,
+        cwd=str(REPO_ROOT),
+    )
+    assert proc.returncode == 0, f"{proc.stdout}\n{proc.stderr}"
+
+
+def test_spec_is_present_and_versioned() -> None:
+    assert SPEC_PATH.exists(), "docs/api/api-spec.json is missing"
+    spec = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
+    for key in ("sdk_version", "protocol_version", "spec_schema_version"):
+        assert key in spec, f"spec is missing {key}"
+    assert spec["spec_schema_version"] == 1
+
+
+def test_spec_covers_what_4_4_requires() -> None:
+    """Every field 4.4 names must be present, or the section says why it is not."""
+    spec = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
+    for key in (
+        "wire_compatibility",
+        "errors",
+        "union_variants",
+        "planes",
+        "vocabularies",
+        "specs",
+        "receipts",
+        "nested_payload_fields",
+    ):
+        assert key in spec, f"spec is missing {key}"
+    # member kind and result schema are per-entry
+    any_method = next(iter(spec["planes"].values()))["methods"]
+    assert all(m.get("member_kind") == "method" for m in any_method.values())
+    assert all("result_schema" in r for r in spec["receipts"].values())
+
+
+def test_page_is_rendered_from_the_spec() -> None:
+    """The page must carry the versions and entries the spec declares."""
+    assert PAGE_PATH.exists(), "docs/api/index.md is missing"
+    spec = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
+    page = PAGE_PATH.read_text(encoding="utf-8")
+
+    assert spec["sdk_version"] in page, "page does not show the SDK version"
+    assert spec["protocol_version"] in page, "page does not show the protocol version"
+
+    for plane_name, plane in spec["planes"].items():
+        assert plane_name in page, f"page omits plane {plane_name}"
+        for method_name in plane["methods"]:
+            assert f"`{method_name}`" in page, f"page omits {plane_name}.{method_name}"
+
+    for name in spec["vocabularies"]:
+        assert f"`{name}`" in page, f"page omits vocabulary {name}"
+    for name in spec["errors"]:
+        assert f"`{name}`" in page, f"page omits error {name}"
+    for name in spec["receipts"]:
+        assert f"`{name}`" in page, f"page omits receipt {name}"
+
+
+def test_page_does_not_claim_predicates_it_cannot_back() -> None:
+    """Predicate roles and projections are not in the spec yet; the page must not fake them."""
+    spec = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
+    assert "predicate_roles" not in spec, (
+        "predicate roles are not extracted yet; adding them requires the Claim/Pattern "
+        "declarations to be wired into the extractor"
+    )
