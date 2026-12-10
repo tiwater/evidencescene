@@ -1,0 +1,166 @@
+"""Tests for the rigidly-attached residual widening of the contact envelope.
+
+A candidate certified for entity X excludes only X's own measured surface voxels. When
+perception fragments an object so an unlabelled residual holds most of the surface, no
+grasp can be certified: the residual is not addressable by a policy (entity ids are
+scene-local sequence numbers) and the envelope refuses to cover it.
+
+The widening is deliberately narrow and every decision is disclosed. The criteria were
+calibrated against 476 (parent, residual) contained_in pairs across 23 real scenes, where
+no evidence of a separate object flush inside a labelled entity was found, and where the
+residual owned MORE voxels than its labelled parent in 304 of 476 pairs.
+
+Three boundary cases observed in that data are covered explicitly:
+  - multi-parent residuals (8 cases) must fail closed, not widen for both parents
+  - the absolute 2 cm gap threshold was too tight for large fragments
+  - negative vertical_gap_m (42 pairs, min -0.03167) means interpenetration, which is
+    strong attachment evidence rather than a problem
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from evidencescene.volumetric.terminal_contact_clearance import (
+    MAX_ATTACHED_GAP_M,
+    MIN_ATTACHED_OVERLAP_XY,
+    resolve_attached_residual_ids,
+)
+
+
+def _state(*, residual: bool, label: str | None, z_min: float = 0.90, z_max: float = 1.00):
+    return SimpleNamespace(
+        is_residual=residual,
+        concept_label=label,
+        height=SimpleNamespace(z_min_m=z_min, z_max_m=z_max),
+        voxel_count=100,
+    )
+
+
+def _edge(subject: str, obj: str, *, overlap: float = 0.98, gap: float = 0.005,
+          relation: str = "contained_in", observability: str = "verified"):
+    return SimpleNamespace(
+        subject_id=subject,
+        object_id=obj,
+        relation=relation,
+        confidence=0.98,
+        overlap_xy_ratio=overlap,
+        vertical_gap_m=gap,
+        observability=observability,
+    )
+
+
+def test_flush_unlabelled_residual_is_attached() -> None:
+    states = {
+        "carafe": _state(residual=False, label="glass coffee carafe"),
+        "res_0024": _state(residual=True, label=None),
+    }
+    edges = [_edge("res_0024", "carafe")]
+    attached, rejected = resolve_attached_residual_ids("carafe", edges, states)
+    assert attached == ("res_0024",)
+    assert rejected == ()
+
+
+def test_labelled_child_is_never_widened() -> None:
+    """A separately labelled object inside a container stays an obstacle."""
+    states = {
+        "bowl": _state(residual=False, label="bowl"),
+        "mug": _state(residual=False, label="mug"),
+    }
+    edges = [_edge("mug", "bowl")]
+    attached, rejected = resolve_attached_residual_ids("bowl", edges, states)
+    assert attached == ()
+    assert rejected == ()
+
+
+def test_multi_parent_residual_fails_closed() -> None:
+    """A residual claimed by two labelled parents is ambiguous: do not widen for either."""
+    states = {
+        "coffee": _state(residual=False, label="coffee"),
+        "carafe": _state(residual=False, label="glass coffee carafe"),
+        "obj_6": _state(residual=True, label=None),
+    }
+    edges = [_edge("obj_6", "coffee", overlap=0.77, gap=0.0016),
+             _edge("obj_6", "carafe", overlap=0.77, gap=0.0016)]
+    attached, rejected = resolve_attached_residual_ids("carafe", edges, states)
+    assert attached == (), "ambiguous multi-parent residual must not be widened"
+    reasons = {r["reason"] for r in rejected}
+    assert "ambiguous_parent" in reasons
+    assert any(r.get("candidate_parents") for r in rejected), "the ambiguity must be disclosed"
+
+
+def test_negative_gap_interpenetration_is_attachment_evidence() -> None:
+    """A negative vertical gap means the residual extends below the parent floor."""
+    states = {
+        "carafe": _state(residual=False, label="glass coffee carafe"),
+        "res_1": _state(residual=True, label=None),
+    }
+    edges = [_edge("res_1", "carafe", gap=-0.03167)]
+    attached, _ = resolve_attached_residual_ids("carafe", edges, states)
+    assert attached == ("res_1",), "interpenetration is strong attachment evidence"
+
+
+def test_large_fragment_beyond_absolute_gap_but_vertically_co_extensive() -> None:
+    """A fragment 3.7 cm off with 1.0 overlap and a large voxel count must still attach.
+
+    The absolute 2 cm threshold alone was too tight for this observed case; the relative
+    vertical-overlap criterion is what admits it.
+    """
+    states = {
+        "carafe": _state(residual=False, label="glass coffee carafe", z_min=0.914, z_max=1.014),
+        "res_0025": _state(residual=True, label=None, z_min=0.900, z_max=1.020),
+    }
+    edges = [_edge("res_0025", "carafe", overlap=1.0, gap=0.037)]
+    attached, rejected = resolve_attached_residual_ids("carafe", edges, states)
+    assert attached == ("res_0025",), f"rejected: {rejected}"
+
+
+def test_low_xy_overlap_is_rejected() -> None:
+    states = {
+        "carafe": _state(residual=False, label="glass coffee carafe"),
+        "res_1": _state(residual=True, label=None),
+    }
+    edges = [_edge("res_1", "carafe", overlap=MIN_ATTACHED_OVERLAP_XY - 0.1)]
+    attached, rejected = resolve_attached_residual_ids("carafe", edges, states)
+    assert attached == ()
+    assert any(r["reason"] == "insufficient_xy_overlap" for r in rejected)
+
+
+def test_unverified_edge_fails_closed() -> None:
+    states = {
+        "carafe": _state(residual=False, label="glass coffee carafe"),
+        "res_1": _state(residual=True, label=None),
+    }
+    edges = [_edge("res_1", "carafe", observability="unknown")]
+    attached, rejected = resolve_attached_residual_ids("carafe", edges, states)
+    assert attached == ()
+    assert any(r["reason"] == "edge_not_verified" for r in rejected)
+
+
+def test_separated_residual_is_rejected() -> None:
+    """A residual far above the parent with no vertical overlap must not attach."""
+    states = {
+        "carafe": _state(residual=False, label="glass coffee carafe", z_min=0.90, z_max=0.95),
+        "res_1": _state(residual=True, label=None, z_min=1.20, z_max=1.30),
+    }
+    edges = [_edge("res_1", "carafe", gap=0.25)]
+    attached, rejected = resolve_attached_residual_ids("carafe", edges, states)
+    assert attached == ()
+    assert any(r["reason"] == "not_vertically_co_extensive" for r in rejected)
+
+
+def test_no_edges_or_no_states_is_empty() -> None:
+    assert resolve_attached_residual_ids("x", None, {"x": _state(residual=False, label="x")}) == ((), ())
+    assert resolve_attached_residual_ids("x", [], None) == ((), ())
+
+
+def test_other_relation_types_are_ignored() -> None:
+    states = {
+        "carafe": _state(residual=False, label="glass coffee carafe"),
+        "res_1": _state(residual=True, label=None),
+    }
+    for rel in ("supported_by", "adjacent_contact", "part_of"):
+        attached, _ = resolve_attached_residual_ids("carafe", [_edge("res_1", "carafe", relation=rel)], states)
+        assert attached == (), f"relation {rel!r} must not widen the envelope"

@@ -509,6 +509,136 @@ def entities_explicitly_linked(
     )
 
 
+
+# ----------------------------------------------------------------------------------
+# Rigidly-attached residual widening
+# ----------------------------------------------------------------------------------
+# A candidate certified for entity X excludes only X's own measured surface voxels. When
+# perception fragments an object so that an UNLABELLED RESIDUAL holds most of the surface
+# (e.g. a carafe whose handle is an anonymous residual), no grasp can ever be certified:
+# the residual is not addressable by a policy (entity ids are scene-local sequence
+# numbers) and the envelope refuses to cover it.
+#
+# Widening is deliberately narrow. It requires ALL of:
+#   1. the child is an unlabelled residual (is_residual, no concept_label)
+#   2. it has EXACTLY ONE labelled parent via contained_in -- multi-parent is ambiguous
+#      and fails closed
+#   3. overlap_xy_ratio >= MIN_ATTACHED_OVERLAP_XY
+#   4. vertically co-extensive: z-ranges overlap by >= MIN_ATTACHED_Z_OVERLAP_FRAC of the
+#      child's height, OR the recorded gap is flush/interpenetrating (<= MAX_ATTACHED_GAP_M,
+#      which includes NEGATIVE gaps -- interpenetration is strong attachment evidence)
+#   5. the edge is observability == "verified"
+#
+# A separately LABELLED entity inside a container is never widened: it is a different
+# object and must stay an obstacle.
+#
+# Every decision, accepted or rejected, is disclosed in `excluded_contact_region`.
+
+MIN_ATTACHED_OVERLAP_XY = 0.90
+MAX_ATTACHED_GAP_M = 0.02
+MIN_ATTACHED_Z_OVERLAP_FRAC = 0.50
+
+
+def resolve_attached_residual_ids(
+    entity_id: str,
+    relation_edges: Sequence[Any] | None,
+    entity_states_3d: Mapping[str, Any] | None,
+) -> tuple[tuple[str, ...], tuple[dict[str, Any], ...]]:
+    """Return ``(attached_ids, rejected)`` for unlabelled residuals rigidly attached to ``entity_id``."""
+    if not relation_edges or not entity_states_3d:
+        return (), ()
+
+    def _state(eid: str) -> Any:
+        return entity_states_3d.get(eid)
+
+    def _is_unlabelled_residual(st: Any) -> bool:
+        if st is None:
+            return False
+        if not bool(getattr(st, "is_residual", False)):
+            return False
+        return not str(getattr(st, "concept_label", "") or "").strip()
+
+    def _is_labelled(st: Any) -> bool:
+        return st is not None and bool(str(getattr(st, "concept_label", "") or "").strip())
+
+    # children of `entity_id` via contained_in, plus every parent each child has
+    parents_by_child: dict[str, list[str]] = {}
+    for edge in relation_edges:
+        rel = str(getattr(edge, "relation", ""))
+        if rel != "contained_in":
+            continue
+        subj = str(getattr(edge, "subject_id", ""))
+        obj = str(getattr(edge, "object_id", ""))
+        if not subj or not obj:
+            continue
+        parents_by_child.setdefault(subj, []).append(obj)
+
+    attached: list[str] = []
+    rejected: list[dict[str, Any]] = []
+    for child, parents in sorted(parents_by_child.items()):
+        if entity_id not in parents:
+            continue
+        cst = _state(child)
+        if not _is_unlabelled_residual(cst):
+            continue
+        labelled_parents = [pp for pp in parents if _is_labelled(_state(pp))]
+        if len(labelled_parents) != 1:
+            rejected.append(
+                {
+                    "entity_id": child,
+                    "reason": "ambiguous_parent",
+                    "candidate_parents": sorted(labelled_parents),
+                }
+            )
+            continue
+        parent = labelled_parents[0]
+        if parent != entity_id:
+            rejected.append({"entity_id": child, "reason": "labelled_parent_is_not_bound_entity", "parent": parent})
+            continue
+
+        edge = next(
+            (
+                e
+                for e in relation_edges
+                if str(getattr(e, "relation", "")) == "contained_in"
+                and str(getattr(e, "subject_id", "")) == child
+                and str(getattr(e, "object_id", "")) == parent
+            ),
+            None,
+        )
+        if edge is None:
+            rejected.append({"entity_id": child, "reason": "edge_not_found"})
+            continue
+        if str(getattr(edge, "observability", "")) != "verified":
+            rejected.append({"entity_id": child, "reason": "edge_not_verified"})
+            continue
+
+        ov = float(getattr(edge, "overlap_xy_ratio", 0.0) or 0.0)
+        gap = float(getattr(edge, "vertical_gap_m", 0.0) or 0.0)
+        if ov < MIN_ATTACHED_OVERLAP_XY:
+            rejected.append({"entity_id": child, "reason": "insufficient_xy_overlap", "overlap_xy_ratio": ov})
+            continue
+
+        pst = _state(parent)
+        z_ok = gap <= MAX_ATTACHED_GAP_M  # includes negative gap == interpenetration
+        if not z_ok:
+            ch = getattr(cst, "height", None)
+            ph = getattr(pst, "height", None)
+            if ch is not None and ph is not None:
+                c_lo, c_hi = float(ch.z_min_m), float(ch.z_max_m)
+                p_lo, p_hi = float(ph.z_min_m), float(ph.z_max_m)
+                c_h = max(1e-9, c_hi - c_lo)
+                inter = max(0.0, min(c_hi, p_hi) - max(c_lo, p_lo))
+                z_ok = (inter / c_h) >= MIN_ATTACHED_Z_OVERLAP_FRAC
+        if not z_ok:
+            rejected.append({"entity_id": child, "reason": "not_vertically_co_extensive", "vertical_gap_m": gap})
+            continue
+
+        attached.append(child)
+
+    return tuple(sorted(attached)), tuple(rejected)
+
+
 def resolve_linked_voxel_owner(
     entity_id: str,
     entity_voxel_keys: Mapping[str, np.ndarray] | None,
@@ -556,9 +686,18 @@ def resolve_target_owned_voxels_and_points(
     n_occ = len(occ_xyz)
     in_target_owned = np.zeros((n_occ,), dtype=bool)
     ek_field = entity_voxel_keys.get(entity_id) if entity_voxel_keys is not None else None
+    attached_key_chunks = [
+        np.asarray(v_k, dtype=np.int64)
+        for k_eid, v_k in (entity_voxel_keys or {}).items()
+        if str(k_eid) != entity_id and v_k is not None and len(v_k) > 0
+    ]
     ek_cand = cand_record.get("reconstructed_target_voxel_keys")
     if ek_field is not None and len(ek_field) > 0 and len(occ_keys_raw) == n_occ and n_occ > 0:
         in_target_owned = np.isin(occ_keys_raw, np.asarray(ek_field, dtype=np.int64)) & (~in_ex_base)
+        if attached_key_chunks:
+            in_target_owned |= np.isin(
+                occ_keys_raw, np.unique(np.concatenate(attached_key_chunks))
+            ) & (~in_ex_base)
     elif ek_cand is not None and len(ek_cand) > 0 and len(occ_keys_raw) == n_occ and n_occ > 0:
         other_keys_chunks = [
             np.asarray(v_k, dtype=np.int64)
@@ -924,6 +1063,7 @@ def dispatch_candidate_bound_terminal_clearance(
     occ_xyz_raw: np.ndarray,
     in_ex_non_target: np.ndarray,
     entity_states_3d: Mapping[str, ObjectState3D] | None,
+    relation_edges: Sequence[Any] | None = None,
     entity_voxel_keys: Mapping[str, np.ndarray] | None,
     entity_surface_pts: Mapping[str, np.ndarray] | None,
     safety_margin_m: float,
@@ -1211,17 +1351,29 @@ def dispatch_candidate_bound_terminal_clearance(
     # 2. Candidate-bound open-gripper evaluation on terminal poses [p_term_start, p_tot)
     excl_region_dict: dict[str, Any] | None = None
     excluded_contact_voxels = 0
+    attached_ids: tuple[str, ...] = ()
+    attached_rejected: tuple[dict[str, Any], ...] = ()
     contact_surface_cleared_probes = 0
     voxel_owner = ""
 
     if binding_error is None and envelope is not None and p_term_start is not None and isinstance(cand_record, Mapping):
         voxel_owner = resolve_linked_voxel_owner(envelope.entity_id, entity_voxel_keys, entity_states_3d)
+        attached_ids, attached_rejected = resolve_attached_residual_ids(
+            envelope.entity_id, relation_edges, entity_states_3d
+        )
+        widened_keys = entity_voxel_keys
+        if attached_ids and entity_voxel_keys:
+            widened_keys = dict(entity_voxel_keys)
+            for a_id in attached_ids:
+                a_keys = entity_voxel_keys.get(a_id)
+                if a_keys is not None and len(a_keys) > 0:
+                    widened_keys[a_id] = a_keys
         in_target_owned, target_surface_pts_w, pts_unquantized = resolve_target_owned_voxels_and_points(
             entity_id=voxel_owner,
             occ_keys_raw=occ_keys_raw,
             occ_xyz=occ_xyz_raw,
             in_ex_base=in_ex_non_target,
-            entity_voxel_keys=entity_voxel_keys,
+            entity_voxel_keys=widened_keys,
             entity_surface_pts=entity_surface_pts,
             cand_record=cand_record,
             voxel_size_m=voxel_size_m,
@@ -1292,9 +1444,15 @@ def dispatch_candidate_bound_terminal_clearance(
             excl_region_dict = envelope.to_excluded_region_dict(0)
             excl_region_dict["binding_error"] = binding_error
             excl_region_dict["exclusion_resolved"] = False
+            excl_region_dict["attached_entity_ids"] = list(attached_ids)
+            if attached_rejected:
+                excl_region_dict["rejected_attachment_candidates"] = [dict(r) for r in attached_rejected]
         else:
             excl_region_dict = envelope.to_excluded_region_dict(excluded_contact_voxels)
             excl_region_dict["exclusion_resolved"] = True
+            excl_region_dict["attached_entity_ids"] = list(attached_ids)
+            if attached_rejected:
+                excl_region_dict["rejected_attachment_candidates"] = [dict(r) for r in attached_rejected]
             if voxel_owner and voxel_owner != envelope.entity_id:
                 excl_region_dict["voxel_owner_entity_id"] = voxel_owner
                 excl_region_dict["alias_entity_ids"] = [voxel_owner]
