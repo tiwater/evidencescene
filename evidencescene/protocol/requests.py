@@ -32,6 +32,28 @@ CONTACT_MODES: frozenset[str] = frozenset(
         "planar_push",
     }
 )
+# Closed vocabularies for spec enum fields. Each is exported so a code generator can
+# discover the legal values instead of guessing them, and each is enforced at spec
+# CONSTRUCTION time so an invalid value fails where it is written, not at the call.
+ARTICULATION_KINDS: frozenset[str] = frozenset({"auto", "revolute", "prismatic"})
+SCENE_IF_EXISTS: frozenset[str] = frozenset({"attach", "error"})
+# Entity lifecycle vocabularies. They live in Layer 0 so a spec can reject an invalid
+# value where it is written, rather than at the store. `spatial_state.records` imports
+# these instead of defining its own, so there is exactly one source of truth.
+ENTITY_LIFECYCLE_STATES: frozenset[str] = frozenset(
+    {
+        "in_fov_verified",
+        "remembered_out_of_fov",
+        "held_by_effector",
+        "post_release_settling",
+        "relocated_verified",
+        "missing_after_revisit",
+        "unknown",
+    }
+)
+ENTITY_FOV_STATUSES: frozenset[str] = frozenset(
+    {"in_fov", "out_of_fov", "occluded", "masked", "unknown"}
+)
 
 
 def _req_finite(name: str, val: Any) -> float:
@@ -477,6 +499,16 @@ class LifecycleUpdate:
     cause: str = "observation"
 
     def __post_init__(self) -> None:
+        if str(self.state) not in ENTITY_LIFECYCLE_STATES:
+            raise ValueError(
+                f"LifecycleUpdate.state must be one of {sorted(ENTITY_LIFECYCLE_STATES)}, "
+                f"got {self.state!r}"
+            )
+        if str(self.fov_status) not in ENTITY_FOV_STATUSES:
+            raise ValueError(
+                f"LifecycleUpdate.fov_status must be one of {sorted(ENTITY_FOV_STATUSES)}, "
+                f"got {self.fov_status!r}"
+            )
         if self.world_xyz_m is not None:
             object.__setattr__(self, "world_xyz_m", _opt_xyz(self.world_xyz_m))
         if self.station_xyyaw is not None:
@@ -1125,6 +1157,11 @@ class ContactProposalParams:
     mask_hints: tuple[Any, ...] = ()
 
     def __post_init__(self) -> None:
+        if str(self.contact_mode) not in CONTACT_MODES:
+            raise ValueError(
+                f"ContactProposalParams.contact_mode must be one of {sorted(CONTACT_MODES)}, "
+                f"got {self.contact_mode!r}"
+            )
         if self.seed_world_xyz_m is not None:
             object.__setattr__(self, "seed_world_xyz_m", _opt_xyz(self.seed_world_xyz_m))
         if self.push_target_xy_m is not None:
@@ -1211,6 +1248,11 @@ class ArticulationQueryParams:
     robot_id: str = "default"
 
     def __post_init__(self) -> None:
+        if str(self.kind) not in ARTICULATION_KINDS:
+            raise ValueError(
+                f"ArticulationQueryParams.kind must be one of {sorted(ARTICULATION_KINDS)}, "
+                f"got {self.kind!r}"
+            )
         if self.hinge_xyz_m is not None:
             object.__setattr__(self, "hinge_xyz_m", _opt_xyz(self.hinge_xyz_m))
         if self.axis_xyz is not None:
@@ -1273,6 +1315,13 @@ class SceneOpenParams:
     max_retained_rgbd_window_ns: int | None = None
     max_pinned_cursors: int | None = None
 
+    def __post_init__(self) -> None:
+        if str(self.if_exists) not in SCENE_IF_EXISTS:
+            raise ValueError(
+                f"SceneOpenParams.if_exists must be one of {sorted(SCENE_IF_EXISTS)}, "
+                f"got {self.if_exists!r}"
+            )
+
     def to_payload(self) -> dict[str, Any]:
         return {
             "frame_id": str(self.frame_id),
@@ -1305,7 +1354,11 @@ class SceneOpenParams:
 
 
 __all__ = [
+    "ARTICULATION_KINDS",
+    "ENTITY_FOV_STATUSES",
+    "ENTITY_LIFECYCLE_STATES",
     "ArticulationQueryParams",
+    "SCENE_IF_EXISTS",
     "SceneOpenParams",
     "ContactProposalParams",
     "CONTACT_MODES",

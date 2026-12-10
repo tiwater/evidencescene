@@ -30,6 +30,7 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "SceneQueries": ("evidencescene.client.scene_client", "SceneQueries"),
     "SceneViewer": ("evidencescene.client.scene_client", "SceneViewer"),
     "SceneWatcher": ("evidencescene.client.scene_client", "SceneWatcher"),
+    "describe_surface": ("evidencescene.describe", "describe_surface"),
     # Layer-0 protocol types, constants & errors
     "PROTOCOL_VERSION": ("evidencescene.protocol.types", "PROTOCOL_VERSION"),
     "CONTACT_MODES": ("evidencescene.protocol.requests", "CONTACT_MODES"),

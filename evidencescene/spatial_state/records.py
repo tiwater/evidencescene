@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from evidencescene.protocol.requests import (
+    ENTITY_FOV_STATUSES as _L0_ENTITY_FOV_STATUSES,
+    ENTITY_LIFECYCLE_STATES as _L0_ENTITY_LIFECYCLE_STATES,
+)
+
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -695,27 +700,9 @@ class SelectedSurfaceTarget:
     scene_point_m: tuple[float, float, float] | None
 
 
-ENTITY_LIFECYCLE_STATES = frozenset(
-    {
-        "in_fov_verified",
-        "remembered_out_of_fov",
-        "held_by_effector",
-        "post_release_settling",
-        "relocated_verified",
-        "missing_after_revisit",
-        "unknown",
-    }
-)
+ENTITY_LIFECYCLE_STATES = _L0_ENTITY_LIFECYCLE_STATES
 
-ENTITY_FOV_STATUSES = frozenset(
-    {
-        "in_fov",
-        "out_of_fov",
-        "occluded",
-        "masked",
-        "unknown",
-    }
-)
+ENTITY_FOV_STATUSES = _L0_ENTITY_FOV_STATUSES
 
 
 class _FrozenList(tuple):

@@ -1852,8 +1852,12 @@ def test_v48_es_e1p_contact_mode_validation_constraints_and_all_synthesizers() -
         ys_b, xs_b = np.nonzero(m_bowl["bowl"])
         sc_bowl.writer.bind_entity("green_bowl", camera_id="head", pixel_uv=(int(np.median(xs_b)), int(np.median(ys_b))))
 
-        with pytest.raises(InvalidRequestError, match="Unsupported contact_mode"):
-            sc_bowl.queries.propose_contacts("green_bowl", ContactProposalParams(contact_mode="pour"))
+        # An invalid contact_mode is now rejected at SPEC CONSTRUCTION, so a generated
+        # script fails where the mistake is written rather than at the call. The client
+        # keeps its own guard for payloads that bypass the spec (raw HTTP), but it is no
+        # longer reachable through the typed SDK.
+        with pytest.raises(ValueError, match="contact_mode must be one of"):
+            ContactProposalParams(contact_mode="pour")
 
         for mode in ("auto", "rim_pinch"):
             ver = sc_bowl.queries.propose_contacts("green_bowl", ContactProposalParams(contact_mode=mode, gripper_override=GripperSpec(max_jaw_width_m=0.080)))
