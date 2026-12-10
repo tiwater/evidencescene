@@ -140,6 +140,8 @@ ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
         # generic helpers that accept any JSON-ish object by contract
         ("protocol/types.py", "freeze_mappings.obj"),
         ("protocol/types.py", "json_sanitize.obj"),
+        ("protocol/types.py", "to_wire_dict.obj"),
+        ("protocol/types.py", "wire_fields.obj"),
         # ContactProposalParams: gripper/reach overrides and OBB accept several shapes
         ("protocol/requests.py", "ContactProposalParams.gripper_override"),
         ("protocol/requests.py", "ContactProposalParams.reach_override"),
@@ -409,9 +411,12 @@ def main(argv: list[str] | None = None) -> int:
                             errors.append(
                                 f"[layer] {rel}:{lineno} `primitives` must not import higher layer `{tgt_pkg}`"
                             )
-                        elif src_pkg == "volumetric" and tgt_pkg != "primitives":
+                        elif src_pkg == "volumetric" and tgt_pkg not in ("primitives", "protocol"):
+                            # `protocol` is Layer 0, i.e. BELOW volumetric: a downward
+                            # dependency, needed to emit the canonical wire envelope.
                             errors.append(
-                                f"[layer] {rel}:{lineno} `volumetric` must only import `primitives`, not `{tgt_pkg}`"
+                                f"[layer] {rel}:{lineno} `volumetric` must only import `primitives` "
+                                f"or Layer-0 `protocol`, not `{tgt_pkg}`"
                             )
                     elif src_sub is not None and len(parts) >= 3:
                         tgt_sub = parts[2]

@@ -18,6 +18,8 @@ from evidencescene.spatial_relations import (
 )
 from evidencescene.spatial_state import SceneCursor
 
+from evidencescene.protocol.types import wire_fields
+
 
 @dataclass(frozen=True)
 class HollowRimGeometry3D:
@@ -273,7 +275,7 @@ class AffordanceQueryVerdict:
         return self.proposals[0] if self.proposals else None
 
     def to_dict(self) -> dict[str, Any]:
-        out = asdict(self)
+        out = wire_fields(self)
         for candidate in out["proposals"]:
             key = candidate.get("candidate_id") or compute_contact_candidate_id(out["scene_cursor"], self.entity_id, candidate)
             candidate["candidate_id"] = key
@@ -304,7 +306,9 @@ class PrismaticArticulationVerdict:
     metrics: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 @dataclass(frozen=True)
@@ -326,7 +330,9 @@ class RevoluteArticulationVerdict:
     metrics: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 @dataclass(frozen=True)

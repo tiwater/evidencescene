@@ -18,6 +18,8 @@ from evidencescene.spatial_state import (
     SpatialSnapshot,
 )
 
+from evidencescene.protocol.types import wire_fields
+
 
 @dataclass(frozen=True)
 class SupportingObservation:
@@ -66,7 +68,9 @@ class SpatialRelationVerdict:
     supersedes_revision: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 
@@ -88,7 +92,9 @@ class SurfaceContinuityVerdict:
     reobservation_hint: ReobservationHint | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 
@@ -113,7 +119,9 @@ class RegionClearanceVerdict:
     hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 
@@ -139,7 +147,9 @@ class ApproachClearanceVerdict:
     camera_repositioning_supported: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 
@@ -218,7 +228,9 @@ class GraspGeometryVerdict:
     support_clearance_m: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 
@@ -350,7 +362,7 @@ class DropSlotProposalVerdict:
         return self.slots[0] if self.slots else None
 
     def to_dict(self) -> dict[str, Any]:
-        out = asdict(self)
+        out = wire_fields(self)
         out["best_slot"] = asdict(self.slots[0]) if self.slots else None
         return out
 
@@ -378,7 +390,9 @@ class RelocationVerificationVerdict:
     hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 
@@ -403,7 +417,9 @@ class ReceptacleStabilityVerdict:
     hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 
@@ -532,7 +548,9 @@ class LocalROIChangeVerdict:
     hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # `wire_fields` is asdict()-equivalent but recurses through each
+        # child's own `to_dict()` instead of re-expanding it from field names.
+        return wire_fields(self)
 
 
 

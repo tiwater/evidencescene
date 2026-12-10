@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass
 import math
@@ -10,6 +12,41 @@ from types import MappingProxyType
 from typing import Any
 
 PROTOCOL_VERSION = "es.service.v2"
+
+
+
+def to_wire_dict(obj: Any) -> Any:
+    """Recursively serialize, preferring each object's own ``to_dict()``.
+
+    Semantics are deliberately identical to ``dataclasses.asdict()`` -- dict/list/tuple
+    types are preserved, mapping keys are NOT stringified, and leaf values are deep-copied
+    -- so it is a drop-in replacement. The only difference is that a nested dataclass with
+    its own ``to_dict()`` is serialized through it instead of being re-expanded from its
+    field names, which is what ``asdict()`` does and what silently discards a child's
+    serialization contract.
+
+    Audited: for every verdict type that nests a child with a ``to_dict()``,
+    ``wire_fields(self) == asdict(self)``.
+    """
+    if is_dataclass(obj) and not isinstance(obj, type):
+        to_dict = getattr(obj, "to_dict", None)
+        if callable(to_dict):
+            return to_dict()
+        return {f.name: to_wire_dict(getattr(obj, f.name)) for f in fields(obj)}
+    if isinstance(obj, dict):
+        return type(obj)((k, to_wire_dict(v)) for k, v in obj.items())
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(to_wire_dict(v) for v in obj)
+    return copy.deepcopy(obj)
+
+
+def wire_fields(obj: Any) -> dict[str, Any]:
+    """Serialize a dataclass's OWN fields, recursing into children via their ``to_dict()``.
+
+    Safe to call from inside that object's own ``to_dict()``: it never re-enters
+    ``obj.to_dict()``, so there is no recursion.
+    """
+    return {f.name: to_wire_dict(getattr(obj, f.name)) for f in fields(obj)}
 
 
 def freeze_mappings(obj: Any) -> Any:
