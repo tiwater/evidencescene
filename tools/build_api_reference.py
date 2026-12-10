@@ -44,6 +44,37 @@ def build_spec() -> dict:
     return spec
 
 
+
+def _render_signature(name: str, m: dict[str, Any]) -> str:
+    """A usable signature: types, defaults, and the keyword-only separator."""
+    if m.get("member_kind") == "property":
+        return f"{name}: {m.get('returns', '?')}"
+    parts: list[str] = []
+    seen_kwonly = False
+    for p in m["params"]:
+        kind = p.get("kind", "POSITIONAL_OR_KEYWORD")
+        if kind == "KEYWORD_ONLY" and not seen_kwonly:
+            parts.append("*")
+            seen_kwonly = True
+        if kind == "VAR_POSITIONAL":
+            parts.append("*")
+        ann = p.get("annotation", "?")
+        seg = f"{p['name']}: {ann}"
+        if not p["required"]:
+            default = p.get("default")
+            seg += f" = {default}" if default is not None else " = None"
+        parts.append(seg)
+    inner = ", ".join(parts)
+    return f"{name}({inner}) -> {m.get('returns', '?')}"
+
+
+def _render_fields(fields: list[dict[str, Any]]) -> list[str]:
+    out = ["| Field | Type | Required |", "|---|---|---|"]
+    for f in fields:
+        req = "yes" if f.get("required") else "no"
+        out.append(f"| `{f['name']}` | `{f['annotation']}` | {req} |")
+    return out
+
 def render_page(spec: dict) -> str:
     out: list[str] = []
     w = out.append
@@ -108,33 +139,29 @@ def render_page(spec: dict) -> str:
         plane = spec["planes"][plane_name]
         w(f"### `{plane_name}` — `{plane['class']}`")
         w("")
-        w("| Method | Returns | Parameters |")
-        w("|---|---|---|")
         for mname in sorted(plane["methods"]):
             m = plane["methods"][mname]
-            params = ", ".join(
-                f"`{p['name']}`" + ("" if p["required"] else "=?") for p in m["params"]
-            ) or "—"
-            w(f"| `{mname}` | `{m['returns']}` | {params} |")
+            w(f"- `{_render_signature(mname, m)}`  _{m.get('member_kind', 'method')}_")
+            doc = (m.get("doc") or "").strip()
+            if doc:
+                first = doc.splitlines()[0].strip()
+                w(f"  - {first}")
         w("")
 
-    w("## Specs")
-    w("")
-    w("| Spec | Fields |")
-    w("|---|---|")
-    for name in sorted(spec.get("specs", {})):
-        fields = ", ".join(f"`{f}`" for f in spec["specs"][name]["fields"]) or "—"
-        w(f"| `{name}` | {fields} |")
-    w("")
-
-    w("## Receipts")
-    w("")
-    w("| Receipt | Fields |")
-    w("|---|---|")
-    for name in sorted(spec.get("receipts", {})):
-        fields = ", ".join(f"`{f}`" for f in spec["receipts"][name]["fields"]) or "—"
-        w(f"| `{name}` | {fields} |")
-    w("")
+    for section, key in (("Specs", "specs"), ("Receipts", "receipts")):
+        w(f"## {section}")
+        w("")
+        for name in sorted(spec.get(key, {})):
+            entry = spec[key][name]
+            w(f"### `{name}`")
+            w("")
+            doc = (entry.get("doc") or "").strip()
+            if doc:
+                w(doc.splitlines()[0].strip())
+                w("")
+            for line in _render_fields(entry["fields"]):
+                w(line)
+            w("")
 
     nested = spec.get("nested_payload_fields", {})
     if nested:

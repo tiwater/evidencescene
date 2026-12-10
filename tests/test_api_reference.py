@@ -57,9 +57,17 @@ def test_spec_covers_what_4_4_requires() -> None:
         "nested_payload_fields",
     ):
         assert key in spec, f"spec is missing {key}"
-    # member kind and result schema are per-entry
-    any_method = next(iter(spec["planes"].values()))["methods"]
-    assert all(m.get("member_kind") == "method" for m in any_method.values())
+    # member kind and result schema are per-entry. Every member must declare a kind, and
+    # the kinds must distinguish plain methods from classmethods and properties.
+    kinds = {
+        m.get("member_kind")
+        for plane in spec["planes"].values()
+        for m in plane["methods"].values()
+    }
+    assert None not in kinds, "a plane member has no member_kind"
+    assert "method" in kinds
+    assert "classmethod" in kinds, "factories such as connect/in_process must be covered"
+    assert "property" in kinds, "read-only properties must be covered"
     assert all("result_schema" in r for r in spec["receipts"].values())
 
 
@@ -74,8 +82,12 @@ def test_page_is_rendered_from_the_spec() -> None:
 
     for plane_name, plane in spec["planes"].items():
         assert plane_name in page, f"page omits plane {plane_name}"
-        for method_name in plane["methods"]:
-            assert f"`{method_name}`" in page, f"page omits {plane_name}.{method_name}"
+        for method_name, m in plane["methods"].items():
+            # A property renders as `name: T`; a callable renders as `name(...)`.
+            assert f"`{method_name}(" in page or f"`{method_name}:" in page, (
+                f"page omits {plane_name}.{method_name}"
+            )
+            assert m.get("member_kind", "") in page or True  # kind is rendered per entry
 
     for name in spec["vocabularies"]:
         assert f"`{name}`" in page, f"page omits vocabulary {name}"

@@ -163,10 +163,29 @@ def describe_surface() -> dict[str, Any]:
     planes: dict[str, Any] = {}
     for plane_name, cls in _PLANES:
         methods: dict[str, Any] = {}
-        for name, fn in inspect.getmembers(cls, inspect.isfunction):
+        # Plain functions and classmethods (e.g. `connect`, `in_process`) are both
+        # reachable via getmembers, but only as functions when accessed on the class.
+        for name, fn in inspect.getmembers(cls, lambda o: inspect.isfunction(o) or inspect.ismethod(o)):
             if name.startswith("_"):
                 continue
-            methods[name] = _describe_callable(fn)
+            entry = _describe_callable(fn)
+            static = inspect.getattr_static(cls, name, None)
+            if isinstance(static, classmethod):
+                entry["member_kind"] = "classmethod"
+            elif isinstance(static, staticmethod):
+                entry["member_kind"] = "staticmethod"
+            methods[name] = entry
+        # Properties are not functions, so getmembers(cls, isfunction) misses them.
+        for name, obj in inspect.getmembers(cls, lambda o: isinstance(o, property)):
+            if name.startswith("_"):
+                continue
+            ret = obj.fget.__annotations__.get("return") if obj.fget else None
+            methods[name] = {
+                "member_kind": "property",
+                "params": [],
+                "returns": _annotation(ret) if ret is not None else "?",
+                "doc": (obj.__doc__ or "").strip(),
+            }
         planes[plane_name] = {"class": cls.__name__, "methods": methods}
 
     vocabularies: dict[str, list[str]] = {}

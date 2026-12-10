@@ -180,6 +180,34 @@
           "params": [],
           "returns": "None"
         },
+        "connect": {
+          "doc": "Connect to a running EvidenceScene daemon via ``http://host:port`` or ``unix:///path.sock``.",
+          "member_kind": "classmethod",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "url",
+              "required": true
+            },
+            {
+              "annotation": "float",
+              "default": "30.0",
+              "kind": "KEYWORD_ONLY",
+              "name": "timeout_s",
+              "required": false
+            },
+            {
+              "annotation": "bool | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "use_shm",
+              "required": false
+            }
+          ],
+          "returns": "SceneClient"
+        },
         "get_scene": {
           "doc": "",
           "member_kind": "method",
@@ -199,6 +227,26 @@
           "member_kind": "method",
           "params": [],
           "returns": "ServiceHealth"
+        },
+        "in_process": {
+          "doc": "Attach directly to an in-process ``SceneService`` with zero-copy RGB-D ingestion.",
+          "member_kind": "classmethod",
+          "params": [
+            {
+              "annotation": "LocalServiceDispatch",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "service",
+              "required": true
+            }
+          ],
+          "returns": "SceneClient"
+        },
+        "is_local": {
+          "doc": "",
+          "member_kind": "property",
+          "params": [],
+          "returns": "bool"
         },
         "list_scenes": {
           "doc": "",
@@ -251,6 +299,12 @@
           "member_kind": "method",
           "params": [],
           "returns": "WriteReceipt"
+        },
+        "cursor": {
+          "doc": "",
+          "member_kind": "property",
+          "params": [],
+          "returns": "SceneCursor"
         },
         "info": {
           "doc": "",
@@ -319,6 +373,12 @@
             }
           ],
           "returns": "WriteReceipt"
+        },
+        "scene_id": {
+          "doc": "",
+          "member_kind": "property",
+          "params": [],
+          "returns": "str"
         },
         "unpin_cursor": {
           "doc": "Release a previously pinned milestone cursor.",
