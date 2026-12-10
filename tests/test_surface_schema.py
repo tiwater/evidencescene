@@ -138,7 +138,14 @@ def test_surface_description_matches_the_real_methods() -> None:
         ("watcher", _client.SceneWatcher), ("client", _client.SceneClient),
     ):
         described = set(surface["planes"][plane_name]["methods"])
-        real = {n for n, _ in inspect.getmembers(cls, inspect.isfunction) if not n.startswith("_")}
+        # Plain methods, classmethods (bound methods on the class) and properties all
+        # belong to the described surface; isfunction alone misses the last two.
+        real = {
+            n
+            for n, o in inspect.getmembers(cls)
+            if not n.startswith("_")
+            and (inspect.isfunction(o) or inspect.ismethod(o) or isinstance(o, property))
+        }
         assert described == real, f"{plane_name}: described {described ^ real} drift"
 
 
