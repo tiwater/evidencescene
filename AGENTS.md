@@ -4,7 +4,10 @@
 
 **EvidenceScene** (*"EvidenceScene: The Spatial Engine for Robot Agents"*) is an independent, general-purpose, **epistemically honest 4D spatial state engine for robotics** (`SceneService` / MVCC `SceneStore` / thin pure-stdlib `SceneClient`).
 
-- **Consumer-Agnostic SDK:** Human-written Python/C++ controllers, classical motion/TAMP planners (MoveIt 2 / Behavior Trees), teleoperation safety shields, ROS 2 nodes, and synthesized Code-as-Policies (CaP) scripts are **all ordinary programmatic SDK consumers**. Never brand, title, or distort EvidenceScene's public contracts around one downstream consumer (such as SIRA or CaP).
+- **Consumer-Agnostic SDK:** Human-written Python/C++ controllers, classical motion/TAMP planners (MoveIt 2 / Behavior Trees), teleoperation safety shields, ROS 2 nodes, and synthesized Code-as-Policies (CaP) scripts are **all ordinary programmatic SDK consumers**.
+- **Never couple to a downstream CODEBASE; DO design for a downstream SCENARIO.** These are different things and the distinction is load-bearing:
+  - A **codebase** (SIRA, a benchmark harness, one integration) is a single thing to couple to. Never add duplicate dictionary keys, task-intent aliases, or patch RPCs to appease it, and never let its vocabulary leak into a public contract.
+  - A **scenario** (code that calls the SDK was generated rather than hand-written) is a *usage mode*, not a thing to couple to. Designing for it produces **consumer-agnostic properties** -- typed closed vocabularies, no `**kwargs`, fail-closed verdicts, an enumerable surface -- none of which reference the scenario. Those properties help a human writing a controller exactly as much, so they are not branding and must not be suppressed out of fear of appearing consumer-specific.
 - **Strict One-Way Dependency (`Consumers -> EvidenceScene`, NEVER `EvidenceScene -> SIRA/MCP/LLM`):** EvidenceScene has ZERO dependency on and ZERO awareness of SIRA, MCP JSON-RPC `outputSchema`s, LLM prompting, or benchmark harnesses. Never add duplicate dictionary keys (e.g., `cursor` + `scene_cursor` or `status` + `decision`), natural-language task intent aliases (`"pour"`, `"transport_liquid"`, `"mug_handle"`), or benchmark-specific patch RPCs to appease downstream callers.
 
 ## 2. High Cohesion, Low Coupling & The Geometry-vs-Kinematics Seam

@@ -308,9 +308,11 @@ but *plausible mistakes that happen to be accepted*:
 | reads a receipt field that does not exist | `AttributeError` far from the mistake | typed frozen receipts; untyped mappings flagged |
 | treats `unknown` as positive | a robot moves into unobserved space | fail closed by default |
 
-Four design properties follow. They are not consumer-specific branding -- a human writing
-a controller benefits from typed enums and actionable errors exactly as much -- but they
-are what makes the surface usable by code that cannot ask a colleague.
+Four design properties follow. Designing for a *scenario* is not the same as coupling to a
+*codebase*: generated code is a usage mode, and the properties it needs (typed closed
+vocabularies, no `**kwargs`, fail-closed verdicts, an enumerable surface) reference
+nothing about it. A human writing a controller benefits from them exactly as much, which is
+why they belong in the engine rather than in an integration layer.
 
 **1. The surface is enumerable, not just documented.** `evidencescene.describe_surface()`
 returns a JSON-serializable description derived by introspection: every method on the five
