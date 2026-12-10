@@ -1,30 +1,25 @@
-# EvidenceScene Architecture Specification (`v0.13.0`)
+# EvidenceScene architecture
 
-> **Status**: Authoritative Architecture & Alignment Document  
-> **Scope**: System boundaries, layered DAG, MVCC spatial state model, 4-plane SDK contract, concurrency discipline, epistemic guarantees, and **unresolved architectural debts / roadmap to v1.0**.  
-> **Companion Docs**: [README.md](README.md) · [Python SDK Quickstart](docs/python-quickstart.md) · [Measured Surfaces](docs/measured-surfaces.md)
+## 1. Responsibility and world model
 
-This document is the single source of truth for EvidenceScene's design. All contributors, downstream integrators, and autonomous coding agents must align changes against the contracts, boundaries, and roadmap defined here.
+EvidenceScene maintains the shared, versioned state of a robot's environment. It accepts observations and declarations, estimates what is in the scene, and explains how that estimate changes over time. Its scope includes geometry, identity, categories, names, physical attributes and relations. Whether a property belongs to the world model and whether the available sensors can determine its value are separate questions.
 
----
+Section 4 records the **working design for the next public interface**. The current Python SDK is v0.13.0. Sections 2, 3 and 5–8 describe its service and implementation. Use the [Python quickstart](docs/python-quickstart.md) for calls supported today.
 
-## 1. Product Positioning & Hard System Boundaries
+| Question | Responsibility |
+|---|---|
+| Which objects are present? Is this the cup seen earlier? What text is on it? | ES maintains scene-local identities and revisable semantic claims. Two cups can share a category and a name. Correcting a category preserves the instance and its history when the identity evidence still holds. |
+| Where is the cup? Is it moving, supported, inside the tray or held by the left gripper? | ES estimates properties and relations at an observation time, with evidence and uncertainty. Missing observations can leave a property unknown even when identity is established. |
+| Where are possible jaw contacts or placements? Does this supplied trajectory have clearance? | ES evaluates geometric possibilities under explicit tool, payload and scene assumptions. Candidate ranking reflects geometry and evidence quality. |
+| Which item should the robot pick to clear the table? Which joint trajectory should it execute? | The application selects goals, costs and actions. The robot stack owns URDF, FK/IK, joint-space planning and actuation. ES accepts world-frame FK geometry and can verify the resulting motion or observed outcome. |
 
-**EvidenceScene** is an independent, consumer-agnostic, **epistemically honest 4D spatial state engine** for robotics.
+### Evidence and authority
 
-It is a **stateful spatial state service**, **not** a stateless camera utility library, **not** a motion planner, and **not** a VLM/LLM agent framework. Real robotic cells have multiple asynchronous producers and consumers running at decoupled frequencies over one shared physical scene:
+An entity ID denotes an instance within its scene and epoch. Category estimates, visible text and operator-assigned names are separate properties. A detector's “cup” is an observation with a source. An operator's “my cup” is a naming declaration. An inferred category can guide a search for a handle. Certifying a contact on that handle requires geometry on this instance.
 
-- **Producers (Write Plane)**: multi-camera calibrated RGB-D drivers (15–30 Hz), fast 4D ROI trackers (30 Hz), robot proprioception / FK link-capsule publishers (50–200 Hz), asynchronous external 2D/segmentation mask providers (1–5 Hz), skill/execution lifecycle reporters (event-driven), and human teleoperation/inspection selectors.
-- **Consumers (Query / View / Watch Planes)**: classical TAMP / MoveIt planners, ROS 2 nodes, VLA/RL controllers, teleoperation safety shields, Code-as-Policies (CaP) scripts, human 3D viewers, and reactive event monitors.
+A fact needs a subject, a typed property or relation, an observation time or interval, and provenance. A scene cursor identifies the version that issued the answer. A later revision can revise an interpretation of an earlier exposure. Missing, conflicting and stale evidence must be distinguishable from an observed negative. A claim about an unobservable property can return unknown with the missing evidence or a reobservation hint.
 
-### Explicit System Boundary (What IS and IS NOT Inside EvidenceScene)
-
-| Concern | Inside EvidenceScene | Explicitly Outside EvidenceScene (Downstream / Upstream) |
-| :--- | :--- | :--- |
-| **3D Geometry & Physics** | Calibrated RGB-D backprojection, tri-state occupancy (`occupied` / `observed_free` / `unknown`), volumetric entity OBBs, 3D swept & whole-arm capsule clearance, 2D Minkowski placement slots, 6-DoF geometric contact synthesis, articulated fixture displacement, precision mating geometry, persistent planar/surfel meshes. | Photorealistic rendering, neural radiance fields, generative shape hallucination of unseen backsides. |
-| **Robot Representation** | First-class **pure 3D Cartesian geometry** inside MVCC state: static `RobotSpec` (tool capsules, jaw dimensions, coarse reach hints) + cursor-pinned `RobotState` (world-frame FK `link_capsules_world`, `effector_poses_world`, jaw widths, held entity IDs). | URDF/MJCF/SRDF parsing, forward/inverse kinematics (FK/IK), joint-limit/singularity/torque optimization, joint-space trajectory planning, low-level servo/impedance control. |
-| **Semantics & Task Intent** | Opaque `entity_id` / `receptacle_id` / `fixture_id` keys, optional caller-supplied 2D masks (`EntityMaskHint2D`), optional explicit caller-supplied physical priors, and pure geometric query flags (`contact_mode`, `keep_upright`, `max_tilt_rad`). | Natural-language task planning, VLM/LLM prompting, MCP/JSON-RPC agent wrappers, task-verb aliases (`"pour"`, `"make_coffee"`), benchmark harnesses or oracle success checks. |
-| **Actuation & Safety Authority** | Read-only epistemic verdicts (`clear`, `blocked`, `unknown`, `verified`, `ready`, ...) and actionable `ReobservationHint` viewpoints (`hardware_approval` is unconditionally `False`). | Motion execution, safety PLC certification, e-stop authority, hardware actuation ownership. |
+**Holding is a derived relation.** A driver may publish readings without knowing the identity of a payload. An application may ask what an effector holds, or whether it holds a particular entity. A command naming A does not establish either answer. The API specifies the meaning, version and provenance of each answer. Sensor choice, association and inference belong to the implementation.
 
 ### The Strict One-Way Dependency Law
 
@@ -52,7 +47,7 @@ EvidenceScene decouples **stateful service semantics** from **transport deployme
              └───────────────────────────┼──────────────────────────────┘
                                          ▼
                 Thin Pure-Stdlib Client SDK (`evidencescene.client.SceneClient`)
-                  [4 Orthogonal Planes: writer | queries | viewer | watcher]
+                  [v0.13 namespaces: writer | queries | viewer | watcher]
                     Zero heavy deps (no cv2 / scipy / torch / PIL / server)
                                          │
              ┌───────────────────────────┴───────────────────────────┐
@@ -133,23 +128,76 @@ Layer 0 (Pure-Stdlib Wire Contracts — ZERO internal imports)
 
 ---
 
-## 4. The Four Orthogonal Service Planes (Closed SDK Surface)
+## 4. Public interface design
 
-Every `SceneHandle` (`client.open_scene(...)` or `client.scene(scene_id)`) exposes a **closed, orthogonal** surface with zero `**options: Any` escape hatches:
+### 4.1 Current SDK
 
-| Handle / Plane | Methods | Responsibility & Actual Coverage |
-| :--- | :---: | :--- |
-| **`SceneClient`** | 9 | Connection & scene lifecycle: `in_process`, `connect`, `is_local`, `health`, `list_scenes`, `open_scene`, `get_scene`, `scene`, `close`. |
-| **`SceneHandle`** | 8 | Scene identity, pinning & epoch control: `scene_id`, `info`, `cursor`, `pin_cursor`, `unpin_cursor`, `pinned_cursors`, `reset`, `close`. |
-| **`scene.writer`** | 10 | **All state mutations** (atomic `revision += 1`, `expected_cursor` CAS, `transaction_id` idempotency): `upsert_robot`, `update_robot`, `ingest_frames`, `track_step`, `update_region_memory`, `bind_entity`, `update_entity` (`HoldEntity \| ReleaseEntity \| RelocateEntity \| LifecycleUpdate`), `upsert_receptacle`, `upsert_fixture` (`PrismaticFixtureSpec \| RevoluteFixtureSpec \| ReanchorFixtureSpec`), `select_surface_target`. All workspace/receptacle/fixture/binding writes commit into immutable `SpatialSnapshot` fields and publish watcher events (`"receptacle"`, `"region"`, `"region_memory"`, `"fixture"`, `"bound_entity"`). |
-| **`scene.queries`** | 12 | **Strictly read-only, side-effect-free, cursor-pinned queries** (`at_cursor` / `expected_cursor`): `snapshot`, `entities`, `query_pixels`, `observe_roi`, `align_vo_frame` (strictly read-only; never mutates store), `changes` (supports `RoiChangeQuery`), `check_clearance` (bare waypoints or `SweptPathQuery \| CorridorQuery \| ToolTipQuery \| WholeArmTrajectoryQuery` — enforces FK-vs-RGB-D clock/skew sync; `WholeArmTrajectoryQuery` checks sibling arms & held payloads analytically), `propose_contacts` (opaque `entity_id`, explicit-only `prior_label_or_spec_id`/`prior_spec`, pure-geometry Top-K with non-censoring advisory coarse reach), `propose_drop_slots` (cursor-pinned MVCC receptacle/baseline read), `query_articulation` (cursor-pinned MVCC fixture baseline read), `verify` (8 typed `VerificationCheck` specs reading MVCC bound entities/receptacles), `measure_precision` (`ForegroundQuery \| PrecisionFeatureQuery \| MatingAlignmentQuery`). |
-| **`scene.viewer`** | 6 | **Decoupled human visualization & interactive picking**: `snapshot`, `surfels`, `surface_target_view`, `views_metadata`, `project_active_entities`, `observe_roi` (with optional base64 PNG). Shares the exact same `SceneCursor` as `scene.queries`; user edits flow back via `scene.writer`. |
-| **`scene.watcher`** | 3 | **Reactive change & 4D event subscriptions**: `changes_since`, `wait_for_changes`, `watch`. Covers entity, lifecycle, 4D track, robot, surface, region, receptacle, region_memory, bound_entity, and fixture commits; signals `resnapshot_required=True` on history eviction or epoch reset. |
+The v0.13.0 client returns a `SceneHandle` with `writer` (10 methods), `queries` (12), `viewer` (4) and `watcher` (3). ROI inspection and snapshots live on `queries`. The viewer offers surfels, surface targets, view metadata and projection. The handle owns lifecycle and pins. The Python classes and the [quickstart](docs/python-quickstart.md) describe installed signatures.
 
-### SDK Ergonomics & Output Contracts
-1. **Progressive disclosure**: Simple 1–2 argument calls stay flat (`check_clearance(waypoints)`, `propose_drop_slots("tray")`), while advanced physics options are carried in frozen typed algebraic specs (`SweptPathQuery`, `DropSlotQueryParams`, `VerificationCheck`, `PrecisionQuery`).
-2. **One canonical cursor & status**: Every mutating or read call returns a frozen Layer-0 `Receipt` dataclass with `.to_dict()`, ONE canonical `cursor: SceneCursor`, ONE canonical `status: str` (never duplicate `cursor`/`scene_cursor` or `status`/`decision` keys), and optional `reobservation_hint` whenever `status == "unknown"`.
-3. **Zero hidden side effects on reads**: Query calls (`scene.queries.*`) must never mutate `SceneStore`, receptacle registries, or fixture baselines (e.g., `query_articulation` performs ephemeral inline estimation when re-anchoring and `align_vo_frame` evaluates pending motion without writing to store).
+Today `EffectorState.held_entity_id` and `HoldEntity` / `ReleaseEntity` can set an operational binding. Verification can inspect retention with optional observed co-motion. Automatic discovery of a held entity with independent identity evidence is a target contract. The current binding alone cannot establish that inference.
+
+### 4.2 Proposed SDK
+
+The following inventory is a design for migration. The receivers correspond to independently selectable resources. A client selects a service, a scene selects an evolving world, a snapshot selects one version, and a stream owns a subscription. Producers supply what they can observe or explicitly declare. The service owns fusion, association and inference. Queries on a snapshot share a cursor automatically, including queries used by a human viewer.
+
+| Receiver | Proposed public operations | Inputs and result |
+|---|---|---|
+| `SceneClient` | `in_process(service)`, `connect(url, *, timeout_s: float = 30.0, use_shm: bool | None = None)`, `health()`, `list_scenes()`, `open_scene(scene_id=None, spec: SceneOpenParams | None = None)`, `get_scene(scene_id)`, `close()` | Factories return a client. Health and listing return service metadata. Open and get return a scene handle. For a caller-supplied scene ID, open atomically creates or attaches by default. Concurrent calls and retries attach to the same live scene without reapplying creation settings. The closed if_exists policy also supports error for strict creation. Omit the ID to allocate a new scene, or use get for lookup with a missing-ID error. Closing releases the connection. |
+| `Scene` | `observe(observations, *, mode=IngestMode.FULL) -> ObservationReceipt` | A producer publishes a nonempty batch of typed observations. A camera frame, a robot reading, or several synchronized samples can form a batch. Each sample identifies its source, clock and time. Samples from independent producers may arrive separately. An effector reading identifies the robot and effector. The producer need not know what the effector holds. The receipt gives the published cursor and observation references. FULL retains submitted frames subject to retention limits. TRACK is valid only for batches containing frames and makes no keyframe retention promise. |
+| `Scene` | `configure(spec)`, `annotate(annotation)`, `update_region_memory(spec)` | Configuration declares robot, receptacle or fixture geometry. An annotation assigns a name or identifies an entity or surface point in a referenced observation. Region memory operations merge or clear retained observations. A caller choosing a measured baseline supplies its observation reference in the comparison or region-memory operation. Geometry registration alone never selects an exposure as a baseline. |
+| `Scene` | `snapshot(cursor=None)`, `pin(cursor, *, label=None)`, `unpin(cursor)`, `pinned_cursors()`, `reset(spec: SceneResetParams | None = None)`, `destroy()` | Snapshot returns a read handle. Pinning protects eligible retained evidence until release or reset. Pin listing returns cursors. Reset starts an epoch. SceneResetParams is a closed record for expected_cursor, reason, epoch_transform_4x4 and preserve_fixtures with the v0.13 defaults. Destroy removes the shared scene. Lifecycle mutations return receipts. |
+| `Scene` / `ChangeStream` | `scene.subscribe(from_cursor=None)`, `stream.read(*, timeout_s=None)`, iteration, `stream.close()` | A cursor starts replay immediately after that revision. Omission starts at the head captured on subscription. A zero timeout polls, a positive timeout bounds the wait, and None waits until a change or closure. A timeout returns an empty batch at the last delivered cursor. Iteration yields successive event batches. Each batch carries a resume cursor. History loss or epoch reset signals that a new snapshot is required. |
+| `Snapshot` | `evaluate(claim) -> ClaimReceipt`, `find(pattern) -> MatchReceipt[T]` | Evaluate a proposition about this world, including an existential or temporal claim. Find the supported values for one open role of type T and report whether the enumeration is complete in the specified domain. See §4.3. |
+| `Snapshot` | `observe_roi(camera_id, spec=None)`, `backproject_depth(pixels)`, `intersect_plane(rays, plane)`, `surface(selection=None)`, `camera_views()`, `project(camera, spec=None)` | Return measured image regions, points, plane intersections, surface samples, view metadata or calibrated projections. Geometry carries frame, units, validity and provenance. Ray-plane intersections retain the assumed plane. Surface selection can identify a picked vertex. |
+| `Snapshot` | `propose_contacts(entity_id, spec=None)`, `propose_placements(region_id, spec=None)`, `check_clearance(motion)` | Return ranked geometric candidates or a tri-state verdict over a supplied sweep. Explicit gripper/footprint overrides are hypotheses local to the request. Reachability decisions and trajectory synthesis belong to the driver or planner. |
+| `Snapshot` | `measure(spec)`, `align_frame(frame, spec=None)`, `diff(before, spec=None)` | Return calibrated measurements (including articulation, foreground, precision features and mating alignment), an estimated frame alignment or scoped change since an earlier cursor. The receiving snapshot supplies the terminal cursor. |
+
+The read-only properties are `Scene.scene_id: str`, `Scene.cursor: SceneCursor` (current head) and `Snapshot.cursor: SceneCursor` (fixed at acquisition). Evidence and configuration writes in the first two Scene rows accept the common keyword-only arguments `expected_cursor: SceneCursor | None = None` and `request_id: str | None = None`. A stale expected head raises `RevisionConflict`. Retry lookup for a supplied ID is scoped to the scene epoch and runs before the expected-head check. An exact retry returns the original receipt. Reusing the identifier with different evidence, including its provenance, is a conflict. An observation batch is published atomically. Atomic publication establishes visibility together. Time alignment still depends on sensor clocks and exposure timestamps. Independent producers can publish separately. The producer's observe call is the publication boundary.
+
+A snapshot binds a version once. Acquiring one does not implicitly pin large RGB-D buffers. An evicted snapshot raises a revision conflict. A retained snapshot with missing observation data yields the documented unavailable or unknown outcome for the requested evidence. A query must never silently substitute HEAD. A live controller can compare its decision cursor with the latest scene cursor before acting.
+
+### 4.3 Result contracts and migration
+
+A caller chooses the operation by the answer it needs. `Snapshot.evaluate(claim: Claim) -> ClaimReceipt` accepts a closed proposition. Its `status` is `supported`, `refuted` or `unknown`. `Snapshot.find(pattern: Pattern[T]) -> MatchReceipt[T]` accepts a predicate with one typed open role. Its return type is the tagged union `CompleteMatches[T] | PartialMatches[T]`. The complete variant exposes `matches` and certifies that they exhaust the requested domain. The partial variant exposes `known_matches` and a machine-readable `partial_reason`. It permits additional or unidentified members. Both receipts expose their typed `scope` (predicate, bound roles and search domain), cursor and evidence references. Limited sensor coverage can make a result partial. It cannot silently narrow the requested domain to the visible region. Each identified match retains its provenance and the same entity identity in either variant.
+
+| Question | Proposed call on the same snapshot |
+|---|---|
+| Is A held? Which entities are held? Is anything held? | `evaluate(Holds(eff, a))` · `find(Holds(eff, ENTITY))` · `evaluate(Exists(Holds(eff, ENTITY)))` |
+| Is A in the tray? Which entities are in it? Is anything in it? | `evaluate(Inside(a, tray))` · `find(Inside(ENTITY, tray))` · `evaluate(Exists(Inside(ENTITY, tray)))` |
+| Is A a cup? Which entities are cups? What categories are supported for A? | `evaluate(Category(a, "cup"))` · `find(Category(ENTITY, "cup"))` · `find(Category(a, CATEGORY))` |
+| What is present? What names have been assigned to A? | `find(Present(ENTITY))` · `find(AssignedName(a, NAME))` |
+| Has A remained held since the reference observation? What changed in that interval? | `evaluate(Retained(eff, a, since=before))` · `diff(before)` |
+
+`ENTITY`, `CATEGORY` and `NAME` denote public typed projection markers. `Exists` binds the open role of a pattern and produces a claim. Predicate constructors are immutable data with documented argument roles. The SDK publishes closed variants and typed signatures for each supported projection. Entity reference equality includes scene, epoch and entity ID. Predicate constructors validate argument roles at runtime, including the distinction between an entity reference, effector reference and display name. The snapshot supplies the terminal revision for temporal claims. Property values preserve units, reference frames and observation times as appropriate. Predicates distinguish assigned names, observed text and estimated categories. Names and categories can match multiple entities.
+
+The following outcomes must agree for a given snapshot and predicate domain. The domain of `Holds(eff, ENTITY)` includes physical payloads whose identities have yet to be established.
+
+| What the scene establishes | `evaluate(Holds(eff, a)).status` | `evaluate(Exists(Holds(eff, ENTITY))).status` | `find(Holds(eff, ENTITY))` |
+|---|---|---|---|
+| A accounts for the entire payload in scope | supported | supported | [A], complete |
+| A is held, further items may be hidden | supported | supported | [A], partial |
+| Something is held, its identity is unresolved and A is possible | unknown | supported | [], partial |
+| Effector is observed empty | refuted | refuted | [], complete |
+| Occupancy and identity are unresolved | unknown | unknown | [], partial |
+
+Each returned match supports its corresponding bound proposition. A complete search refutes membership for an in-domain value it omits. A partial search alone cannot establish that an omitted value is absent. A bound proposition may still be refuted independently, for example when A is observed elsewhere. A cursor outside retained history raises a revision conflict. An unknown verdict belongs to a valid snapshot.
+
+- **Candidates** bind the scene cursor, entity, pose and frame convention, tool geometry, and allowed contact envelope. The binding remains immutable when another caller requests a different gripper opening. A clearance receipt identifies the motion and geometry checked, returns `clear`, `blocked` or `unknown`, and discloses exclusions and missing coverage. An intended terminal contact authorizes only its bound target region. The rest of the trajectory, other objects and carried geometry remain in scope.
+- **Migration from v0.13** moves reads and geometric viewer operations onto the snapshot and event delivery onto the stream. Both frame ingestion and robot updates migrate to observation batches. Tracking uses the documented frame retention mode. Robot declarations and operator lifecycle reports retain attribution as inputs. Legacy held bindings must not migrate as verified holding. Typed temporal claims migrate to evaluate. Descriptive changes migrate to diff. Caches may speed up reads while preserving the meaning of an already issued result.
+
+The v0.13 HoldEntity and ReleaseEntity reports migrate as attributed operational declarations through annotate. Retain who reported the binding, the entity and effector, the source revision or time, and the sequence of reports. A release ends the reported binding. Either report alone leaves physical holding or emptiness unresolved. RelocateEntity and LifecycleUpdate likewise retain their origin as reports. Existing transaction_id values map to request_id when retrying the same write across the migration boundary. Preserve the deduplication record and original receipt for the supported retry window.
+
+Each physical predicate and projection must document what suffices to exhaust its domain. For a payload, complete requires that the whole carried set is accounted for, including the possibility of unidentified members. Recognizing A alone supports membership. Any unresolved additional payload makes the enumeration partial. Implement and test both complete cases (empty and exactly A) and the partial cases against independent observations. An engine that cannot establish exhaustion must return partial with a reason; a missing positive acceptance case remains an implementation gap.
+
+Example acceptance scenarios for the implementation review are two independent producers with late FK, a planner reading one revision across concurrent writes, a grasp of B when A was commanded, an occluded possible payload, and two clients proposing different jaw geometries at the same cursor. For each, check the returned status, evidence scope, cursor and failure behavior through both embedded and daemon entry points.
+
+### 4.4 Extractable API reference
+
+Use the shipped Layer-0 types and public Python declarations as the source for the API reference. Each public class, factory, property, method and union variant needs an annotated signature and a docstring describing effects, units and frames, defaults, cursor semantics, return fields and failure conditions where applicable. Include nested candidate, claim, evidence and clearance value types where callers rely on their fields. Keep arbitrary diagnostic metrics outside the typed decision contract.
+
+During packaging, extract a versioned machine-readable manifest and render the API reference from that manifest. Include receiver, member kind, positional/keyword parameters, types, defaults, legal enum values, union variants, result schema, errors, SDK version and wire compatibility. Include the predicate roles, allowed projections and their result types in the manifest. Exercise discovery against installed package exports, including class methods (`connect`, `in_process`) and properties. Compare the manifest with the previously supported version and replay representative calls across client/service versions. A change of physical meaning requires explicit version or capability negotiation even when a signature stays the same. The current `describe_surface()` is a starting point. Extend that extractor to cover the missing errors, union variants, result schemas, predicate roles and projections as their declarations become available. Generate the reference from the spec extracted from the same release artifact.
+
+The project homepage links to an **API** page at the site-relative path `api/`. The site build renders that page from the extracted API spec and displays its SDK and protocol versions. Publish the corresponding machine-readable spec alongside the page. Verify in the site build that the navigation link resolves and the rendered entries match the release spec.
 
 ---
 
@@ -175,7 +223,7 @@ SceneCursor(scene_id: str, epoch: int, revision: int)
 
 ### 5.2 Read Consistency Modes & Eviction Semantics
 
-Every `scene.queries.*` endpoint supports three explicit consistency semantics:
+Single-version v0.13 reads support the following consistency modes. Temporal comparisons take explicit before/after cursors.
 1. **Latest (default)**: Reads atomic HEAD snapshot.
 2. **Strict HEAD assertion (`expected_cursor=cur`)**: Fails fast with `RevisionConflict` (HTTP 409) if HEAD has advanced or reset.
 3. **Historical time-travel (`at_cursor=past_cur`)**: Reads the retained `SpatialSnapshot`, `VerifiedDepthBuffer`s, and `ClearanceField` version at `past_cur`. If `past_cur` has been evicted from `SceneStore`'s snapshot ring **or** its backing RGB-D views have been evicted from `rgbd_pool`, explicit historical `at_cursor` queries (`snapshot`, `entities`, `query_pixels`, `observe_roi`, `check_clearance`, `propose_contacts`, `propose_drop_slots`, `query_articulation`, `verify`) fail closed with `RevisionConflict` — never silently falling back to HEAD. Cross-time delta checks (`verify(RelocationCheck | LiftEvacuationCheck)` and `changes(roi=RoiChangeQuery)`) raise `RevisionConflict` if `before_cursor`'s snapshot was evicted and return `occluded_unknown` / `unavailable` (`evicted_rgbd_views_for_cursor`) if only its backing RGB-D frames were evicted.
@@ -195,11 +243,11 @@ Long-running robot sessions require bounded memory without breaking long-horizon
 
 EvidenceScene models operating robot(s) as **first-class MVCC geometric citizens** inside `SpatialSnapshot` (`robot_specs`, `robot_states`) while keeping URDF parsing and IK strictly outside:
 
-1. **Static Hardware Morphology (`RobotSpec` / `EffectorSpec`)**: Registered once on `open_scene(..., robot=...)` or via `scene.writer.upsert_robot(...)`. Carries `tool_capsules_local`, jaw dimensions (`max_jaw_width_m`, `open_jaw_span_m`, `finger_thickness_m`, `finger_pad_length_m`, `wrist_to_tcp_m`), and optional advisory coarse reach hints.
-2. **Dynamic Frame-Synced Kinematics (`RobotState` / `EffectorState`)**: Committed atomically inside `ingest_frames(..., robot_state=...)`, `track_step(..., robot_state=...)`, `update_region_memory(RegionMergeParams(..., robot_state=...))`, or at high rate via `scene.writer.update_robot(...)`. Uses explicit `UNSET` sentinel semantics so partial updates preserve unmodified fields while `None` explicitly clears optional fields.
+1. **Static Hardware Morphology (`RobotSpec` / `EffectorSpec`)**: Registered once through `open_scene(scene_id, SceneOpenParams(robot=...))` or via `scene.writer.upsert_robot(...)`. Carries `tool_capsules_local`, jaw dimensions (`max_jaw_width_m`, `open_jaw_span_m`, `finger_thickness_m`, `finger_pad_length_m`, `wrist_to_tcp_m`), and optional advisory coarse reach hints.
+2. **Dynamic Frame-Synced Kinematics (`RobotState` / `EffectorState`)**: Committed atomically inside `ingest_frames(..., robot_state=...)`, `track_step(..., robot_state=...)`, `update_region_memory(params, frames, robot_state=...)`, or at high rate via `scene.writer.update_robot(...)`. Uses explicit `UNSET` sentinel semantics so partial updates preserve unmodified fields while `None` explicitly clears optional fields.
    - **Per-arm geometry attribution**: Multi-arm robots carry per-arm `EffectorState.link_capsules_world` alongside optional shared-base `RobotState.link_capsules_world` (tagged `owner_role="base"` or explicit `effector_id`); multi-robot cells register distinct `robot_id` entries (`arm_left`, `arm_right`, ...).
    - **Per-geometry sync timestamp discipline**: Each effector's `link_capsules_world` and top-level `RobotState.link_capsules_world` preserve their own sampling provenance (`link_capsules_timestamp_ns` / `link_capsules_clock_id` and `top_level_capsules_timestamp_ns` / `top_level_capsules_clock_id`) across partial merges. Partial `update_robot` / `ingest_frames` calls refreshing only one arm (or non-capsule fields such as `jaw_width_m`) NEVER bump the timestamp of untouched sibling arms' historical capsules. Atomic `ingest_frames`/`track_step` stamps `(observation_ns, clock_id)` onto updated capsules *only* when both `timestamp_ns` and `clock_id` were omitted; explicit caller timestamps/clocks are preserved verbatim. Async `update_robot` supplying non-empty capsules without `(timestamp_ns, clock_id)` explicitly records `(None, None)` rather than inheriting stale timestamps.
-3. **Bidirectional Atomic Held-Entity Sync**:
+3. **v0.13 caller-reported held bindings**:
    - Calling `update_entity(eid, HoldEntity(...))` or `ReleaseEntity(...)` updates both `entity_lifecycles` AND `robot_states[rid].effectors[eid].held_entity_id` in one atomic commit.
    - Updating `EffectorState(held_entity_id=...)` via `update_robot` / `ingest_frames` atomically reconciles `entity_lifecycles`, enforces global single-holder invariants, and supports order-independent bimanual handoff.
 4. **Synchronized Robot Self-Masking & Multi-Arm Ownership (`spatial_runtime/robot_ownership.py`)**:
@@ -284,9 +332,9 @@ Locks MUST always be acquired in strictly increasing rank (never acquire a lower
 
 Before adding any API, query, or subsystem to EvidenceScene, verify all seven gates:
 
-1. **Boundary check**: Does this belong in a pure-geometry spatial engine, or is it URDF/IK, VLM semantics, or task-specific orchestration that belongs downstream?
+1. **Boundary check**: Which scene property, relation, observation or geometric condition does the change represent? Identify its source and the evidence needed to support it. Goal selection and execution belong to the consumer.
 2. **Layer & DAG check**: Which layer (`L0`–`L4`) owns this code? Does `python tools/check_arch.py --report-sizes` pass with zero cycles, zero forbidden imports/tokens, and within module line ceilings?
-3. **Closed SDK check**: Does it fit cleanly into the existing 5 planes (`handle` / `writer` / `queries` / `viewer` / `watcher`) using typed Layer-0 specs and frozen Receipts (no `**options`, no duplicate keys)?
+3. **Closed SDK check**: Does it preserve the supported client and wire contracts? For the proposed migration, identify the receiver, typed inputs, result and compatibility impact in Section 4.
 4. **MVCC & concurrency check**: Does it honor `expected_cursor` and `at_cursor` cleanly without mutating state during reads or violating the lock hierarchy?
 5. **Epistemic honesty check**: What does it return when pixels are occluded, depth is missing, the camera is out-of-FOV, or the cursor is evicted? It MUST fail closed (`unknown` + `reobservation_hint`, or `RevisionConflict`).
 6. **Robot geometry check**: Are live self-robot link capsules properly handled (neither causing false `"blocked"` nor fabricating `"clear"` behind occluded limbs)?
@@ -314,13 +362,7 @@ vocabularies, no `**kwargs`, fail-closed verdicts, an enumerable surface) refere
 nothing about it. A human writing a controller benefits from them exactly as much, which is
 why they belong in the engine rather than in an integration layer.
 
-**1. The surface is enumerable, not just documented.** `evidencescene.describe_surface()`
-returns a JSON-serializable description derived by introspection: every method on the five
-planes with parameter names, annotations and required-ness; every closed vocabulary;
-every Layer-0 spec and receipt with its fields; and which receipt fields are untyped
-mappings, so a consumer can see where the typed contract stops instead of guessing. It is
-derived rather than maintained, so it cannot drift, and `tests/test_surface_schema.py`
-asserts it matches the real methods and the real Layer-0 dataclasses.
+**1. SDK discovery.** The current `evidencescene.describe_surface()` describes instance methods, vocabularies and protocol dataclasses. The class factories and properties need explicit coverage in the extracted reference described in Section 4.4.
 
 **2. Enum fields fail where the mistake is written.** `contact_mode`, `if_exists`,
 articulation `kind`, lifecycle `state` and `fov_status` are validated at spec
@@ -372,7 +414,7 @@ Writing an honest architecture specification tracks both resolved contract fixes
   - Sibling arms and sibling held payloads are collision-checked at their cursor-pinned snapshot pose; simultaneous two-arm time-parameterized trajectory-vs-trajectory clearance (`arm_A(t)` vs `arm_B(t)`) is not yet modeled.
   - `SweptPathQuery` and `CorridorQuery` focus on tool-only sweeps and do not perform analytic sibling-arm checks (`check_sibling_arms=False`), and continuous visibility ray-probing along `WholeArmTrajectoryQuery` still evaluates discrete shell probes at interpolated slices (whereas collision clearance against analytic obstacles and measured occupied voxels is continuously verified).
 
-### 10.5 Implicit Semantic Priors Inside a Pure-Geometry Engine (`DEFAULT PATH RESOLVED · DATA PACK EXTRACTION OPEN`)
+### 10.5 Category Priors in Geometric Contact Synthesis (`DEFAULT PATH RESOLVED · DATA PACK EXTRACTION OPEN`)
 - **Resolved**: `grasp_pipeline.py` no longer falls back to `entity_id` for `ObjectKnowledgeRegistry.resolve(...)`; opaque `entity_id` strings never affect pure-geometry contact synthesis, and category priors run strictly when explicitly supplied via `prior_label_or_spec_id` or `prior_spec` on `propose_contacts` / `query_entity_affordances`.
 - **Remaining limitations**: `evidencescene/data/default_affordance_catalog.json` and `ObjectKnowledgeRegistry` remain bundled inside the core package rather than extracted into an optional external data pack.
 

@@ -11,11 +11,13 @@
 
 ---
 
-**EvidenceScene (`v0.13.0`)** is a **pure-physics, shared stateful 4D spatial state engine** for robot operators and robot agents—equally usable from TAMP/MoveIt planners, ROS 2 nodes, VLA/RL controllers, teleoperation interfaces, and Code-as-Policies (CaP) Python scripts. It provides a single, revision-pinned MVCC source of truth for calibrated 3D geometry, 6-DoF geometric contact proposals, exact 2D Minkowski placement slots, tri-state 3D swept clearance, unified read-only articulated fixture queries, zoomed ROI inspection, and cross-time physical verification.
+EvidenceScene is a shared, versioned world model for robotics. It answers questions about objects, their geometry, their identity and their physical relations over time. Robot applications choose goals and motions. EvidenceScene evaluates supplied motion geometry and the evidence for observed outcomes.
+
+The current v0.13 Python SDK provides calibrated RGB-D ingestion, entity tracking, contact and placement candidates, clearance checks and cross-time verification. The architecture defines the wider semantic scope, including names, categories and inferred holding, and gives the proposed interface for review. [Architecture and interface design](ARCHITECTURE.md)
 
 - **Zero Core Neural Dependencies:** Core `evidencescene` runs deterministically on CPU using only NumPy, SciPy, OpenCV, Pillow, and portable C11/SIMD kernels (`AVX-512` / `AVX2`). Optional decoupled front-end adapters in `evidencescene.perception` lazy-load **SAM 3** and **C-Fast-FoundationStereo**.
 - **Strict Epistemic Honesty (Fail-Closed):** Unobserved, occluded, masked, out-of-FOV, or evicted space explicitly returns `unknown` (with an actionable `reobservation_hint`) or `RevisionConflict`—never fabricated `clear` or `verified`.
-- **Strictly Orthogonal, First-Class Robot SDK (`v0.13.0`):** Closed `6 + 10 + 12 + 6 + 3` plane surface with zero `**options` escape hatches, first-class MVCC geometric `RobotSpec` / `RobotState` (3D Cartesian capsules & reach bounds only — zero URDF/IK coupling), typed algebraic specs (`SweptPathQuery | CorridorQuery | ToolTipQuery | WholeArmTrajectoryQuery`, `VerificationCheck`, `PrecisionQuery`), and immutable frozen Receipt dataclasses with `.to_dict()`, canonical `cursor` / `status`, and zero NLP task-verb or benchmark coupling—statically guarded by `tools/check_arch.py`.
+- **Current Python interface.** A `SceneHandle` exposes `writer`, `queries`, `viewer` and `watcher`. Use typed input specs and inspect the cursor and status on scene receipts. Robot drivers supply Cartesian geometry and applications handle IK and execution.
 
 <div align="center">
   <img src="docs/figures/spatial_engine_architecture.svg" alt="EvidenceScene Modular 5-Layer Spatial State Engine Architecture" width="96%"/>
@@ -32,7 +34,7 @@
 | **6-DoF Reach-Aware Contact Proposals** | `scene.queries.propose_contacts(...)` | **12.13** | **13.76** |
 | **Full 2-Cam 320×240 4D Ingest** (P1 + P2 + P4) | `scene.writer.ingest_frames(...)` | **20.71** | **22.06** |
 
-## 12-Line End-to-End Python Example
+## Current SDK example
 
 The same thin client API (`evidencescene.SceneClient`) runs zero-copy in-process (`SceneClient.in_process`) or against a local multi-process daemon (`evidencescene serve` + `SceneClient.connect`), returning immutable typed Receipt dataclasses:
 
@@ -72,7 +74,7 @@ slots = scene.queries.propose_drop_slots("tray", item=(0.14, 0.05))
 clear = scene.queries.check_clearance([start_xyz, via_xyz, goal_xyz])
 ```
 
-See [**`docs/python-quickstart.md`**](docs/python-quickstart.md) for all 7 copy-pasteable recipes, typed Receipt schemas, and parameter checklists.
+See [**`docs/python-quickstart.md`**](docs/python-quickstart.md) for the seven recipes and their expected inputs.
 
 ## Core Capabilities
 
@@ -108,8 +110,8 @@ evidencescene scene-handoff --interactive
 
 ## Documentation & Reproducibility
 
-- [**System Architecture (`ARCHITECTURE.md`)**](ARCHITECTURE.md) — authoritative architectural design, 4-plane MVCC contracts, dataflow, invariants, and honest roadmap / open architectural gaps
-- [**Python SDK Quickstart & Recipes**](docs/python-quickstart.md) — copy-pasteable recipes, typed Receipt schemas, and parameter checklist for robot stacks (TAMP/MoveIt, ROS 2, VLA/RL, teleop, and CaP)
+- [**System Architecture (`ARCHITECTURE.md`)**](ARCHITECTURE.md) — world-model responsibilities, current deployment, proposed SDK and API-reference contract
+- [**Python SDK Quickstart & Recipes**](docs/python-quickstart.md) — current Python examples, receipt types and parameter guidance for robot stacks (TAMP/MoveIt, ROS 2, VLA/RL, teleop, and CaP)
 - [**Measured Surfaces Guide**](docs/measured-surfaces.md) — persistent static surface reconstruction contracts
 - [**Examples**](examples/) & [**Verified Benchmark Receipts**](benchmarks/receipts/) — runnable scripts and archived measurements (`make perf`, `make tables`, `make paper`)
 

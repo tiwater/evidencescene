@@ -1,0 +1,413 @@
+"""Layer-0 claim, pattern and receipt types for the semantic read interface.
+
+`Snapshot.evaluate(claim) -> ClaimReceipt` answers a closed proposition.
+`Snapshot.find(pattern) -> MatchReceipt[T]` answers a predicate with exactly one typed
+open role and reports whether the enumeration is complete in the requested domain.
+
+These are pure data with runtime argument-role validation. Nothing here reaches the scene:
+the types exist so a caller can construct a well-formed question and a generator can
+discover the legal shapes, before any evaluation is implemented.
+
+Role validation is the point of this module. A predicate constructor must reject an
+argument of the wrong role rather than accept it and fail later: an entity reference, an
+effector reference and a display name are different things, and a display name that happens
+to look like an entity id must not silently become one.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Mapping
+
+from evidencescene.protocol.types import SceneCursor
+
+
+# ----------------------------------------------------------------------------------
+# References
+# ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EntityRef:
+    """An instance within one scene and epoch.
+
+    Equality includes all three fields, so a reference from another scene or a previous
+    epoch never compares equal to a current one.
+    """
+
+    scene_id: str
+    epoch: int
+    entity_id: str
+
+    def __post_init__(self) -> None:
+        if not str(self.scene_id).strip():
+            raise ValueError("EntityRef.scene_id must be non-empty")
+        if not str(self.entity_id).strip():
+            raise ValueError("EntityRef.entity_id must be non-empty")
+        object.__setattr__(self, "scene_id", str(self.scene_id))
+        object.__setattr__(self, "entity_id", str(self.entity_id))
+        object.__setattr__(self, "epoch", int(self.epoch))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"scene_id": self.scene_id, "epoch": self.epoch, "entity_id": self.entity_id}
+
+
+@dataclass(frozen=True)
+class EffectorRef:
+    """A robot effector. Distinct from an entity reference and from a display name."""
+
+    robot_id: str
+    effector_id: str
+
+    def __post_init__(self) -> None:
+        if not str(self.robot_id).strip():
+            raise ValueError("EffectorRef.robot_id must be non-empty")
+        if not str(self.effector_id).strip():
+            raise ValueError("EffectorRef.effector_id must be non-empty")
+        object.__setattr__(self, "robot_id", str(self.robot_id))
+        object.__setattr__(self, "effector_id", str(self.effector_id))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"robot_id": self.robot_id, "effector_id": self.effector_id}
+
+
+# ----------------------------------------------------------------------------------
+# Typed projection markers (open roles)
+# ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Projection:
+    """A typed open role. One per supported projection, so a pattern names its own type."""
+
+    name: str
+    value_type: str
+
+    def __repr__(self) -> str:  # pragma: no cover - display only
+        return self.name
+
+
+ENTITY = Projection("ENTITY", "EntityRef")
+CATEGORY = Projection("CATEGORY", "str")
+NAME = Projection("NAME", "str")
+REGION = Projection("REGION", "RegionRef")
+
+PROJECTIONS: Mapping[str, Projection] = MappingProxyType(
+    {p.name: p for p in (ENTITY, CATEGORY, NAME, REGION)}
+)
+
+
+# ----------------------------------------------------------------------------------
+# Role validation
+# ----------------------------------------------------------------------------------
+
+
+def _require_entity_ref(value: Any, field_name: str, *, allow_projection: Projection | None) -> Any:
+    if isinstance(value, Projection):
+        if allow_projection is not None and value is allow_projection:
+            return value
+        raise ValueError(
+            f"{field_name} accepts an EntityRef"
+            + (f" or the {allow_projection.name} projection" if allow_projection else "")
+            + f", not the {value.name} projection"
+        )
+    if isinstance(value, EntityRef):
+        return value
+    raise ValueError(
+        f"{field_name} must be an EntityRef"
+        + (f" or the {allow_projection.name} projection" if allow_projection else "")
+        + f", got {type(value).__name__}. A display name or entity id string is not an "
+        "EntityRef; construct one explicitly so scene and epoch are carried."
+    )
+
+
+def _require_effector_ref(value: Any, field_name: str) -> EffectorRef:
+    if isinstance(value, EffectorRef):
+        return value
+    raise ValueError(
+        f"{field_name} must be an EffectorRef, got {type(value).__name__}. "
+        "An entity reference or a name is not an effector reference."
+    )
+
+
+def _require_str(value: Any, field_name: str, *, allow_projection: Projection | None) -> Any:
+    if isinstance(value, Projection):
+        if allow_projection is not None and value is allow_projection:
+            return value
+        raise ValueError(
+            f"{field_name} accepts a str"
+            + (f" or the {allow_projection.name} projection" if allow_projection else "")
+            + f", not the {value.name} projection"
+        )
+    if isinstance(value, str) and value.strip():
+        return value
+    raise ValueError(f"{field_name} must be a non-empty str, got {type(value).__name__}")
+
+
+def _require_cursor(value: Any, field_name: str) -> SceneCursor:
+    if isinstance(value, SceneCursor):
+        return value
+    raise ValueError(f"{field_name} must be a SceneCursor, got {type(value).__name__}")
+
+
+# ----------------------------------------------------------------------------------
+# Predicates
+# ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Holds:
+    """`effector` holds `entity`. The entity role may be open (`ENTITY`)."""
+
+    effector: EffectorRef
+    entity: Any
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "effector", _require_effector_ref(self.effector, "Holds.effector"))
+        object.__setattr__(
+            self, "entity", _require_entity_ref(self.entity, "Holds.entity", allow_projection=ENTITY)
+        )
+
+    @property
+    def open_roles(self) -> tuple[str, ...]:
+        return ("entity",) if isinstance(self.entity, Projection) else ()
+
+
+@dataclass(frozen=True)
+class Inside:
+    """`entity` is inside `region`. The entity role may be open."""
+
+    entity: Any
+    region: Any
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "entity", _require_entity_ref(self.entity, "Inside.entity", allow_projection=ENTITY)
+        )
+        if isinstance(self.region, Projection):
+            if self.region is not REGION:
+                raise ValueError(f"Inside.region accepts a RegionRef or REGION, not {self.region.name}")
+        elif not isinstance(self.region, EntityRef):
+            raise ValueError(
+                f"Inside.region must be a RegionRef or the REGION projection, got "
+                f"{type(self.region).__name__}"
+            )
+
+    @property
+    def open_roles(self) -> tuple[str, ...]:
+        roles = []
+        if isinstance(self.entity, Projection):
+            roles.append("entity")
+        if isinstance(self.region, Projection):
+            roles.append("region")
+        return tuple(roles)
+
+
+@dataclass(frozen=True)
+class Category:
+    """`entity` has estimated category `value`. Either role may be open."""
+
+    entity: Any
+    value: Any
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "entity", _require_entity_ref(self.entity, "Category.entity", allow_projection=ENTITY)
+        )
+        object.__setattr__(
+            self, "value", _require_str(self.value, "Category.value", allow_projection=CATEGORY)
+        )
+
+    @property
+    def open_roles(self) -> tuple[str, ...]:
+        roles = []
+        if isinstance(self.entity, Projection):
+            roles.append("entity")
+        if isinstance(self.value, Projection):
+            roles.append("value")
+        return tuple(roles)
+
+
+@dataclass(frozen=True)
+class AssignedName:
+    """`entity` has operator-assigned name `value`. Distinct from observed text."""
+
+    entity: EntityRef
+    value: Any
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "entity", _require_entity_ref(self.entity, "AssignedName.entity", allow_projection=None)
+        )
+        object.__setattr__(
+            self, "value", _require_str(self.value, "AssignedName.value", allow_projection=NAME)
+        )
+
+    @property
+    def open_roles(self) -> tuple[str, ...]:
+        return ("value",) if isinstance(self.value, Projection) else ()
+
+
+@dataclass(frozen=True)
+class Present:
+    """Which entities are present. The entity role is open."""
+
+    entity: Any = ENTITY
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "entity", _require_entity_ref(self.entity, "Present.entity", allow_projection=ENTITY)
+        )
+
+    @property
+    def open_roles(self) -> tuple[str, ...]:
+        return ("entity",) if isinstance(self.entity, Projection) else ()
+
+
+@dataclass(frozen=True)
+class Retained:
+    """`effector` has held `entity` since the reference cursor. A temporal claim."""
+
+    effector: EffectorRef
+    entity: EntityRef
+    since: SceneCursor
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "effector", _require_effector_ref(self.effector, "Retained.effector"))
+        object.__setattr__(
+            self, "entity", _require_entity_ref(self.entity, "Retained.entity", allow_projection=None)
+        )
+        object.__setattr__(self, "since", _require_cursor(self.since, "Retained.since"))
+
+    @property
+    def open_roles(self) -> tuple[str, ...]:
+        return ()
+
+
+@dataclass(frozen=True)
+class Exists:
+    """Binds the single open role of `pattern`, producing a closed claim."""
+
+    pattern: Any
+
+    def __post_init__(self) -> None:
+        roles = getattr(self.pattern, "open_roles", None)
+        if roles is None:
+            raise ValueError(
+                f"Exists requires a predicate with an open_roles property, got "
+                f"{type(self.pattern).__name__}"
+            )
+        if len(roles) != 1:
+            raise ValueError(
+                f"Exists binds exactly one open role, but {type(self.pattern).__name__} has "
+                f"{len(roles)}: {roles}"
+            )
+
+
+PREDICATES: Mapping[str, type] = MappingProxyType(
+    {c.__name__: c for c in (Holds, Inside, Category, AssignedName, Present, Retained)}
+)
+
+
+# ----------------------------------------------------------------------------------
+# Receipts
+# ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ClaimReceipt:
+    """Result of ``Snapshot.evaluate(claim)``.
+
+    One status of ``supported`` / ``refuted`` / ``unknown``. The proposition is named by the
+    claim the caller supplied, so a status never changes meaning with the call shape.
+    """
+
+    cursor: SceneCursor
+    status: str = "unknown"
+    claim: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    scope: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    reason: str = ""
+    evidence: tuple[Mapping[str, Any], ...] = ()
+    reobservation_hint: Mapping[str, Any] | None = None
+
+    def __post_init__(self) -> None:
+        if self.status not in ("supported", "refuted", "unknown"):
+            raise ValueError(
+                f"ClaimReceipt.status must be supported, refuted or unknown, got {self.status!r}"
+            )
+        object.__setattr__(self, "claim", MappingProxyType(dict(self.claim)))
+        object.__setattr__(self, "scope", MappingProxyType(dict(self.scope)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "cursor": self.cursor.to_dict(),
+            "status": self.status,
+            "claim": dict(self.claim),
+            "scope": dict(self.scope),
+            "reason": self.reason,
+            "evidence": [dict(e) for e in self.evidence],
+            "reobservation_hint": dict(self.reobservation_hint) if self.reobservation_hint else None,
+        }
+
+
+@dataclass(frozen=True)
+class CompleteMatches:
+    """The matches exhaust the requested domain.
+
+    A complete search refutes membership for an in-domain value it omits.
+    """
+
+    cursor: SceneCursor
+    matches: tuple[Any, ...] = ()
+    scope: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    evidence: tuple[Mapping[str, Any], ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "scope", MappingProxyType(dict(self.scope)))
+
+    complete: bool = field(default=True, init=False)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": "complete",
+            "cursor": self.cursor.to_dict(),
+            "matches": list(self.matches),
+            "scope": dict(self.scope),
+            "evidence": [dict(e) for e in self.evidence],
+        }
+
+
+@dataclass(frozen=True)
+class PartialMatches:
+    """Additional or unidentified members may exist.
+
+    A partial search alone cannot establish that an omitted value is absent, so it never
+    refutes membership. ``partial_reason`` is machine-readable.
+    """
+
+    cursor: SceneCursor
+    known_matches: tuple[Any, ...] = ()
+    partial_reason: str = "unspecified"
+    scope: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    evidence: tuple[Mapping[str, Any], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not str(self.partial_reason).strip():
+            raise ValueError("PartialMatches.partial_reason must be non-empty")
+        object.__setattr__(self, "scope", MappingProxyType(dict(self.scope)))
+
+    complete: bool = field(default=False, init=False)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "kind": "partial",
+            "cursor": self.cursor.to_dict(),
+            "known_matches": list(self.known_matches),
+            "partial_reason": self.partial_reason,
+            "scope": dict(self.scope),
+            "evidence": [dict(e) for e in self.evidence],
+        }
+
+
+MatchReceipt = CompleteMatches | PartialMatches

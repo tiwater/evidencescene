@@ -4,6 +4,9 @@
 
 **EvidenceScene** (*"EvidenceScene: The Spatial Engine for Robot Agents"*) is an independent, general-purpose, **epistemically honest 4D spatial state engine for robotics** (`SceneService` / MVCC `SceneStore` / thin pure-stdlib `SceneClient`).
 
+- **World-model scope.** EvidenceScene owns evidence-backed geometric and semantic state, including instance identity, categories, names, properties, physical relations and changes over time. Distinguish observations, attributed declarations and ES inferences. A commanded grasp target cannot establish which object an effector holds. Category priors may direct observation. Contact and clearance claims require evidence for the actual instance. Goal choice, joint-space planning and execution belong to consumers.
+- **Interface authority.** Follow the current SDK for working examples. The proposed next interface, its migration and its extractable API-reference contract live in [ARCHITECTURE.md](ARCHITECTURE.md). Changes to supported calls or verdict meanings require an explicit compatibility decision.
+
 - **Consumer-Agnostic SDK:** Human-written Python/C++ controllers, classical motion/TAMP planners (MoveIt 2 / Behavior Trees), teleoperation safety shields, ROS 2 nodes, and synthesized Code-as-Policies (CaP) scripts are **all ordinary programmatic SDK consumers**.
 - **Never couple to a downstream CODEBASE; DO design for a downstream SCENARIO.** These are different things and the distinction is load-bearing:
   - A **codebase** (SIRA, a benchmark harness, one integration) is a single thing to couple to. Never add duplicate dictionary keys, task-intent aliases, or patch RPCs to appease it, and never let its vocabulary leak into a public contract.
@@ -13,7 +16,7 @@
 ## 2. High Cohesion, Low Coupling & The Geometry-vs-Kinematics Seam
 
 - **3D Geometry IN, URDF / Joint-Space IK OUT:**
-  - EvidenceScene models the robot as a **first-class 3D geometric citizen** inside `SceneStore`: static `RobotSpec` (physical jaw/tool geometry and optional coarse workspace mount) + cursor-pinned `RobotState` (already-FK'd world-frame `link_capsules_world`, `effector_poses_world`, `jaw_widths_m`, `held_entities`).
+  - EvidenceScene models the robot as a **first-class 3D geometric citizen** inside `SceneStore`: static `RobotSpec` (physical jaw/tool geometry and optional coarse workspace mount) + cursor-pinned `RobotState` (already-FK'd world-frame `link_capsules_world`, `effector_poses_world`, `jaw_widths_m`, and legacy caller-reported held bindings).
   - EvidenceScene is **NOT** a URDF parser, inverse-kinematics solver, or joint-space motion planner. Never smuggle scalar caricatures of robot-arm IK (`r_vertical_max_m` Top-1 censorship) across query signatures; `propose_contacts` and `propose_drop_slots` must emit **diverse ranked Top-K pure-geometry candidates** so downstream URDF-owning robot drivers can filter reachability with exact 6/7-DoF IK and verify whole-arm swept clearance via `check_clearance`.
 - **Closed, Minimal Orthogonal Surface (Progressive Disclosure):**
   - Keep the public `SceneClient` planes (`SceneHandle`, `SceneWriter`, `SceneQueries`, `SceneViewer`, `SceneWatcher`) minimal, orthogonal, and closed: **no `**options: Any` escape hatches**, **no 20-parameter flat signatures**, and **no leaking internal volumetric/clustering tuning knobs** (`entity_graph_min_points`, `parallax_correction`, `anti_split_3d`, etc.) into user-facing Layer-0 specs.

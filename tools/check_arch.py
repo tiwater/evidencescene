@@ -148,6 +148,17 @@ ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
         ("protocol/requests.py", "ContactProposalParams.entity_obb"),
         ("protocol/requests.py", "ArticulationQueryParams.before_cursor"),
         ("protocol/requests.py", "SceneOpenParams.robot"),
+        # Claim/pattern argument roles. Each is a closed two-way union -- a typed reference
+        # or a typed projection marker -- validated at construction by _require_*_ref, so
+        # the annotation cannot be narrowed without losing the open-role capability.
+        ("protocol/claims.py", "Holds.entity"),
+        ("protocol/claims.py", "Inside.entity"),
+        ("protocol/claims.py", "Inside.region"),
+        ("protocol/claims.py", "Category.entity"),
+        ("protocol/claims.py", "Category.value"),
+        ("protocol/claims.py", "AssignedName.value"),
+        ("protocol/claims.py", "Present.entity"),
+        ("protocol/claims.py", "Exists.pattern"),
     }
 )
 

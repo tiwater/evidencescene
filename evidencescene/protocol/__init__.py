@@ -2,6 +2,25 @@
 
 from __future__ import annotations
 
+from evidencescene.protocol.claims import (
+    CATEGORY,
+    ENTITY,
+    NAME,
+    REGION,
+    AssignedName,
+    Category,
+    ClaimReceipt,
+    CompleteMatches,
+    EffectorRef,
+    EntityRef,
+    Exists,
+    Holds,
+    Inside,
+    PartialMatches,
+    Present,
+    Projection,
+    Retained,
+)
 from evidencescene.protocol.errors import (
     InvalidRequestError,
     RevisionConflict,

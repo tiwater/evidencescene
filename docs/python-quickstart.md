@@ -1,6 +1,7 @@
 # Python SDK Quickstart & Recipes for EvidenceScene (v0.13.0)
 
-**EvidenceScene** is a **pure-physics, shared stateful 4D spatial state engine** for robot stacks—equally usable from **TAMP / MoveIt planners**, **ROS 2 nodes**, **VLA / RL controllers**, **teleoperation HUDs**, and **Code-as-Policies (CaP)** Python scripts. It fuses calibrated multi-camera RGB-D streams (+ optional 2D masks and first-class geometric robot state) into **millimeter-accurate, revision-pinned, fail-closed 3D verdicts** in single-digit milliseconds on CPU—with **zero core neural dependencies**, **zero URDF/IK coupling**, and **zero unobserved-space fabrication**.
+These recipes use the current v0.13 SDK. They combine calibrated observations and robot geometry in a revisioned scene. Camera and robot variables in the examples come from the calling application. The next SDK and the contract for inferred world state are under design review. [Architecture](../ARCHITECTURE.md)
+
 
 ---
 
@@ -9,12 +10,12 @@
 | Manipulation Step | Fragile Ad-Hoc Depth / BBox Hack | EvidenceScene 1-Call Equivalent | Verified CPU p50 (Ryzen 9 9950X) |
 | :--- | :--- | :--- | ---: |
 | **Pixel → 3D point + normal** | Single-pixel `depth[v, u]` hits holes, edges, or robot arm; no normal | `scene.queries.query_pixels([PixelQueryItem(...)])` — inlier-filtered ray + camera-oriented PCA normal + `entity_id` + `height_above_support_m` | **0.40 ms** (8 pts) |
-| **Zoomed ROI inspection** | Uncalibrated image crops lose intrinsics & entity mapping | `scene.queries.observe_roi(...)` / `scene.viewer.observe_roi(...)` — clamped bbox, exact `crop_intrinsics_3x3`, depth quantiles, `entities_in_roi`, optional PNG | **< 1.0 ms** |
+| **Zoomed ROI inspection** | Uncalibrated image crops lose intrinsics & entity mapping | `scene.queries.observe_roi(...)` — clamped bbox, exact `crop_intrinsics_3x3`, depth quantiles, `entities_in_roi`, optional PNG | **< 1.0 ms** |
 | **3D entity list + masks** | Ad-hoc connected components duplicate masked objects as `obj_N` ghosts | `scene.writer.ingest_frames(..., config=IngestConfig(...), robot_state=RobotState(...), mask_hints=...)` (`auto`→`hybrid`) — atomic robot+scene commit, exact 3D dedup | **20.7 ms** (2×320×240, P1+P2+P4) |
-| **6-DoF contacts / push / bimanual** | Top-down centroid plunge hits table, bowl rim, or neighbor | `scene.queries.propose_contacts(eid, contact_mode="auto"\|"antipodal"\|"rim_pinch"\|"handle_wrap"\|"normal_press"\|"planar_push", keep_upright=..., max_tilt_rad=...)` | **12.1 ms** |
+| **6-DoF contacts / push / bimanual** | Top-down centroid plunge hits table, bowl rim, or neighbor | `scene.queries.propose_contacts(eid, ContactProposalParams(...))` | **12.1 ms** |
 | **Drop / packing slot** | Heuristic box center clips walls or collides with packed items | `scene.queries.propose_drop_slots("tray", item="mug")` — auto-resolves held item & robot reach, 2D Minkowski wall & obstacle SDF, optimal yaw | **11.4 ms** (40×28 cm + stack) |
 | **3D swept & whole-arm clearance** | Straight-line motion hits shelves, doors, or swings elbow/carried item into obstacles | `scene.queries.check_clearance(waypoints)` or `check_clearance(SweptPathQuery\|CorridorQuery\|ToolTipQuery\|WholeArmTrajectoryQuery)` — tri-state `clear`/`blocked`/`unknown` | **0.20 ms** |
-| **Door / drawer angle** | 2D edge heuristic breaks on edge-on 85° doors or arm occlusion | `scene.queries.query_articulation(fid, kind="auto", hinge_xyz_m=..., axis_xyz=..., before_cursor=...)` — read-only stateless OR registered 3D tracking | **4.4 ms** |
+| **Door / drawer angle** | 2D edge heuristic breaks on edge-on 85° doors or arm occlusion | `scene.queries.query_articulation(fid, ArticulationQueryParams(...))` — read-only stateless OR registered 3D tracking | **4.4 ms** |
 | **Post-action verification** | Pixel diff confuses occlusion with object removal | `scene.queries.changes(before_cur, after_cur)` / `scene.queries.verify(RelocationCheck\|StabilityCheck\|ContainmentCheck\|GraspRetentionCheck\|SeparationCheck\|LiftEvacuationCheck\|ContactCheck\|SurfaceContinuityCheck)` | **0.15 – 4.2 ms** |
 
 ---
@@ -25,12 +26,16 @@ EvidenceScene models operating robot(s) as **first-class MVCC geometric citizens
 
 ```python
 from evidencescene import (
-    CalibratedRGBDFrame, Capsule3D, DropSlotQueryParams, EffectorSpec, EffectorState,
-    EntityMaskHint2D, HoldEntity, IngestConfig, PixelQueryItem, PlaneHint,
+    ArticulationQueryParams, ContactProposalParams, DropSlotQueryParams, EffectorSpec, EffectorState,
+    HoldEntity, IngestConfig, PixelQueryItem, PlaneHint,
     ReceptacleSpec, ReleaseEntity, RelocationCheck, RevoluteFixtureSpec,
-    RobotSpec, RobotState, SceneClient, SceneService, StabilityCheck,
+    RobotSpec, RobotState, SceneClient, SceneOpenParams, StabilityCheck,
     SweptPathQuery, WholeArmTrajectoryQuery,
 )
+
+from evidencescene.server import SceneService
+from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
+from evidencescene.volumetric import Capsule3D, EntityMaskHint2D
 
 # Register static robot morphology once on open_scene (or via scene.writer.upsert_robot)
 robot = RobotSpec(
@@ -48,14 +53,14 @@ robot = RobotSpec(
 
 # Embedded zero-copy (in-process) — OR SceneClient.connect("http://127.0.0.1:8765") for daemon mode
 client = SceneClient.in_process(SceneService())
-scene = client.open_scene("workspace", frame_id="world", robot=robot, if_exists="attach")
+scene = client.open_scene("workspace", SceneOpenParams(robot=robot))
 ```
 
 Every `scene.writer`, `scene.queries`, and `scene.viewer` method returns a **pure, immutable frozen Receipt dataclass** exposing:
 - `receipt.cursor: SceneCursor` — ONE canonical MVCC cursor (`scene_id`, `epoch`, `revision`)
 - `receipt.status: str` — ONE canonical verdict/status string (e.g. `"ok"`, `"ready"`, `"clear"`, `"blocked"`, `"unknown"`, `"verified"`, `"stable"`, `"open"`, `"closed"`)
 - `receipt.to_dict() -> dict[str, Any]` — clean JSON-serializable serialization whenever a downstream protocol needs plain dicts
-- `receipt.reobservation_hint` — actionable viewpoint recommendation whenever `status == "unknown"`
+- Verdicts that support `reobservation_hint` can suggest a viewpoint or missing evidence.
 
 ---
 
@@ -122,7 +127,7 @@ for item in px.results:
 
 roi = scene.queries.observe_roi("overhead", bbox_px=[120, 80, 260, 220], zoom=2.0, at_cursor=cur)
 # roi.crop_intrinsics_3x3, roi.valid_depth_fraction, roi.depth_quantiles_m, roi.entities_in_roi
-# Use scene.viewer.observe_roi(...) for an embedded base64 PNG crop (roi.rgb_png_b64).
+# Pass include_rgb_crop=True to this call to populate roi.rgb_png_b64.
 ```
 
 ### 3. Synthesize Ranked Top-K 6-DoF Contact Candidates (Batch-IK Ready)
@@ -132,10 +137,7 @@ roi = scene.queries.observe_roi("overhead", bbox_px=[120, 80, 260, 220], zoom=2.
 ```python
 contacts = scene.queries.propose_contacts(
     "mug",
-    contact_mode="auto",                     # "auto" | "antipodal" | "rim_pinch" | "handle_wrap" | "normal_press" | "planar_push"
-    keep_upright=True,                       # per-query physical constraint (NOT baked into static RobotSpec!)
-    max_tilt_rad=0.35,                       # optional approach tilt cap in radians
-    max_candidates=8,                        # diverse Top-K candidates for downstream batch-IK filtering
+    ContactProposalParams(contact_mode="auto", keep_upright=True, max_tilt_rad=0.35, max_candidates=8),
     expected_cursor=cur,
 )
 if contacts.status == "ready" and contacts.best_candidate is not None:
@@ -183,7 +185,7 @@ if ds.status == "ok" and ds.best_slot is not None:
 
 ### 5. Certify 3D Swept Effector & Whole-Arm Trajectory Clearance
 
-After grasping, call `scene.writer.update_entity("mug", HoldEntity(effector_pose_se3=T_world_eef))` (or set `held_entity_id="mug"` in `update_robot` — both stay atomically synced in `SceneStore`!). Then `check_clearance` accepts bare `waypoints`, `SweptPathQuery`, `CorridorQuery`, `ToolTipQuery`, or `WholeArmTrajectoryQuery`:
+v0.13 accepts an explicitly reported payload binding through `HoldEntity` or `EffectorState.held_entity_id`. A controller that only knows its intended target has insufficient evidence to supply this binding. The example assumes the application has established the payload identity. The architecture describes inference when the driver cannot identify the object.
 
 ```python
 scene.writer.update_entity("mug", HoldEntity(effector_pose_se3=T_world_eef))
@@ -206,7 +208,7 @@ arm_clr = scene.queries.check_clearance(
     WholeArmTrajectoryQuery(link_capsule_frames=fk_capsule_frames_along_q_traj)
 )
 if clr.status == "clear" and arm_clr.status == "clear":
-    pass  # Safe to execute trajectory
+    pass  # The checked geometry met the query conditions. Execution belongs to the controller.
 elif clr.status == "blocked":
     # Inspect clr.collision_phase ("transit" | "terminal_target"), clr.first_blocking_xyz_m, clr.blocking_entity_id
     pass
@@ -221,10 +223,9 @@ else:
 # Unified read-only articulation query (works statelessly from entity_states_3d + before_cursor OR registered fixtures):
 art = scene.queries.query_articulation(
     "cabinet_door",
-    kind="auto",                             # "auto" | "revolute" | "prismatic"
-    hinge_xyz_m=hinge_xyz,
-    axis_xyz=(0.0, 0.0, 1.0),
-    before_cursor=before_cur,
+    ArticulationQueryParams(
+        kind="auto", hinge_xyz_m=hinge_xyz, axis_xyz=(0.0, 0.0, 1.0), before_cursor=before_cur,
+    ),
 )
 # art.kind, art.status, art.state, art.opening_angle_rad, art.opening_m, art.contact_xyz_m, art.pull_direction_xyz
 
@@ -255,9 +256,9 @@ stab  = scene.queries.verify(StabilityCheck(region_id="tray"))
 
 | Common Mistake | Correct EvidenceScene v0.13.0 Usage |
 | :--- | :--- |
-| `SceneClient.remote(url)` or `client.create_scene(id)` | `SceneClient.connect(url)` and `client.open_scene(scene_id, frame_id="world", robot=RobotSpec(...))` |
+| `SceneClient.remote(url)` or `client.create_scene(id)` | `SceneClient.connect(url)` and `client.open_scene(scene_id, SceneOpenParams(robot=robot))` |
 | `EntityMaskHint2D(camera_id=..., mask=...)` | `EntityMaskHint2D(camera_id=..., mask_bool_hw=mask_hw, entity_id_hint="...")` |
-| Passing NLP verbs like `intent="pour"` or putting `keep_upright` on `GripperSpec` | Pass pure geometric `contact_mode="auto"\|"antipodal"\|"rim_pinch"\|"handle_wrap"\|"normal_press"\|"planar_push"` + `keep_upright=True, max_tilt_rad=...` directly on `propose_contacts(...)` |
+| Passing NLP verbs like `intent="pour"` or putting `keep_upright` on `GripperSpec` | Use `ContactProposalParams(contact_mode="auto", keep_upright=True, max_tilt_rad=0.35)` |
 | Indexing a receipt as a dict (`res["cursor"]` or `res["decision"]`) | Access typed attributes directly (`res.cursor`, `res.status`) or serialize explicitly via `res.to_dict()` |
 | Passing OpenCV pose into `CalibratedCameraObservation` without convention | Always prefer `CalibratedRGBDFrame(...)` (always OpenCV), or explicitly set `camera_convention="opencv"` on `CalibratedCameraObservation` |
 | Forgetting to release a carried entity after placing | Call `scene.writer.update_entity(eid, ReleaseEntity(release_xyz_m=drop_xyz))` (or set `held_entity_id=None` in `update_robot`) so subsequent `check_clearance` stops sweeping the placed object |
