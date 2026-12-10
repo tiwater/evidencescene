@@ -1286,9 +1286,15 @@ def dispatch_candidate_bound_terminal_clearance(
         if excluded_contact_voxels <= 0 and len(target_contact_pts_w) == 0:
             binding_error = "contact_region_unresolved"
             binding_unknown_cause = "invalid_contact_candidate_binding"
-            excl_region_dict = None
+            # Disclose WHICH entity and part the envelope would have covered, with an empty
+            # exclusion count and the reason. Emitting None leaves a caller unable to tell
+            # "the envelope would have covered X" from "we do not know".
+            excl_region_dict = envelope.to_excluded_region_dict(0)
+            excl_region_dict["binding_error"] = binding_error
+            excl_region_dict["exclusion_resolved"] = False
         else:
             excl_region_dict = envelope.to_excluded_region_dict(excluded_contact_voxels)
+            excl_region_dict["exclusion_resolved"] = True
             if voxel_owner and voxel_owner != envelope.entity_id:
                 excl_region_dict["voxel_owner_entity_id"] = voxel_owner
                 excl_region_dict["alias_entity_ids"] = [voxel_owner]
