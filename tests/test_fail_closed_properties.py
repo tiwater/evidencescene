@@ -194,18 +194,14 @@ def test_propose_contacts_on_empty_scene_is_not_ready() -> None:
     assert not r.candidates, r.candidates
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "KNOWN GAP: with no robot registered and no gripper_override, the dispatch falls back "
-        "to a default GripperSpec() and still returns status='ready' with "
-        "reason='grasp_body_affordance_certified'. The receipt carries no disclosure that the "
-        "gripper geometry was assumed, so a positive 'certified' claim is made from invented "
-        "geometry. Either refuse, or disclose the assumed gripper in metrics/reason."
-    ),
-)
 def test_propose_contacts_with_no_robot_registered_discloses_the_assumed_gripper() -> None:
-    """A proposal certified against an INVENTED gripper must say so, or refuse."""
+    """A proposal certified against an INVENTED gripper must say so, or refuse.
+
+    Regression: with no registered effector and no gripper_override the dispatch falls back
+    to a default GripperSpec() and still returned status='ready' with
+    reason='grasp_body_affordance_certified', with nothing in the receipt indicating the
+    gripper and reach geometry were assumed rather than measured.
+    """
     _svc, _client, scene = open_in_process_scene("failclosed_no_robot")
     frame, _ = _box_frame()
     _ingest(scene, frame)

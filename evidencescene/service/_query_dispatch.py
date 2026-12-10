@@ -648,6 +648,24 @@ def _handle_propose_contacts(
     )
     env = normalize_envelope(res, pinned_cur or default_cur)
     if isinstance(env, dict):
+        # Disclose assumed geometry. With no registered effector and no override, both the
+        # gripper and the reach envelope fall back to invented defaults, yet the verdict
+        # still reads `ready` with a "certified" reason. A positive claim from geometry the
+        # engine never measured is the same fail-open family as the swept-clearance and
+        # confidence defects: the caller must be able to see the assumption.
+        assumed: dict[str, Any] = {}
+        if rctx.effector_spec is None and not isinstance(raw_go, Mapping):
+            assumed["gripper_geometry"] = "assumed_default_no_registered_effector"
+        if rctx.effector_spec is None and not isinstance(raw_ro, Mapping):
+            assumed["reach_geometry"] = "assumed_default_no_registered_effector"
+        if assumed:
+            metrics = env.get("metrics")
+            metrics = dict(metrics) if isinstance(metrics, Mapping) else {}
+            metrics["assumed_geometry"] = assumed
+            env["metrics"] = metrics
+            env["missing_evidence"] = list(env.get("missing_evidence") or ()) + [
+                "registered_effector_spec_for_measured_gripper_and_reach_geometry"
+            ]
         if "proposals" in env:
             env["candidates"] = list(env.pop("proposals"))[:max_candidates]
         elif isinstance(env.get("candidates"), list):
