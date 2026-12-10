@@ -579,6 +579,12 @@ class PartialMatches(Generic[T]):
 
 MatchReceipt = CompleteMatches | PartialMatches
 
+#: A closed proposition accepted by ``Snapshot.evaluate``. Every role is bound.
+Claim = Holds | Inside | Category | AssignedName | Present | Retained | Exists
+
+#: A predicate with exactly one open role, accepted by ``Snapshot.find``.
+Pattern = Holds | Inside | Category | AssignedName | Present
+
 
 __all__ = [
     "CLAIM_STATUSES",
@@ -599,6 +605,8 @@ __all__ = [
     "Holds",
     "Inside",
     "MatchReceipt",
+    "Claim",
+    "Pattern",
     "PartialMatches",
     "PREDICATES",
     "Present",

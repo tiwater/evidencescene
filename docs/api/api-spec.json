@@ -1124,7 +1124,7 @@
           "returns": "str"
         },
         "snapshot": {
-          "doc": "Read the snapshot receipt at the selected cursor or the head.",
+          "doc": "Read the cursor-pinned snapshot: the receipt, and the handle that answers evaluate/find.",
           "member_kind": "method",
           "params": [
             {
@@ -1135,7 +1135,7 @@
               "required": false
             }
           ],
-          "returns": "SnapshotReceipt"
+          "returns": "Snapshot"
         },
         "unpin": {
           "doc": "",
@@ -1150,6 +1150,66 @@
             }
           ],
           "returns": "WriteReceipt"
+        }
+      }
+    },
+    "snapshot": {
+      "class": "Snapshot",
+      "methods": {
+        "evaluate": {
+          "doc": "Evaluate a closed proposition about this world.\n\n        Returns a :class:`ClaimReceipt` whose ``status`` is ``supported``, ``refuted`` or\n        ``unknown``. ``unknown`` is never a pass: branch on ``is_supported`` /\n        ``is_refuted`` / ``is_unknown`` rather than on a string comparison.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Claim",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "claim",
+              "required": true
+            }
+          ],
+          "returns": "ClaimReceipt"
+        },
+        "find": {
+          "doc": "Enumerate the supported values for one open role of ``pattern``.\n\n        Returns the tagged union :class:`CompleteMatches` | :class:`PartialMatches`. A\n        partial result permits additional or unidentified members; it never silently\n        narrows the requested domain to the visible region.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Pattern",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "pattern",
+              "required": true
+            }
+          ],
+          "returns": "MatchReceipt"
+        },
+        "from_dict": {
+          "doc": "",
+          "member_kind": "classmethod",
+          "params": [
+            {
+              "annotation": "Mapping[str, Any]",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "payload",
+              "required": true
+            },
+            {
+              "annotation": "str",
+              "default": "''",
+              "kind": "KEYWORD_ONLY",
+              "name": "default_scene_id",
+              "required": false
+            }
+          ],
+          "returns": "SnapshotReceipt"
+        },
+        "to_dict": {
+          "doc": "",
+          "member_kind": "method",
+          "params": [],
+          "returns": "dict[str, Any]"
         }
       }
     },

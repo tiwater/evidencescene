@@ -36,6 +36,7 @@ from typing import Any
 
 from evidencescene import protocol as _protocol
 from evidencescene.client import scene_client as _client
+from evidencescene.client._snapshot_handle import Snapshot as _Snapshot
 
 
 _PLANES: tuple[tuple[str, type], ...] = (
@@ -46,6 +47,7 @@ _PLANES: tuple[tuple[str, type], ...] = (
     ("watcher", _client.SceneWatcher),
     ("client", _client.SceneClient),
     ("scene", _client.Scene),
+    ("snapshot", _Snapshot),
 )
 
 _VOCABULARY_MODULES: tuple[tuple[str, str], ...] = (

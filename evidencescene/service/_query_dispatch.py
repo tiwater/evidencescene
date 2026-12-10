@@ -45,9 +45,34 @@ from evidencescene.service._coercion import (
     resolve_read_cursors,
     resolve_robot_context,
 )
+from evidencescene.service._claims import evaluate_claim, find_matches
 from evidencescene.service._contact_candidates import register_certified_contact_candidates
 from evidencescene.spatial_runtime.robot_ownership import resolve_clearance_ownership
 from evidencescene.volumetric import Capsule3D
+
+
+def _handle_claim_query(scene: Any, query_name: str, p: Mapping[str, Any], default_cur: SceneCursor) -> Any:
+    """Produce a claim or match receipt from cursor-pinned evidence.
+
+    The claim/pattern arrives on the wire as a tagged mapping and is rebuilt by
+    ``decode_wire`` before evaluation, so a caller that only ever sees JSON exercises the
+    same path as one holding the typed objects.
+    """
+    from evidencescene.protocol.claims import decode_wire, encode_wire
+
+    at_cur, _exp_cur = resolve_read_cursors(scene, p)
+    cursor = at_cur or default_cur
+
+    raw = p.get("claim") if query_name == "evaluate" else p.get("pattern")
+    if raw is None:
+        raise InvalidRequestError(f"{query_name} requires a {'claim' if query_name == 'evaluate' else 'pattern'}")
+    value = decode_wire(raw)
+
+    if query_name == "evaluate":
+        receipt = evaluate_claim(scene.runtime, value, cursor)
+    else:
+        receipt = find_matches(scene.runtime, value, cursor)
+    return normalize_envelope(encode_wire(receipt.to_dict()), cursor)
 
 
 def _handle_entities(scene: Any, p: Mapping[str, Any], default_cur: SceneCursor) -> Any:
@@ -1276,5 +1301,8 @@ def execute_query_action(
 
     if query_name == "measure_precision":
         return _handle_measure_precision(scene, p, default_cur)
+
+    if query_name in ("evaluate", "find"):
+        return _handle_claim_query(scene, query_name, p, default_cur)
 
     raise InvalidRequestError(f"Unknown query: {query_name!r}")

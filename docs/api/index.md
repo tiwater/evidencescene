@@ -199,11 +199,32 @@ These declarations describe claim inputs for the migration. The receiver list be
 - `pinned_cursors() -> PinnedCursorsReceipt`  _method_
 - `reset(spec: SceneResetParams | None = None, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, reason: str = 'explicit_reset') -> WriteReceipt`  _method_
 - `scene_id: str`  _property_
-- `snapshot(cursor: SceneCursor | Mapping[str, Any] | None = None) -> SnapshotReceipt`  _method_
+- `snapshot(cursor: SceneCursor | Mapping[str, Any] | None = None) -> Snapshot`  _method_
 
-  Read the snapshot receipt at the selected cursor or the head.
+  Read the cursor-pinned snapshot: the receipt, and the handle that answers evaluate/find.
 
 - `unpin(cursor: SceneCursor | Mapping[str, Any]) -> WriteReceipt`  _method_
+
+### `snapshot` — `Snapshot`
+
+- `evaluate(claim: Claim) -> ClaimReceipt`  _method_
+
+  Evaluate a closed proposition about this world.
+
+          Returns a :class:`ClaimReceipt` whose ``status`` is ``supported``, ``refuted`` or
+          ``unknown``. ``unknown`` is never a pass: branch on ``is_supported`` /
+          ``is_refuted`` / ``is_unknown`` rather than on a string comparison.
+
+- `find(pattern: Pattern) -> MatchReceipt`  _method_
+
+  Enumerate the supported values for one open role of ``pattern``.
+
+          Returns the tagged union :class:`CompleteMatches` | :class:`PartialMatches`. A
+          partial result permits additional or unidentified members; it never silently
+          narrows the requested domain to the visible region.
+
+- `from_dict(payload: Mapping[str, Any], *, default_scene_id: str = '') -> SnapshotReceipt`  _classmethod_
+- `to_dict() -> dict[str, Any]`  _method_
 
 ### `viewer` — `SceneViewer`
 
