@@ -421,7 +421,7 @@ def test_runtime_ingest_frames_single_revision_zero_sidecar_and_shared_evaluator
         before_cursor=snap0_dict["cursor"],
         after_cursor=snap1_dict["cursor"],
     )
-    assert roi["decision"] == "changed", roi
+    assert roi["status"] == "changed", roi
     assert roi["depth_delta_m"] is not None and roi["depth_delta_m"] >= 0.015
 
     # Bounded sliding-window eviction: 3rd RGB-D capture evicts 1st (`max_retained_rgbd_revisions=2`)
@@ -439,14 +439,14 @@ def test_runtime_ingest_frames_single_revision_zero_sidecar_and_shared_evaluator
         before_cursor=snap0_dict["cursor"],
         after_cursor=snap2_dict["cursor"],
     )
-    assert evicted_roi["decision"] == "unavailable"
+    assert evicted_roi["status"] == "unavailable"
     retained_roi = rt.assess_local_roi_change(
         (0.30, 0.00, 0.05),
         0.030,
         before_cursor=snap1_dict["cursor"],
         after_cursor=snap2_dict["cursor"],
     )
-    assert retained_roi["decision"] == "unchanged"
+    assert retained_roi["status"] == "unchanged"
 
 
 def test_concurrent_readers_never_see_torn_bundle_commit() -> None:
@@ -849,12 +849,12 @@ def test_es_z8u_verify_contact_reads_retained_historical_cursors_and_fails_close
 
     # Historical retained cursor rev 1 (box WAS present) MUST NOT throw RevisionConflict!
     hit_hist = rt.verify_contact(contact_at_box_top, expected_cursor=cur1)
-    assert hit_hist["verdict"] == "expected_surface_contact", hit_hist
+    assert hit_hist["status"] == "expected_surface_contact", hit_hist
     assert hit_hist["consistent"] is True
     assert hit_hist["cursor"]["revision"] == 1
 
     hit_hist_kw = rt.verify_contact(contact_at_box_top, cursor=cur1)
-    assert hit_hist_kw["verdict"] == "expected_surface_contact"
+    assert hit_hist_kw["status"] == "expected_surface_contact"
     assert hit_hist_kw["cursor"]["revision"] == 1
 
     hit_ev = verify_contact_against_evaluator(ev, contact_at_box_top, expected_cursor=cur1)
@@ -863,7 +863,7 @@ def test_es_z8u_verify_contact_reads_retained_historical_cursors_and_fails_close
 
     # Current cursor rev 3 (box REMOVED) detects free-space contradiction!
     free_now = rt.verify_contact(contact_at_box_top, expected_cursor=cur3)
-    assert free_now["verdict"] == "unexpected_free_space_obstruction", free_now
+    assert free_now["status"] == "unexpected_free_space_obstruction", free_now
     assert free_now["ray_free_contradiction"] is True
     assert free_now["cursor"]["revision"] == 3
 
@@ -1165,7 +1165,7 @@ def test_es_4hi_historical_verify_contact_preserves_per_revision_evidence_source
             enable_clearance_field=False,
         )["cursor"]
         v1_before = rt.verify_contact(receipt, cursor=r1)
-        assert v1_before["verdict"] == "expected_surface_contact", v1_before
+        assert v1_before["status"] == "expected_surface_contact", v1_before
         assert v1_before["evidence_source"] == src1, v1_before
 
         # Ingest identical observation with opposite evidence_source
@@ -1181,7 +1181,7 @@ def test_es_4hi_historical_verify_contact_preserves_per_revision_evidence_source
         v2_now = rt.verify_contact(receipt, cursor=r2)
         v_head = rt.verify_contact(receipt)
 
-        assert v1_after["verdict"] == "expected_surface_contact", v1_after
+        assert v1_after["status"] == "expected_surface_contact", v1_after
         assert v1_after["cursor"]["revision"] == r1["revision"]
         assert v1_after["evidence_source"] == src1, f"Historical R1 evidence_source drifted: {v1_after}"
         assert v2_now["evidence_source"] == src2, v2_now

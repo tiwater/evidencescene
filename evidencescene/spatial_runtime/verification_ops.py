@@ -631,7 +631,7 @@ class VerificationLifecycleMixin:
             )
             if b_ephem or a_ephem:
                 return {
-                    "decision": "unknown",
+                    "status": "unknown",
                     "roi_center_xyz_m": [float(v) for v in np.asarray(roi_center_xyz_m, dtype=np.float64).reshape(3)],
                     "radius_m": float(radius_m),
                     "before_cursor": self._cursor_dict(b_cur),
@@ -653,7 +653,7 @@ class VerificationLifecycleMixin:
                 b_evicted = bool(evicted_hint and not b_views)
                 a_evicted = bool(evicted_hint and not a_views)
                 return {
-                    "decision": "unavailable",
+                    "status": "unavailable",
                     "roi_center_xyz_m": [float(v) for v in np.asarray(roi_center_xyz_m, dtype=np.float64).reshape(3)],
                     "radius_m": float(radius_m),
                     "before_cursor": self._cursor_dict(b_cur),

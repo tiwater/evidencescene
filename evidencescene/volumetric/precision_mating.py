@@ -1421,7 +1421,7 @@ def assess_mating_alignment(
     contact_label: str | None = None
     if contact_verdict is not None:
         if isinstance(contact_verdict, Mapping):
-            contact_label = str(contact_verdict.get("verdict") or "") or None
+            contact_label = str(contact_verdict.get("status") or "") or None
         else:
             contact_label = str(getattr(contact_verdict, "verdict", "") or "") or None
 

@@ -1163,7 +1163,7 @@ def test_multiview_lifecycle_conflict_downgrades_to_unknown_and_runtime_wiring()
         before_cursor=s0["cursor"],
         after_cursor=s1["cursor"],
     )
-    assert roi_rt["decision"] == "changed", roi_rt
+    assert roi_rt["status"] == "changed", roi_rt
     assert roi_rt["depth_delta_m"] is not None and roi_rt["depth_delta_m"] >= 0.015
 
     # Reset clears lifecycles and rejects pre-reset ROI cursor with RevisionConflict

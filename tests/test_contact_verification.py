@@ -83,7 +83,7 @@ def test_runtime_expected_surface_vs_free_space_contradiction_vs_occlusion() -> 
         expected_cursor=cursor,
     )
     assert hit["contract_version"] == CONTACT_VERIFICATION_CONTRACT_VERSION
-    assert hit["verdict"] == "expected_surface_contact"
+    assert hit["status"] == "expected_surface_contact"
     assert hit["consistent"] is True
     assert hit["observability"] == "observed_surface"
     assert hit["nearest_entity_id"] == "target_block"
@@ -100,7 +100,7 @@ def test_runtime_expected_surface_vs_free_space_contradiction_vs_occlusion() -> 
             "clipped_axes": ["z"],
         }
     )
-    assert contradiction["verdict"] == "unexpected_free_space_obstruction"
+    assert contradiction["status"] == "unexpected_free_space_obstruction"
     assert contradiction["consistent"] is False
     assert contradiction["observability"] == "observed_free"
     assert contradiction["ray_free_contradiction"] is True
@@ -114,7 +114,7 @@ def test_runtime_expected_surface_vs_free_space_contradiction_vs_occlusion() -> 
             "setpoint_lag_xyz_m": [0.003, 0.0, 0.0],
         }
     )
-    assert occluded["verdict"] == "unobserved_occlusion_contact"
+    assert occluded["status"] == "unobserved_occlusion_contact"
     assert occluded["consistent"] is None
     assert occluded["observability"] == "unknown"
     assert occluded["ray_free_contradiction"] is False
@@ -127,7 +127,7 @@ def test_runtime_expected_surface_vs_free_space_contradiction_vs_occlusion() -> 
             evidence_source="simulator",
         )
     )
-    assert yielded["verdict"] == "surface_yielded_or_separated"
+    assert yielded["status"] == "surface_yielded_or_separated"
     assert yielded["recommended_action"] == "reobserve_scene"
 
     # 5. Unreported surface penetration (`free_space` reported 5 cm below measured tabletop z=0.0!)
@@ -137,7 +137,7 @@ def test_runtime_expected_surface_vs_free_space_contradiction_vs_occlusion() -> 
             "post_stop_state": "free_space",
         }
     )
-    assert penetrated["verdict"] == "unreported_surface_penetration_or_stale_map"
+    assert penetrated["status"] == "unreported_surface_penetration_or_stale_map"
     assert penetrated["consistent"] is False
 
 
@@ -165,7 +165,7 @@ def test_stale_cursor_rejection_and_reset_isolation() -> None:
     fresh = rt.verify_contact_event(
         {"contact_point_xyz_m": [0.30, 0.00, 0.0], "post_stop_state": "sustained_preload"}
     )
-    assert fresh["verdict"] == "unobserved_occlusion_contact"
+    assert fresh["status"] == "unobserved_occlusion_contact"
     assert fresh["observability"] == "unknown"
 
 
@@ -353,7 +353,7 @@ def test_direction_inconsistent_contact_rejected() -> None:
             "evidence_source": "simulator",
         }
     )
-    assert res_bad_dir["verdict"] == "direction_inconsistent_contact"
+    assert res_bad_dir["status"] == "direction_inconsistent_contact"
     assert res_bad_dir["consistent"] is False
     assert res_bad_dir["observability"] == "observed_surface"
     assert res_bad_dir["normal_opposition_cos"] is not None and res_bad_dir["normal_opposition_cos"] < -0.85

@@ -715,7 +715,15 @@ def test_phase1_align_vo_envelope_reference_poses_and_best_proposal(mode: str) -
             expected_cursor=c_bound,
         )
         assert contact.kind == "contact"
-        assert contact.status == contact.details["verdict"]
+        # ONE canonical status; `details` deliberately excludes it.
+        assert contact.status in (
+            "expected_surface_contact",
+            "consistent_free_motion",
+            "unexpected_free_space_obstruction",
+            "direction_inconsistent_contact",
+            "unobserved_occlusion_contact",
+            "unobserved_free_motion",
+        ), contact.status
         assert contact.cursor == c_bound
         assert contact.details["contract_version"] == "evidencescene.contact_verification.v1"
 

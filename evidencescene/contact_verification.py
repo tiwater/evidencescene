@@ -253,7 +253,7 @@ class SpatialContactVerification:
     def to_dict(self) -> dict[str, Any]:
         return {
             "contract_version": self.contract_version,
-            "verdict": self.verdict,
+            "status": self.verdict,
             "consistent": self.consistent,
             "observability": self.observability,
             "post_stop_state": self.post_stop_state,

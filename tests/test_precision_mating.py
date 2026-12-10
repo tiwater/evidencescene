@@ -417,7 +417,7 @@ def test_bimodal_foreground_4mm_rod_and_3mm_rim_background_shift_immunity() -> N
             before_cursor=rod_cursors[0],
             after_cursor=rod_cursors[i],
         )
-        assert roi_ver["decision"] == "unchanged", f"False change on 4 mm rod bg shift {i}: {roi_ver}"
+        assert roi_ver["status"] == "unchanged", f"False change on 4 mm rod bg shift {i}: {roi_ver}"
 
     # --- (b) 3 mm thin circular bowl rim (outer_r=31.5 mm, inner_r=28.5 mm, top at z=0.120 m) ---
     rim_center = (0.0, 0.0, 0.120)
@@ -473,7 +473,7 @@ def test_bimodal_foreground_4mm_rod_and_3mm_rim_background_shift_immunity() -> N
             before_cursor=rim_cursors[0],
             after_cursor=rim_cursors[i],
         )
-        assert roi_ver["decision"] == "unchanged", f"False change on 3 mm rim bg shift {i}: {roi_ver}"
+        assert roi_ver["status"] == "unchanged", f"False change on 3 mm rim bg shift {i}: {roi_ver}"
 
     # --- (c) Continuous 45-deg sloped surface with NO depth step MUST NOT trigger false bimodality ---
     rt_ramp = EvidenceSceneRuntime(frame_id="world")
@@ -1564,18 +1564,18 @@ def test_wave1c_bimodal_centroid_dict_mating_signed_roi_and_side_grasp_retention
     c2 = rt_roi.ingest_frames([f_drop], clock_id="clk", observation_ns=30, enable_entity_graph=False, enable_clearance_field=False)["cursor"]
 
     v_shad = rt_roi.assess_local_roi_change((0.0, 0.0, 0.015), 0.055, before_cursor=c0, after_cursor=c1)
-    assert v_shad["decision"] == "changed", v_shad
+    assert v_shad["status"] == "changed", v_shad
     assert v_shad["metrics"]["volume_change_direction"] == "appearance_only_jitter", v_shad
     assert v_shad["metrics"]["geometric_change_confirmed"] is False
 
     v_add = rt_roi.assess_local_roi_change((0.0, 0.0, 0.025), 0.055, before_cursor=c0, after_cursor=c2)
-    assert v_add["decision"] == "changed", v_add
+    assert v_add["status"] == "changed", v_add
     assert v_add["metrics"]["volume_change_direction"] == "added_or_raised", v_add
     assert v_add["metrics"]["signed_height_delta_m"] >= 0.030
     assert v_add["metrics"]["geometric_change_confirmed"] is True
 
     v_rem = rt_roi.assess_local_roi_change((0.0, 0.0, 0.025), 0.055, before_cursor=c2, after_cursor=c0)
-    assert v_rem["decision"] == "changed", v_rem
+    assert v_rem["status"] == "changed", v_rem
     assert v_rem["metrics"]["volume_change_direction"] == "removed_or_lowered", v_rem
     assert v_rem["metrics"]["signed_height_delta_m"] <= -0.030
 

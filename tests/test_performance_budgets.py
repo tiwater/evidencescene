@@ -170,12 +170,12 @@ def test_es_7xd_rgbd_byte_budget_dedup_window_and_slow_reader() -> None:
     assert slow_snap.cursor.revision == 1
     assert "fixed_tabletop" in slow_snap.entity_poses
     evicted_roi = rt.assess_local_roi_change((0.0, 0.0, 0.04), 0.04, before_cursor=s1["cursor"])
-    assert evicted_roi["decision"] == "unavailable"
+    assert evicted_roi["status"] == "unavailable"
     assert evicted_roi["reason"] == "evicted_rgbd_views_for_cursor"
     head_cur = rt.snapshot().cursor
     prev_cur = {"scene_id": head_cur.scene_id, "epoch": head_cur.epoch, "revision": head_cur.revision - 1}
     retained_roi = rt.assess_local_roi_change((0.0, 0.0, 0.04), 0.04, before_cursor=prev_cur, after_cursor=head_cur)
-    assert retained_roi["decision"] in ("unchanged", "changed")
+    assert retained_roi["status"] in ("unchanged", "changed")
 
 
 def test_es_bmu_verified_depth_reuse_tamper_and_20wp_swept_budget() -> None:
@@ -532,11 +532,11 @@ def test_es_jfd_roi_5cm_bimodal_boundary_and_asymmetric_appearance_parity() -> N
 
     # Inside <= 5 cm boundary (r=0.035): thin rod unchanged despite 2 cm background shift + color flip!
     ver_small = rt.assess_local_roi_change((0.0, 0.0, 0.028), 0.035, before_cursor=sb["cursor"], after_cursor=sbg["cursor"])
-    assert ver_small["decision"] == "unchanged", ver_small
+    assert ver_small["status"] == "unchanged", ver_small
 
     # Outside > 5 cm boundary (r=0.080): legacy non-bimodal full-sphere comparison detects tabletop change!
     ver_large = rt.assess_local_roi_change((0.14, 0.0, 0.05), 0.080, before_cursor=sb["cursor"], after_cursor=sbg["cursor"])
-    assert ver_large["decision"] == "changed", ver_large
+    assert ver_large["status"] == "changed", ver_large
 
 
 

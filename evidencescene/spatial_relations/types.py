@@ -548,9 +548,14 @@ class LocalROIChangeVerdict:
     hardware_approval: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        # `wire_fields` is asdict()-equivalent but recurses through each
-        # child's own `to_dict()` instead of re-expanding it from field names.
-        return wire_fields(self)
+        d = wire_fields(self)
+        # ONE canonical envelope key at every depth.
+        if "scene_cursor" in d:
+            d["cursor"] = d.pop("scene_cursor")
+        if "decision" in d:
+            d["status"] = d.pop("decision")
+        return d
+
 
 
 

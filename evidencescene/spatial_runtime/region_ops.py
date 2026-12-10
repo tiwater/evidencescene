@@ -88,7 +88,7 @@ class RegionOpsMixin:
             if receptacle is None:
                 return {
                     "ok": False,
-                    "decision": "unknown_region",
+                    "status": "unknown_region",
                     "cursor": self._cursor_dict(base_head.cursor),
                     "region_id": rid,
                     "visible_cavity_fraction": 0.0,
@@ -318,7 +318,7 @@ class RegionOpsMixin:
         if not views_by_cam and not rgb_plane_states:
             return {
                 "ok": False,
-                "decision": "no_valid_observation",
+                "status": "no_valid_observation",
                 "cursor": self._cursor_dict(base_head.cursor),
                 "region_id": rid,
                 "visible_cavity_fraction": 0.0,
@@ -563,7 +563,7 @@ class RegionOpsMixin:
         )
         return {
             "ok": True,
-            "decision": "merged",
+            "status": "merged",
             "cursor": self._cursor_dict(snap.cursor),
             "region_id": rid,
             "visible_cavity_fraction": round(float(vis_frac), 4),
