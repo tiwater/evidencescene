@@ -43,6 +43,16 @@ from evidencescene.protocol.frame_wire import (
     encode_binary_envelope,
     open_shm_envelope,
 )
+from evidencescene.protocol.observations import (
+    INGEST_MODES,
+    INGEST_MODE_FULL,
+    INGEST_MODE_TRACK,
+    FrameObservation,
+    Observation,
+    ObservationReceipt,
+    RobotObservation,
+    parse_observation,
+)
 from evidencescene.protocol.queries import (
     ClearanceQuery,
     ContactCandidateBinding,

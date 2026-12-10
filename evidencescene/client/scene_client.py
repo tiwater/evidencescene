@@ -49,6 +49,15 @@ from evidencescene.protocol.receipts import (
     VoAlignmentReceipt,
     WriteReceipt,
 )
+from evidencescene.protocol.observations import (
+    INGEST_MODES,
+    INGEST_MODE_FULL,
+    INGEST_MODE_TRACK,
+    FrameObservation,
+    Observation,
+    ObservationReceipt,
+    RobotObservation,
+)
 from evidencescene.protocol.requests import (
     CONTACT_MODES,
     SceneOpenParams,
@@ -994,6 +1003,129 @@ class SceneHandle:
     def close(self) -> WriteReceipt:
         raw = self._transport.close_scene(self._scene_id)
         return WriteReceipt.from_dict(raw, default_scene_id=self._scene_id)
+
+
+
+class Scene:
+    """The evolving world selected by a scene id.
+
+    A thin receiver over the existing write path. Every operation here delegates to the
+    v0.13 planes, so the two surfaces observe the same MVCC store and the same cursors;
+    this class only gives the proposed operation names and the batch-shaped ingest.
+
+    The v0.13 handle and its planes keep working unchanged.
+    """
+
+    def __init__(self, handle: "SceneHandle") -> None:
+        self._handle = handle
+
+    @property
+    def scene_id(self) -> str:
+        return self._handle.scene_id
+
+    @property
+    def cursor(self) -> SceneCursor:
+        return self._handle.cursor
+
+    def observe(
+        self,
+        observations: Sequence[Any],
+        *,
+        mode: str = INGEST_MODE_FULL,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> ObservationReceipt:
+        """Publish a nonempty batch of typed observations as one atomic input."""
+        from evidencescene.protocol.observations import (
+            FrameObservation,
+            RobotObservation,
+            parse_observation,
+        )
+
+        if mode not in INGEST_MODES:
+            raise InvalidRequestError(
+                f"observe mode must be one of {sorted(INGEST_MODES)}, got {mode!r}"
+            )
+        batch = [
+            o if isinstance(o, (FrameObservation, RobotObservation)) else parse_observation(o)
+            for o in observations
+        ]
+        if not batch:
+            raise InvalidRequestError("observe requires a nonempty batch of observations")
+
+        frames = [o.frame for o in batch if isinstance(o, FrameObservation)]
+        readings = [o.robot_state for o in batch if isinstance(o, RobotObservation)]
+
+        if mode == INGEST_MODE_TRACK and not frames:
+            raise InvalidRequestError(
+                "TRACK mode is valid only for batches containing frames; it makes no "
+                "keyframe retention promise and a robot reading alone cannot be tracked"
+            )
+
+        if frames:
+            receipt = self._handle.writer.ingest_frames(
+                frames,
+                robot_state=readings[0] if readings else None,
+                expected_cursor=expected_cursor,
+                transaction_id=transaction_id,
+            )
+        else:
+            receipt = self._handle.writer.update_robot(
+                readings[0],
+                expected_cursor=expected_cursor,
+                transaction_id=transaction_id,
+            )
+
+        refs = tuple(
+            {"kind": type(o).__name__, "source_id": o.source_id, "observation_ns": o.observation_ns}
+            for o in batch
+        )
+        return ObservationReceipt(
+            cursor=receipt.cursor,
+            status=receipt.status,
+            mode=mode,
+            observation_refs=refs,
+            frame_count=len(frames),
+            robot_reading_count=len(readings),
+            reason=getattr(receipt, "reason", "") or "",
+            metrics=dict(getattr(receipt, "metrics", {}) or {}),
+        )
+
+    def configure(
+        self,
+        spec: Any,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        transaction_id: str | None = None,
+    ) -> Any:
+        """Declare robot, receptacle or fixture geometry."""
+        return self._handle.writer.upsert_robot(
+            spec, expected_cursor=expected_cursor, transaction_id=transaction_id
+        )
+
+    def snapshot(self, cursor: SceneCursor | Mapping[str, Any] | None = None) -> Any:
+        """Return a read handle pinned to ``cursor`` (or the head)."""
+        return self._handle.queries.snapshot(at_cursor=cursor)
+
+    def pin(self, cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> Any:
+        return self._handle.pin_cursor(cursor, label=label)
+
+    def unpin(self, cursor: SceneCursor | Mapping[str, Any]) -> Any:
+        return self._handle.unpin_cursor(cursor)
+
+    def pinned_cursors(self) -> Any:
+        return self._handle.pinned_cursors()
+
+    def reset(
+        self,
+        *,
+        expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
+        reason: str = "explicit_reset",
+    ) -> Any:
+        return self._handle.reset(expected_cursor=expected_cursor, reason=reason)
+
+    def destroy(self) -> Any:
+        return self._handle.close()
 
 
 class SceneClient:

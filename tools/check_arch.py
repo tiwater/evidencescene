@@ -163,6 +163,10 @@ ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
         # mappings, sequences, cursors) by dispatching on runtime type.
         ("protocol/claims.py", "encode_wire.value"),
         ("protocol/claims.py", "decode_wire.value"),
+        # Scene receiver operations take a closed Layer-0 spec union; the dispatch happens
+        # inside Scene against the v0.13 write path, so the annotation stays open here.
+        ("client/scene_client.py", "configure.spec"),
+        ("client/scene_client.py", "observe.observations"),
     }
 )
 
