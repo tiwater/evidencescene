@@ -1658,6 +1658,23 @@ def dispatch_candidate_bound_terminal_clearance(
         blocking_eid = None
         safe_dist = total_length
 
+    # Attachment inferred from a SINGLE snapshot cannot authorize `clear`.
+    #
+    # The widening admits an unlabelled residual that is contained flush in the bound
+    # entity. A carafe handle and an unlabelled independent object resting inside a
+    # labelled container satisfy the same single-snapshot criteria, so the exclusion is
+    # not evidence that the residual belongs to the target. Observed rigid co-motion
+    # across revisions would be; a single snapshot cannot supply it.
+    #
+    # So the widened region is disclosed and still blocks nothing, but a `clear` verdict
+    # that rests on it is downgraded to `unknown` with the reason and the ids. A caller
+    # that has independently established attachment can act on the disclosed ids.
+    if overall_decision == "clear" and attached_ids:
+        overall_decision = "unknown"
+        overall_reason = "attachment_inferred_from_single_snapshot_not_certified"
+        safe_dist = 0.0
+        unknown_cause = "unproven_continuous_clearance"
+
     # A pose that misses the certified grasp must not be reported as a collision with
     # that same target. The solid tool capsule overlaps the target whenever the waypoint
     # is near it, so without this gate an IK drift is indistinguishable from contact.
