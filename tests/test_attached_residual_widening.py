@@ -224,3 +224,38 @@ def test_attaching_one_entity_does_not_widen_to_a_third() -> None:
         "bystander": np.asarray([33]),
     }
     assert _owned_mask(keys, ("attached",), occ_keys=(11, 22, 33)) == [True, True, False]
+
+
+def test_resolver_reads_mapping_edges_as_snapshots_store_them() -> None:
+    """A snapshot stores relation edges as mappings, not objects.
+
+    Regression: the resolver used attribute access only, so `getattr(edge, "relation", "")`
+    returned "" for every mapping edge and the attachment resolver was a no-op in
+    production. The widening, its ownership mask and its downgrade were all inert.
+    """
+    from types import MappingProxyType, SimpleNamespace
+
+    def _st(residual, label, z0, z1):
+        return SimpleNamespace(
+            is_residual=residual,
+            concept_label=label,
+            height=SimpleNamespace(z_min_m=z0, z_max_m=z1),
+            voxel_count=100,
+        )
+
+    states = {"bowl": _st(False, "bowl", 0.90, 1.00), "res_1": _st(True, None, 0.91, 0.99)}
+    payload = {
+        "subject_id": "res_1",
+        "object_id": "bowl",
+        "relation": "contained_in",
+        "confidence": 0.98,
+        "overlap_xy_ratio": 0.98,
+        "vertical_gap_m": 0.004,
+        "observability": "verified",
+    }
+    as_mapping = resolve_attached_residual_ids("bowl", [MappingProxyType(payload)], states)
+    as_object = resolve_attached_residual_ids(
+        "bowl", [SimpleNamespace(**payload)], states
+    )
+    assert as_mapping[0] == ("res_1",), f"mapping edge not read: {as_mapping}"
+    assert as_object[0] == ("res_1",), f"object edge not read: {as_object}"

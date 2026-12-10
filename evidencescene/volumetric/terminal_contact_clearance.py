@@ -539,6 +539,19 @@ MAX_ATTACHED_GAP_M = 0.02
 MIN_ATTACHED_Z_OVERLAP_FRAC = 0.50
 
 
+
+def _edge_field(edge: Any, name: str, default: Any = None) -> Any:
+    """Read a relation-edge field from either a mapping or an object.
+
+    A snapshot stores relation edges as mappings, while an in-process caller may pass
+    VolumetricRelationEdge objects. Attribute access alone silently returns the default for
+    every mapping edge, which made the attachment resolver a no-op in production.
+    """
+    if isinstance(edge, Mapping):
+        return edge.get(name, default)
+    return getattr(edge, name, default)
+
+
 def resolve_attached_residual_ids(
     entity_id: str,
     relation_edges: Sequence[Any] | None,
@@ -564,11 +577,11 @@ def resolve_attached_residual_ids(
     # children of `entity_id` via contained_in, plus every parent each child has
     parents_by_child: dict[str, list[str]] = {}
     for edge in relation_edges:
-        rel = str(getattr(edge, "relation", ""))
+        rel = str(_edge_field(edge, "relation", ""))
         if rel != "contained_in":
             continue
-        subj = str(getattr(edge, "subject_id", ""))
-        obj = str(getattr(edge, "object_id", ""))
+        subj = str(_edge_field(edge, "subject_id", ""))
+        obj = str(_edge_field(edge, "object_id", ""))
         if not subj or not obj:
             continue
         parents_by_child.setdefault(subj, []).append(obj)
@@ -600,21 +613,21 @@ def resolve_attached_residual_ids(
             (
                 e
                 for e in relation_edges
-                if str(getattr(e, "relation", "")) == "contained_in"
-                and str(getattr(e, "subject_id", "")) == child
-                and str(getattr(e, "object_id", "")) == parent
+                if str(_edge_field(e, "relation", "")) == "contained_in"
+                and str(_edge_field(e, "subject_id", "")) == child
+                and str(_edge_field(e, "object_id", "")) == parent
             ),
             None,
         )
         if edge is None:
             rejected.append({"entity_id": child, "reason": "edge_not_found"})
             continue
-        if str(getattr(edge, "observability", "")) != "verified":
+        if str(_edge_field(edge, "observability", "")) != "verified":
             rejected.append({"entity_id": child, "reason": "edge_not_verified"})
             continue
 
-        ov = float(getattr(edge, "overlap_xy_ratio", 0.0) or 0.0)
-        gap = float(getattr(edge, "vertical_gap_m", 0.0) or 0.0)
+        ov = float(_edge_field(edge, "overlap_xy_ratio", 0.0) or 0.0)
+        gap = float(_edge_field(edge, "vertical_gap_m", 0.0) or 0.0)
         if ov < MIN_ATTACHED_OVERLAP_XY:
             rejected.append({"entity_id": child, "reason": "insufficient_xy_overlap", "overlap_xy_ratio": ov})
             continue
