@@ -152,11 +152,15 @@ def _describe_errors() -> dict[str, Any]:
 def _describe_union_variants() -> dict[str, Any]:
     """Closed Layer-0 unions, with each variant and how to discriminate them."""
     out: dict[str, Any] = {}
-    for mod_name, union_name, alias in (
-        ("evidencescene.protocol.requests", "EntityUpdateSpec", None),
-        ("evidencescene.protocol.queries", "ClearanceQuery", None),
-        ("evidencescene.protocol.queries", "VerificationCheck", None),
-        ("evidencescene.protocol.queries", "PrecisionQuery", None),
+    for mod_name, union_name in (
+        ("evidencescene.protocol.requests", "EntityUpdateSpec"),
+        ("evidencescene.protocol.requests", "FixtureSpec"),
+        ("evidencescene.protocol.requests", "RegionMemorySpec"),
+        ("evidencescene.protocol.observations", "Observation"),
+        ("evidencescene.protocol.claims", "MatchReceipt"),
+        ("evidencescene.protocol.queries", "ClearanceQuery"),
+        ("evidencescene.protocol.queries", "VerificationCheck"),
+        ("evidencescene.protocol.queries", "PrecisionQuery"),
     ):
         mod = importlib.import_module(mod_name)
         union = getattr(mod, union_name, None)
@@ -172,6 +176,8 @@ def _describe_union_variants() -> dict[str, Any]:
 
 def describe_surface() -> dict[str, Any]:
     """Return a JSON-serializable description of the public SDK surface."""
+    from evidencescene.protocol.claims import PREDICATES
+
     planes: dict[str, Any] = {}
     for plane_name, cls in _PLANES:
         methods: dict[str, Any] = {}
@@ -250,6 +256,16 @@ def describe_surface() -> dict[str, Any]:
                 "A change of physical meaning requires explicit version or capability "
                 "negotiation even when a signature stays the same."
             ),
+        },
+        "predicate_roles": {
+            name: {
+                f.name: {
+                    "annotation": _annotation(f.type),
+                    "projection": f.metadata["projection"].to_dict() if "projection" in f.metadata else None,
+                }
+                for f in dataclasses.fields(predicate)
+            }
+            for name, predicate in PREDICATES.items()
         },
         "errors": _describe_errors(),
         "planes": planes,

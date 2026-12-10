@@ -36,5 +36,6 @@ To request a **Tiwater Commercial License**, contact **[sales@tiwater.com](mailt
 ## 3. Prior Releases & Third-Party Components
 
 - **Prior Releases**: Historical commits and release tags published prior to the dual-licensing transition under Apache-2.0 remain available under Apache-2.0 for those specific historical snapshots. All subsequent development and releases are governed by this dual-licensing model (`AGPL-3.0-only` / Tiwater Commercial License).
-- **Third-Party Assets**: Vendored frontend libraries (such as `three.js` under [`docs/assets/js/three.LICENSE.txt`](docs/assets/js/three.LICENSE.txt), MIT License) remain subject to their respective open-source licenses.
+- The SDK ships a generated affordance catalog. Its 41 base specifications and their dataset references are in `tools/build_affordance_catalog.py`. Running that script without optional inputs reproduces `evidencescene/data/default_affordance_catalog.json`. The packaged catalog contains zero empirical-dimension updates and zero imported LVIS synonyms.
+- The separately hosted project replay uses camera recordings and robot meshes. Their source versions, attribution and redistribution records are tracked in `es-4q9`. The Python distribution includes neither the replay nor the meshes.
 - **Contributions**: By submitting a pull request or contribution to this repository, you grant Tiwater permission to distribute your contribution under both GNU AGPL-3.0 and the Tiwater Commercial License.

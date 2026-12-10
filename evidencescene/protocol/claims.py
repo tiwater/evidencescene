@@ -151,9 +151,7 @@ PROJECTIONS: Mapping[str, Projection] = MappingProxyType(
 
 def _require_entity_ref(value: Any, field_name: str, *, allow_projection: Projection | None) -> Any:
     if isinstance(value, Projection):
-        # Compare by NAME: decode_wire rebuilds a Projection instance, so identity would
-        # reject a decoded projection that is the same marker.
-        if allow_projection is not None and value.name == allow_projection.name:
+        if allow_projection is not None and value == allow_projection:
             return value
         raise ValueError(
             f"{field_name} accepts an EntityRef"
@@ -181,7 +179,7 @@ def _require_effector_ref(value: Any, field_name: str) -> EffectorRef:
 
 def _require_str(value: Any, field_name: str, *, allow_projection: Projection | None) -> Any:
     if isinstance(value, Projection):
-        if allow_projection is not None and value.name == allow_projection.name:
+        if allow_projection is not None and value == allow_projection:
             return value
         raise ValueError(
             f"{field_name} accepts a str"
@@ -209,7 +207,7 @@ class Holds:
     """`effector` holds `entity`. The entity role may be open (`ENTITY`)."""
 
     effector: EffectorRef
-    entity: Any
+    entity: EntityRef | Projection = field(metadata={"projection": ENTITY})
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "effector", _require_effector_ref(self.effector, "Holds.effector"))
@@ -226,15 +224,15 @@ class Holds:
 class Inside:
     """`entity` is inside `region`. The entity role may be open."""
 
-    entity: Any
-    region: Any
+    entity: EntityRef | Projection = field(metadata={"projection": ENTITY})
+    region: RegionRef | Projection = field(metadata={"projection": REGION})
 
     def __post_init__(self) -> None:
         object.__setattr__(
             self, "entity", _require_entity_ref(self.entity, "Inside.entity", allow_projection=ENTITY)
         )
         if isinstance(self.region, Projection):
-            if self.region.name != REGION.name:
+            if self.region != REGION:
                 raise ValueError(
                     f"Inside.region accepts a RegionRef or REGION, not {self.region.name}"
                 )
@@ -258,8 +256,8 @@ class Inside:
 class Category:
     """`entity` has estimated category `value`. Either role may be open."""
 
-    entity: Any
-    value: Any
+    entity: EntityRef | Projection = field(metadata={"projection": ENTITY})
+    value: str | Projection = field(metadata={"projection": CATEGORY})
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -284,7 +282,7 @@ class AssignedName:
     """`entity` has operator-assigned name `value`. Distinct from observed text."""
 
     entity: EntityRef
-    value: Any
+    value: str | Projection = field(metadata={"projection": NAME})
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -303,7 +301,7 @@ class AssignedName:
 class Present:
     """Which entities are present. The entity role is open."""
 
-    entity: Any = ENTITY
+    entity: EntityRef | Projection = field(default=ENTITY, metadata={"projection": ENTITY})
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -339,15 +337,15 @@ class Retained:
 class Exists:
     """Binds the single open role of `pattern`, producing a closed claim."""
 
-    pattern: Any
+    pattern: Holds | Inside | Category | AssignedName | Present
 
     def __post_init__(self) -> None:
-        roles = getattr(self.pattern, "open_roles", None)
-        if roles is None:
+        if type(self.pattern) not in PREDICATES.values():
             raise ValueError(
                 f"Exists requires a predicate with an open_roles property, got "
                 f"{type(self.pattern).__name__}"
             )
+        roles = self.pattern.open_roles
         if len(roles) != 1:
             raise ValueError(
                 f"Exists binds exactly one open role, but {type(self.pattern).__name__} has "
@@ -419,7 +417,7 @@ _REF_TAGS = {
 
 def encode_wire(value: Any) -> Any:
     """Encode a receipt payload for JSON, tagging typed references."""
-    if isinstance(value, (EntityRef, EffectorRef, Projection)):
+    if isinstance(value, (EntityRef, EffectorRef, RegionRef, Projection)):
         return {"__ref__": type(value).__name__, **value.to_dict()}
     if isinstance(value, Mapping):
         return {str(k): encode_wire(v) for k, v in value.items()}
@@ -438,7 +436,7 @@ def decode_wire(value: Any) -> Any:
             payload = {k: v for k, v in value.items() if k != "__ref__"}
             return _REF_TAGS[tag](**payload)
         # A cursor must be reconstructed before the generic mapping walk, or it stays a dict.
-        if {"scene_id", "epoch", "revision"} <= set(value):
+        if {"scene_id", "epoch", "revision"} == set(value):
             return SceneCursor(str(value["scene_id"]), int(value["epoch"]), int(value["revision"]))
         return {str(k): decode_wire(v) for k, v in value.items()}
     if isinstance(value, list):

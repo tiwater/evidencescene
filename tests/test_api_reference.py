@@ -82,9 +82,11 @@ def test_page_is_rendered_from_the_spec() -> None:
 
     for plane_name, plane in spec["planes"].items():
         assert plane_name in page, f"page omits plane {plane_name}"
+        heading = f"### `{plane_name}` — `{plane['class']}`"
+        section = page.split(heading, 1)[1].split("\n#", 1)[0]
         for method_name, m in plane["methods"].items():
             # A property renders as `name: T`; a callable renders as `name(...)`.
-            assert f"`{method_name}(" in page or f"`{method_name}:" in page, (
+            assert f"`{method_name}(" in section or f"`{method_name}:" in section, (
                 f"page omits {plane_name}.{method_name}"
             )
             kind = m.get("member_kind", "")
@@ -92,10 +94,10 @@ def test_page_is_rendered_from_the_spec() -> None:
             # The kind is rendered per entry, so it must appear on that member's line.
             entry_lines = [
                 ln
-                for ln in page.splitlines()
+                for ln in section.splitlines()
                 if f"`{method_name}(" in ln or f"`{method_name}:" in ln
             ]
-            assert any(kind in ln for ln in entry_lines), (
+            assert any(ln.endswith(f"_{kind}_") for ln in entry_lines), (
                 f"{plane_name}.{method_name} is rendered without its member_kind {kind!r}"
             )
 
@@ -107,10 +109,17 @@ def test_page_is_rendered_from_the_spec() -> None:
         assert f"`{name}`" in page, f"page omits receipt {name}"
 
 
-def test_page_does_not_claim_predicates_it_cannot_back() -> None:
-    """Predicate roles and projections are not in the spec yet; the page must not fake them."""
-    spec = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
-    assert "predicate_roles" not in spec, (
-        "predicate roles are not extracted yet; adding them requires the Claim/Pattern "
-        "declarations to be wired into the extractor"
-    )
+def test_spec_projection_roles_match_constructor_and_wire_contract():
+    from evidencescene.protocol import claims as c
+
+    spec = json.loads(SPEC_PATH.read_text())
+    roles = spec["predicate_roles"]
+    assert set(roles) == set(c.PREDICATES)
+    assert roles["Inside"]["region"]["projection"] == c.REGION.to_dict()
+    assert roles["AssignedName"]["entity"]["projection"] is None
+    scope = {"region": c.RegionRef("world", 2, "bin"), "source": {
+        "scene_id": "world", "epoch": 2, "revision": 3, "camera": "front",
+    }}
+    assert c.decode_wire(json.loads(json.dumps(c.encode_wire(scope)))) == scope
+    with pytest.raises(ValueError):
+        c.Inside(c.EntityRef("world", 2, "obj"), c.Projection("REGION", "EntityRef"))

@@ -12,6 +12,8 @@ import math
 from types import MappingProxyType
 from typing import Any
 
+from evidencescene.protocol.types import SceneCursor
+
 
 def _freeze_mappings(obj: Any) -> Any:
     if isinstance(obj, Mapping):
@@ -1296,6 +1298,16 @@ class ArticulationQueryParams:
 
 
 @dataclass(frozen=True)
+class SceneResetParams:
+    """Start an epoch with optional optimistic concurrency and fixture-frame transfer."""
+
+    expected_cursor: SceneCursor | None = None
+    reason: str = "explicit_reset"
+    epoch_transform_4x4: Sequence[Sequence[float]] | None = None
+    preserve_fixtures: bool | None = None
+
+
+@dataclass(frozen=True)
 class SceneOpenParams:
     """Layer-0 spec for ``SceneClient.open_scene``.
 
@@ -1360,6 +1372,7 @@ __all__ = [
     "ArticulationQueryParams",
     "SCENE_IF_EXISTS",
     "SceneOpenParams",
+    "SceneResetParams",
     "ContactProposalParams",
     "CONTACT_MODES",
     "DropSlotQueryParams",

@@ -992,7 +992,7 @@
           "member_kind": "method",
           "params": [
             {
-              "annotation": "Any",
+              "annotation": "RobotSpec | ReceptacleSpec | FixtureSpec",
               "default": null,
               "kind": "POSITIONAL_OR_KEYWORD",
               "name": "spec",
@@ -1013,7 +1013,7 @@
               "required": false
             }
           ],
-          "returns": "Any"
+          "returns": "WriteReceipt | ReceptacleReceipt"
         },
         "cursor": {
           "doc": "",
@@ -1025,14 +1025,14 @@
           "doc": "",
           "member_kind": "method",
           "params": [],
-          "returns": "Any"
+          "returns": "WriteReceipt"
         },
         "observe": {
           "doc": "Publish a nonempty batch of typed observations as one atomic input.",
           "member_kind": "method",
           "params": [
             {
-              "annotation": "Sequence[Any]",
+              "annotation": "Sequence[Observation | Mapping[str, Any]]",
               "default": null,
               "kind": "POSITIONAL_OR_KEYWORD",
               "name": "observations",
@@ -1081,18 +1081,25 @@
               "required": false
             }
           ],
-          "returns": "Any"
+          "returns": "WriteReceipt"
         },
         "pinned_cursors": {
           "doc": "",
           "member_kind": "method",
           "params": [],
-          "returns": "Any"
+          "returns": "PinnedCursorsReceipt"
         },
         "reset": {
           "doc": "",
           "member_kind": "method",
           "params": [
+            {
+              "annotation": "SceneResetParams | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "spec",
+              "required": false
+            },
             {
               "annotation": "SceneCursor | Mapping[str, Any] | None",
               "default": "None",
@@ -1108,7 +1115,7 @@
               "required": false
             }
           ],
-          "returns": "Any"
+          "returns": "WriteReceipt"
         },
         "scene_id": {
           "doc": "",
@@ -1117,7 +1124,7 @@
           "returns": "str"
         },
         "snapshot": {
-          "doc": "Return a read handle pinned to ``cursor`` (or the head).",
+          "doc": "Read the snapshot receipt at the selected cursor or the head.",
           "member_kind": "method",
           "params": [
             {
@@ -1128,7 +1135,7 @@
               "required": false
             }
           ],
-          "returns": "Any"
+          "returns": "SnapshotReceipt"
         },
         "unpin": {
           "doc": "",
@@ -1142,7 +1149,7 @@
               "required": true
             }
           ],
-          "returns": "Any"
+          "returns": "WriteReceipt"
         }
       }
     },
@@ -1831,6 +1838,89 @@
           ],
           "returns": "WriteReceipt"
         }
+      }
+    }
+  },
+  "predicate_roles": {
+    "AssignedName": {
+      "entity": {
+        "annotation": "EntityRef",
+        "projection": null
+      },
+      "value": {
+        "annotation": "str | Projection",
+        "projection": {
+          "name": "NAME",
+          "value_type": "str"
+        }
+      }
+    },
+    "Category": {
+      "entity": {
+        "annotation": "EntityRef | Projection",
+        "projection": {
+          "name": "ENTITY",
+          "value_type": "EntityRef"
+        }
+      },
+      "value": {
+        "annotation": "str | Projection",
+        "projection": {
+          "name": "CATEGORY",
+          "value_type": "str"
+        }
+      }
+    },
+    "Holds": {
+      "effector": {
+        "annotation": "EffectorRef",
+        "projection": null
+      },
+      "entity": {
+        "annotation": "EntityRef | Projection",
+        "projection": {
+          "name": "ENTITY",
+          "value_type": "EntityRef"
+        }
+      }
+    },
+    "Inside": {
+      "entity": {
+        "annotation": "EntityRef | Projection",
+        "projection": {
+          "name": "ENTITY",
+          "value_type": "EntityRef"
+        }
+      },
+      "region": {
+        "annotation": "RegionRef | Projection",
+        "projection": {
+          "name": "REGION",
+          "value_type": "RegionRef"
+        }
+      }
+    },
+    "Present": {
+      "entity": {
+        "annotation": "EntityRef | Projection",
+        "projection": {
+          "name": "ENTITY",
+          "value_type": "EntityRef"
+        }
+      }
+    },
+    "Retained": {
+      "effector": {
+        "annotation": "EffectorRef",
+        "projection": null
+      },
+      "entity": {
+        "annotation": "EntityRef",
+        "projection": null
+      },
+      "since": {
+        "annotation": "SceneCursor",
+        "projection": null
       }
     }
   },
@@ -3529,7 +3619,7 @@
           "required": true
         },
         {
-          "annotation": "Any",
+          "annotation": "str | Projection",
           "name": "value",
           "required": true
         }
@@ -3537,27 +3627,27 @@
       "member_kind": "dataclass",
       "result_schema": {
         "entity": "EntityRef",
-        "value": "Any"
+        "value": "str | Projection"
       }
     },
     "Category": {
       "doc": "`entity` has estimated category `value`. Either role may be open.",
       "fields": [
         {
-          "annotation": "Any",
+          "annotation": "EntityRef | Projection",
           "name": "entity",
           "required": true
         },
         {
-          "annotation": "Any",
+          "annotation": "str | Projection",
           "name": "value",
           "required": true
         }
       ],
       "member_kind": "dataclass",
       "result_schema": {
-        "entity": "Any",
-        "value": "Any"
+        "entity": "EntityRef | Projection",
+        "value": "str | Projection"
       }
     },
     "CompleteMatches": {
@@ -4228,14 +4318,14 @@
       "doc": "Binds the single open role of `pattern`, producing a closed claim.",
       "fields": [
         {
-          "annotation": "Any",
+          "annotation": "Holds | Inside | Category | AssignedName | Present",
           "name": "pattern",
           "required": true
         }
       ],
       "member_kind": "dataclass",
       "result_schema": {
-        "pattern": "Any"
+        "pattern": "Holds | Inside | Category | AssignedName | Present"
       }
     },
     "ForegroundQuery": {
@@ -4461,7 +4551,7 @@
           "required": true
         },
         {
-          "annotation": "Any",
+          "annotation": "EntityRef | Projection",
           "name": "entity",
           "required": true
         }
@@ -4469,7 +4559,7 @@
       "member_kind": "dataclass",
       "result_schema": {
         "effector": "EffectorRef",
-        "entity": "Any"
+        "entity": "EntityRef | Projection"
       }
     },
     "IngestConfig": {
@@ -4568,20 +4658,20 @@
       "doc": "`entity` is inside `region`. The entity role may be open.",
       "fields": [
         {
-          "annotation": "Any",
+          "annotation": "EntityRef | Projection",
           "name": "entity",
           "required": true
         },
         {
-          "annotation": "Any",
+          "annotation": "RegionRef | Projection",
           "name": "region",
           "required": true
         }
       ],
       "member_kind": "dataclass",
       "result_schema": {
-        "entity": "Any",
-        "region": "Any"
+        "entity": "EntityRef | Projection",
+        "region": "RegionRef | Projection"
       }
     },
     "LifecycleUpdate": {
@@ -4974,14 +5064,14 @@
       "doc": "Which entities are present. The entity role is open.",
       "fields": [
         {
-          "annotation": "Any",
+          "annotation": "EntityRef | Projection",
           "name": "entity",
           "required": false
         }
       ],
       "member_kind": "dataclass",
       "result_schema": {
-        "entity": "Any"
+        "entity": "EntityRef | Projection"
       }
     },
     "PrismaticFixtureSpec": {
@@ -5844,6 +5934,38 @@
         "voxel_size_m": "float | None"
       }
     },
+    "SceneResetParams": {
+      "doc": "Start an epoch with optional optimistic concurrency and fixture-frame transfer.",
+      "fields": [
+        {
+          "annotation": "SceneCursor | None",
+          "name": "expected_cursor",
+          "required": false
+        },
+        {
+          "annotation": "str",
+          "name": "reason",
+          "required": false
+        },
+        {
+          "annotation": "Sequence[Sequence[float]] | None",
+          "name": "epoch_transform_4x4",
+          "required": false
+        },
+        {
+          "annotation": "bool | None",
+          "name": "preserve_fixtures",
+          "required": false
+        }
+      ],
+      "member_kind": "dataclass",
+      "result_schema": {
+        "epoch_transform_4x4": "Sequence[Sequence[float]] | None",
+        "expected_cursor": "SceneCursor | None",
+        "preserve_fixtures": "bool | None",
+        "reason": "str"
+      }
+    },
     "SeparationCheck": {
       "doc": "Verify whether ``entity_id`` has cleanly separated from the robot effector (auto-uses RobotState).",
       "fields": [
@@ -6427,6 +6549,31 @@
         "LifecycleUpdate"
       ]
     },
+    "FixtureSpec": {
+      "member_kind": "union",
+      "module": "evidencescene.protocol.requests",
+      "variants": [
+        "PrismaticFixtureSpec",
+        "RevoluteFixtureSpec",
+        "ReanchorFixtureSpec"
+      ]
+    },
+    "MatchReceipt": {
+      "member_kind": "union",
+      "module": "evidencescene.protocol.claims",
+      "variants": [
+        "CompleteMatches",
+        "PartialMatches"
+      ]
+    },
+    "Observation": {
+      "member_kind": "union",
+      "module": "evidencescene.protocol.observations",
+      "variants": [
+        "FrameObservation",
+        "RobotObservation"
+      ]
+    },
     "PrecisionQuery": {
       "member_kind": "union",
       "module": "evidencescene.protocol.queries",
@@ -6434,6 +6581,14 @@
         "ForegroundQuery",
         "PrecisionFeatureQuery",
         "MatingAlignmentQuery"
+      ]
+    },
+    "RegionMemorySpec": {
+      "member_kind": "union",
+      "module": "evidencescene.protocol.requests",
+      "variants": [
+        "RegionMergeParams",
+        "RegionClearParams"
       ]
     },
     "VerificationCheck": {

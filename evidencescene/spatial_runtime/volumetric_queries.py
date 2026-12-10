@@ -758,6 +758,7 @@ class VolumetricQueriesMixin:
                 exclude_initial_tool_volume=exclude_initial_tool_volume,
                 held_obb_frame=resolved_held_obb_frame,
                 entity_states_3d=entity_states,
+                relation_edges=snap.relation_edges,
                 unknown_policy=unknown_policy,
                 min_observed_free_ratio=min_observed_free_ratio,
                 ray_free_margin_m=ray_free_margin_m,

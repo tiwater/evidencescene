@@ -14,6 +14,7 @@ Implements ``VolumetricClearanceField`` and ``check_swept_clearance``:
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import replace
 import hashlib
 import math
 import threading
@@ -210,12 +211,21 @@ class VolumetricClearanceField:
             self._denoised_voxels_total = 0
 
     def invalidate_free_history(self, *, reason: str = "explicit_invalidation") -> None:
-        """Purge all retained registered free-space history across all cameras."""
+        """Publish a HEAD without free-space history, preserving retained historical versions."""
         with self._snap_lock:
             cams = set(self._free_history_by_cam.keys()) | set(self._active_exposures.keys())
+            if not cams:
+                return
             self._free_history_by_cam.clear()
             self._active_exposures.clear()
             self._history_invalidations = {cid: str(reason) for cid in cams}
+            previous = self._snapshots.get(self._version)
+            if previous is not None:
+                self._version += 1
+                self._publish_snapshot(replace(
+                    previous, version=self._version, free_history_by_cam=MappingProxyType({}),
+                    history_invalidations=MappingProxyType(dict(self._history_invalidations)),
+                ))
 
     def snapshot_free_history(
         self,
@@ -726,21 +736,26 @@ class VolumetricClearanceField:
                 ),
                 history_invalidations=MappingProxyType(dict(self._history_invalidations)),
             )
-            self._snapshots[ver] = snap
-            self._snapshot_order.append(ver)
-            while len(self._snapshots) > self.max_retained_versions and self._snapshot_order:
-                evict_idx = None
-                for idx, cand_v in enumerate(self._snapshot_order):
-                    if cand_v != ver and cand_v not in self._pinned_versions:
-                        evict_idx = idx
-                        break
-                if evict_idx is None:
-                    break
-                old_v = self._snapshot_order[evict_idx]
-                del self._snapshot_order[evict_idx]
-                self._snapshots.pop(old_v, None)
-                self._trees_by_version.pop(old_v, None)
+            self._publish_snapshot(snap)
         return ver
+
+    def _publish_snapshot(self, snap: _ClearanceFieldSnapshot) -> None:
+        """Publish and trim under _snap_lock."""
+        ver = snap.version
+        self._snapshots[ver] = snap
+        self._snapshot_order.append(ver)
+        while len(self._snapshots) > self.max_retained_versions and self._snapshot_order:
+            evict_idx = None
+            for idx, cand_v in enumerate(self._snapshot_order):
+                if cand_v != ver and cand_v not in self._pinned_versions:
+                    evict_idx = idx
+                    break
+            if evict_idx is None:
+                break
+            old_v = self._snapshot_order[evict_idx]
+            del self._snapshot_order[evict_idx]
+            self._snapshots.pop(old_v, None)
+            self._trees_by_version.pop(old_v, None)
 
     def _get_tree_for_snapshot(self, snap: _ClearanceFieldSnapshot) -> cKDTree | None:
         if len(snap.voxel_xyz) == 0:
@@ -1151,6 +1166,7 @@ class VolumetricClearanceField:
         if contact_candidate_context is not None:
             in_sup_cc = (occ_xyz[:, 2] <= support_z_cutoff) if (support_z_cutoff is not None and len(occ_xyz) > 0) else np.zeros((len(occ_xyz),), dtype=bool)
             return dispatch_candidate_bound_terminal_clearance(
+                payload_local=(held_c_local, held_R_local, held_half_ext, held_probes_local) if held_obb is not None else None,
                 contact_candidate_context=contact_candidate_context, wps=wps, waypoints_pos_only=waypoints_pos_only,
                 step_m=step_m, capsules=capsules, cap_radii=cap_radii, cap_spines=cap_spines, cap_probes_local=cap_probes_local,
                 occ_keys_raw=occ_keys_raw, occ_xyz_raw=occ_xyz, in_ex_non_target=(in_held | in_tool | in_rcap | in_owned | in_sup_cc),

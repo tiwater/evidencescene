@@ -83,6 +83,45 @@ class WireFrame:
     far_plane_is_free_space: bool = False
     robot_surface_masks: Mapping[tuple[str, str], Any] | None = None
 
+    @classmethod
+    def from_frame(cls, frame: object) -> WireFrame:
+        """Adapt a calibrated camera exposure with the same normalization as the binary transport."""
+        if (frame.get("depth_m") if isinstance(frame, Mapping) else getattr(frame, "depth_m", None)) is None:
+            raise ValueError("a calibrated RGB-D observation requires measured depth_m")
+        meta, arrays = _extract_frame_fields(frame)
+        owners = meta.pop("robot_surface_owners")
+        masks = {tuple(owner): arrays.pop(f"robot_surface_{i}") for i, owner in enumerate(owners)}
+        np = _import_numpy()
+        meta["intrinsics_3x3"] = np.asarray(meta["intrinsics_3x3"], dtype=np.float64)
+        if meta["world_from_camera_4x4"] is not None:
+            meta["world_from_camera_4x4"] = np.asarray(meta["world_from_camera_4x4"], dtype=np.float64)
+        return cls(**meta, **arrays, robot_surface_masks=masks)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Export one exposure as JSON. Live transport sends these arrays in binary."""
+        np = _import_numpy()
+        meta, arrays = _extract_frame_fields(self)
+        for name, array in arrays.items():
+            if name == "depth_m" and not np.isfinite(array).all():
+                values = array.astype(object)
+                # JSON numbers cannot express the sensor's nonfinite depth sentinels.
+                for sentinel, mask in (("NaN", np.isnan(array)), ("Infinity", np.isposinf(array)),
+                                       ("-Infinity", np.isneginf(array))):
+                    values[mask] = sentinel
+                array = values
+            meta[name] = array.tolist()
+        return meta
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> WireFrame:
+        """Restore a JSON exposure exported by to_dict."""
+        data = dict(payload)
+        owners = data.pop("robot_surface_owners", ())
+        data["robot_surface_masks"] = {
+            tuple(owner): data.pop(f"robot_surface_{i}") for i, owner in enumerate(owners)
+        }
+        return cls.from_frame(data)
+
 
 @dataclass(frozen=True)
 class WireMaskHint:

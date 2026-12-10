@@ -634,7 +634,7 @@ def _handle_propose_contacts(
         tool_capsules_local=eff_tool_capsules or None,
         surface_owner=eff_surface_owner,
     )
-    register_certified_contact_candidates(
+    res = register_certified_contact_candidates(
         rt.store,
         res,
         entity_id=entity_id,
@@ -986,6 +986,8 @@ def _handle_verify(
         if isinstance(norm, Mapping)
         else {}
     )
+    if kind == "contact":
+        details["expect_contact"] = expect_contact
     return normalize_envelope(
         {
             "cursor": norm.get("cursor") if isinstance(norm, Mapping) else (pinned_cur or default_cur).to_dict(),

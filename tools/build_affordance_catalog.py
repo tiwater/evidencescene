@@ -379,9 +379,9 @@ def build_base_dataset_specs() -> list[dict[str, Any]]:
             domain="drinkware",
             archetype="hollow_vessel",
             aliases=["bowl", "ramekin", "soup bowl", "cereal bowl", "salad bowl", "mixing bowl", "dish"],
-            height_range_m=(0.030, 0.125),
-            minor_width_range_m=(0.075, 0.240),
-            major_length_range_m=(0.075, 0.240),
+            height_range_m=(0.025, 0.180),
+            minor_width_range_m=(0.065, 0.300),
+            major_length_range_m=(0.065, 0.320),
             constraint_strength="strict",
             is_hollow=True,
             affordances=[

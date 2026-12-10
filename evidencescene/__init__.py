@@ -82,6 +82,7 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "ReachCapabilitySpec": ("evidencescene.protocol.robot", "ReachCapabilitySpec"),
     # Layer-0 write & scene parameter specs
     "IngestConfig": ("evidencescene.protocol.requests", "IngestConfig"),
+    "SceneResetParams": ("evidencescene.protocol.requests", "SceneResetParams"),
     "SceneOpenParams": ("evidencescene.protocol.requests", "SceneOpenParams"),
     "ContactProposalParams": ("evidencescene.protocol.requests", "ContactProposalParams"),
     "ArticulationQueryParams": ("evidencescene.protocol.requests", "ArticulationQueryParams"),

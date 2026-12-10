@@ -6,6 +6,9 @@ carries only ``candidate_id``; voxel keys stay in-process and are never sent by 
 
 from __future__ import annotations
 
+from dataclasses import replace
+import hashlib
+import json
 from typing import Any, Mapping
 
 import numpy as np
@@ -29,15 +32,16 @@ def register_certified_contact_candidates(
     support_plane_z_m: float | None,
     clearance_field: Any | None,
     clearance_field_version: int | None,
-) -> None:
+) -> AffordanceQueryVerdict:
     """Retain every candidate whose approach clearance is ``clear`` at ``verdict.scene_cursor``."""
     if not isinstance(verdict, AffordanceQueryVerdict) or not verdict.proposals:
-        return
+        return verdict
     voxel_keys = _owned_array(clearance_field, clearance_field_version, entity_id, points=False)
     surface_pts = _owned_array(clearance_field, clearance_field_version, entity_id, points=True)
     sup_z = float(support_plane_z_m) if support_plane_z_m is not None else None
     records: dict[str, dict[str, Any]] = {}
-    for proposal in verdict.proposals:
+    proposals = list(verdict.proposals)
+    for i, proposal in enumerate(proposals):
         if not isinstance(proposal, AffordanceProposal):
             continue
         approach = proposal.approach_clearance
@@ -72,6 +76,12 @@ def register_certified_contact_candidates(
         }
         if open_jaw_span_m is not None:
             rec["open_jaw_span_m"] = float(open_jaw_span_m)
+        # The same grasp pose can be certified for different jaw geometries.
+        # Bind every scalar used to reconstruct the contact envelope into its id.
+        encoded = json.dumps(rec, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        cid = hashlib.sha256(encoded.encode()).hexdigest()
+        rec["candidate_id"] = cid
+        proposals[i] = replace(proposal, candidate_id=cid)
         if voxel_keys is not None:
             rec["reconstructed_target_voxel_keys"] = voxel_keys
         if surface_pts is not None:
@@ -79,6 +89,7 @@ def register_certified_contact_candidates(
         records[cid] = rec
     if records:
         store.register_contact_candidates(verdict.scene_cursor, records)
+    return replace(verdict, proposals=tuple(proposals))
 
 
 def _owned_array(

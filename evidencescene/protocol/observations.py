@@ -10,7 +10,7 @@ and effector only, and inferring the held entity is the engine's job.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Mapping
 
@@ -36,6 +36,15 @@ INGEST_MODE_TRACK = "track"
 # ----------------------------------------------------------------------------------
 
 
+def _sample_time(clock_id: str, observation_ns: int | None, sensor_clock: str | None,
+                 sensor_ns: int | None) -> tuple[str, int | None]:
+    if clock_id and sensor_clock and clock_id != sensor_clock:
+        raise ValueError("observation clock_id conflicts with the sensor clock")
+    if observation_ns is not None and sensor_ns is not None and observation_ns != sensor_ns:
+        raise ValueError("observation_ns conflicts with the sensor timestamp")
+    return str(clock_id or sensor_clock or ""), observation_ns if observation_ns is not None else sensor_ns
+
+
 @dataclass(frozen=True)
 class FrameObservation:
     """One calibrated camera exposure in a batch."""
@@ -51,25 +60,19 @@ class FrameObservation:
                 f"FrameObservation.frame must be a WireFrame, got {type(self.frame).__name__}"
             )
         object.__setattr__(self, "source_id", str(self.source_id or self.frame.camera_id or ""))
-        object.__setattr__(self, "clock_id", str(self.clock_id or self.frame.sensor_clock_id or ""))
-        if self.observation_ns is None:
-            object.__setattr__(self, "observation_ns", self.frame.observation_ns)
+        clock, ns = _sample_time(self.clock_id, self.observation_ns, self.frame.sensor_clock_id, self.frame.observation_ns)
+        object.__setattr__(self, "clock_id", clock)
+        object.__setattr__(self, "observation_ns", ns)
+        if clock != (self.frame.sensor_clock_id or "") or ns != self.frame.observation_ns:
+            object.__setattr__(self, "frame", replace(self.frame, sensor_clock_id=clock or None, observation_ns=ns))
 
     def to_payload(self) -> dict[str, Any]:
-        to_dict = getattr(self.frame, "to_dict", None)
-        if not callable(to_dict):
-            raise TypeError(
-                f"FrameObservation.frame of type {type(self.frame).__name__} has no to_dict(), "
-                "so it cannot be encoded for the wire. WireFrame carries numpy buffers and is "
-                "transported through the binary envelope, not a JSON payload; build the "
-                "observation for an in-process call, or encode the frame first."
-            )
         return {
             "kind": "frame",
             "source_id": self.source_id,
             "clock_id": self.clock_id,
             "observation_ns": self.observation_ns,
-            "frame": to_dict(),
+            "frame": self.frame.to_dict(),
         }
 
 
@@ -93,9 +96,11 @@ class RobotObservation:
                 f"{type(self.robot_state).__name__}"
             )
         object.__setattr__(self, "source_id", str(self.source_id or self.robot_state.robot_id or ""))
-        object.__setattr__(self, "clock_id", str(self.clock_id or self.robot_state.clock_id or ""))
-        if self.observation_ns is None:
-            object.__setattr__(self, "observation_ns", self.robot_state.timestamp_ns)
+        clock, ns = _sample_time(self.clock_id, self.observation_ns, self.robot_state.clock_id, self.robot_state.timestamp_ns)
+        object.__setattr__(self, "clock_id", clock)
+        object.__setattr__(self, "observation_ns", ns)
+        if clock != (self.robot_state.clock_id or "") or ns != self.robot_state.timestamp_ns:
+            object.__setattr__(self, "robot_state", replace(self.robot_state, clock_id=clock or None, timestamp_ns=ns))
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -103,11 +108,7 @@ class RobotObservation:
             "source_id": self.source_id,
             "clock_id": self.clock_id,
             "observation_ns": self.observation_ns,
-            "robot_state": (
-                self.robot_state.to_dict()
-                if hasattr(self.robot_state, "to_dict")
-                else self.robot_state
-            ),
+            "robot_state": self.robot_state.to_payload(),
         }
 
 
@@ -121,20 +122,13 @@ def parse_observation(payload: Mapping[str, Any]) -> Observation:
     kind = str(payload.get("kind", "")).strip()
     if kind == "frame":
         raw = payload.get("frame")
-        if not isinstance(raw, WireFrame):
-            from_dict = getattr(WireFrame, "from_dict", None)
-            if not callable(from_dict):
-                raise ValueError(
-                    "a frame observation payload must carry a WireFrame instance: WireFrame has "
-                    "no from_dict(), so a JSON frame object cannot be decoded here. Frames cross "
-                    "the wire through the binary envelope."
-                )
-            raw = from_dict(raw)
-        frame = raw
+        if not isinstance(raw, (WireFrame, Mapping)):
+            raise ValueError("frame observation requires a WireFrame or its JSON object")
+        frame = raw if isinstance(raw, WireFrame) else WireFrame.from_dict(raw)
         return FrameObservation(
             frame=frame,
-            source_id=str(payload.get("source_id", "")),
-            clock_id=str(payload.get("clock_id", "")),
+            source_id=str(payload.get("source_id") or ""),
+            clock_id=str(payload.get("clock_id") or ""),
             observation_ns=payload.get("observation_ns"),
         )
     if kind == "robot_state":
@@ -142,8 +136,8 @@ def parse_observation(payload: Mapping[str, Any]) -> Observation:
         state = raw if isinstance(raw, RobotState) else RobotState.from_payload(raw)  # type: ignore[arg-type]
         return RobotObservation(
             robot_state=state,
-            source_id=str(payload.get("source_id", "")),
-            clock_id=str(payload.get("clock_id", "")),
+            source_id=str(payload.get("source_id") or ""),
+            clock_id=str(payload.get("clock_id") or ""),
             observation_ns=payload.get("observation_ns"),
         )
     raise ValueError(
@@ -178,7 +172,7 @@ class ObservationReceipt:
             raise ValueError(
                 f"ObservationReceipt.mode must be one of {sorted(INGEST_MODES)}, got {self.mode!r}"
             )
-        object.__setattr__(self, "observation_refs", tuple(dict(r) for r in self.observation_refs))
+        object.__setattr__(self, "observation_refs", tuple(MappingProxyType(dict(r)) for r in self.observation_refs))
         object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
 
     def to_dict(self) -> dict[str, Any]:

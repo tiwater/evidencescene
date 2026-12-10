@@ -16,6 +16,8 @@ jobs:
         python-version: ["3.10", "3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -25,8 +27,12 @@ jobs:
           python -m pip install -e ".[dev]"
       - name: Run standalone test suite (native C11 + pure-NumPy fallback)
         run: |
+          python tools/check_arch.py
+          python tools/build_affordance_catalog.py --out "$RUNNER_TEMP/catalog.json"
+          cmp evidencescene/data/default_affordance_catalog.json "$RUNNER_TEMP/catalog.json"
           python -m pytest tests/ -v
           EVIDENCESCENE_DISABLE_NATIVE=1 python -m pytest tests/ -v
+          python -m pytest -q benchmarks/tracking/tests benchmarks/replacements/dense-rgbd-odometry/tests
       - name: Run end-to-end CLI demonstration & receipt verification
         run: |
           evidencescene info
@@ -43,6 +49,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/scene-wheel"
           "$RUNNER_TEMP/scene-wheel/bin/pip" install dist/*.whl
+          "$RUNNER_TEMP/scene-wheel/bin/python" -I tools/build_api_reference.py --check
           cd "$RUNNER_TEMP"
           scene-wheel/bin/evidencescene scene-demo demo-output
           scene-wheel/bin/evidencescene scene-handoff > handoff.json
@@ -65,3 +72,16 @@ jobs:
           assert revised["previous_plan"]["decision"] == "invalidate_plan"
           assert revised["previous_plan"]["scene_point_m"] is None
           PY
+      - name: Stage API and the project homepage from the verified wheel
+        if: matrix.python-version == '3.12'
+        run: |
+          mkdir -p "$RUNNER_TEMP/site-overlay"
+          git show 8f550003877a81b29624ece32a2b95792a991e2d:docs/index.html > "$RUNNER_TEMP/site-overlay/index.html"
+          "$RUNNER_TEMP/scene-wheel/bin/pip" install Markdown==3.8.2
+          "$RUNNER_TEMP/scene-wheel/bin/python" -I tools/build_api_reference.py --site-dir "$RUNNER_TEMP/site-overlay"
+          cmp docs/api/api-spec.json "$RUNNER_TEMP/site-overlay/api/api-spec.json"
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.12'
+        with:
+          name: project-page-api-overlay
+          path: ${{ runner.temp }}/site-overlay/

@@ -1456,3 +1456,30 @@ def test_overlapping_concept_co_located_alias_preserves_verified_visibility_and_
         client.close()
 
 
+
+
+@pytest.mark.parametrize("empty_update", [False, True])
+def test_explicit_history_invalidation_preserves_only_the_old_version(empty_update):
+    from evidencescene.volumetric.clearance_field import VolumetricClearanceField
+
+    f1, f2, caps1, caps2 = _make_es_c8c_exposures()
+    field = VolumetricClearanceField()
+    for frame, caps in ((f1, caps1), (f2, caps2)):
+        field.integrate_views(
+            [CalibratedViewAdapter.from_calibrated_frame(frame)], stride=1,
+            robot_link_capsules_world=caps,
+        )
+    path = [(-0.07, 0.0, 0.09), (0.07, 0.0, 0.09)]
+    tool = Capsule3D((0, 0, 0), (0, 0, 0.025), radius_m=0.014)
+    version = field.version
+    before = field.check_swept_clearance(path, tool, robot_link_capsules_world=caps2)
+    assert before.decision == "clear" and before.metrics["history_free_probes"] > 0
+    if empty_update:
+        field.integrate_views([], invalidate_free_history=True)
+    else:
+        field.invalidate_free_history()
+    head = field.check_swept_clearance(path, tool, robot_link_capsules_world=caps2)
+    assert head.decision == "unknown" and head.metrics["history_free_probes"] == 0
+    assert field.version > version
+    pinned = field.check_swept_clearance(path, tool, field_version=version, robot_link_capsules_world=caps2)
+    assert pinned.decision == "clear" and pinned.metrics["history_free_probes"] > 0

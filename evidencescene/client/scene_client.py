@@ -18,10 +18,11 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 from evidencescene.client.transports import HttpTransport, LocalTransport
-from evidencescene.protocol.errors import InvalidRequestError
+from evidencescene.protocol.errors import InvalidRequestError, ServiceTransportError
 from evidencescene.protocol.queries import (
     ClearanceQuery,
     ContactCandidateBinding,
+    ContactCheck,
     CorridorQuery,
     PrecisionQuery,
     SweptPathQuery,
@@ -61,6 +62,7 @@ from evidencescene.protocol.observations import (
 from evidencescene.protocol.requests import (
     CONTACT_MODES,
     SceneOpenParams,
+    SceneResetParams,
     ArticulationQueryParams,
     ContactProposalParams,
     DropSlotQueryParams,
@@ -771,7 +773,10 @@ class SceneQueries:
             "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self._scene_id),
         }
         raw = self._call("verify", payload, mask_hints=eff_masks)
-        return VerificationReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        receipt = VerificationReceipt.from_dict(raw, default_scene_id=self._scene_id)
+        if isinstance(check, ContactCheck) and receipt.details.get("expect_contact") is not check.expect_contact:
+            raise ServiceTransportError("Contact verification requires a service that confirms the requested contact expectation")
+        return receipt
 
     def measure_precision(
         self,
@@ -1029,7 +1034,7 @@ class Scene:
 
     def observe(
         self,
-        observations: Sequence[Any],
+        observations: Sequence[Observation | Mapping[str, Any]],
         *,
         mode: str = INGEST_MODE_FULL,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
@@ -1072,35 +1077,28 @@ class Scene:
                 "them as separate batches, or wait for a batch write path."
             )
 
-        if frames:
-            if mode == INGEST_MODE_TRACK:
-                # TRACK publishes tracking results and makes no keyframe retention promise,
-                # so it must not run the retaining full ingest.
-                receipt = self._handle.writer.track_step(
-                    frames,
-                    config=TrackConfig(retain_frames=False),
-                    robot_state=readings[0] if readings else None,
-                    expected_cursor=expected_cursor,
-                    transaction_id=transaction_id,
-                )
-            else:
-                receipt = self._handle.writer.ingest_frames(
-                    frames,
-                    robot_state=readings[0] if readings else None,
-                    expected_cursor=expected_cursor,
-                    transaction_id=transaction_id,
-                )
-        else:
-            receipt = self._handle.writer.update_robot(
-                readings[0],
-                expected_cursor=expected_cursor,
-                transaction_id=transaction_id,
-            )
-
         refs = tuple(
-            {"kind": type(o).__name__, "source_id": o.source_id, "observation_ns": o.observation_ns}
+            {"kind": type(o).__name__, "source_id": o.source_id, "clock_id": o.clock_id, "observation_ns": o.observation_ns}
             for o in batch
         )
+        # The service hashes the full request before retry lookup. Include producer
+        # provenance in that request even for two producers delivering identical buffers.
+        payload = {
+            "expected_cursor": _cursor_opt(expected_cursor, default_scene_id=self.scene_id),
+            "transaction_id": transaction_id,
+            "robot_state": readings[0].to_payload() if readings else None,
+            "observation_refs": refs,
+        }
+        if not frames:
+            action = "update_robot"
+        elif mode == INGEST_MODE_TRACK:
+            action = "track_step"
+            payload.update(TrackConfig(retain_frames=False).to_payload())
+        else:
+            action = "ingest_frames"
+            payload.update(IngestConfig().to_payload())
+        raw = self._handle._transport.write(self.scene_id, action, payload, frames=frames)
+        receipt = WriteReceipt.from_dict(raw, default_scene_id=self.scene_id)
         return ObservationReceipt(
             cursor=receipt.cursor,
             status=receipt.status,
@@ -1114,38 +1112,51 @@ class Scene:
 
     def configure(
         self,
-        spec: Any,
+        spec: RobotSpec | ReceptacleSpec | FixtureSpec,
         *,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         transaction_id: str | None = None,
-    ) -> Any:
+    ) -> WriteReceipt | ReceptacleReceipt:
         """Declare robot, receptacle or fixture geometry."""
-        return self._handle.writer.upsert_robot(
-            spec, expected_cursor=expected_cursor, transaction_id=transaction_id
-        )
+        writer = self._handle.writer
+        if isinstance(spec, RobotSpec):
+            return writer.upsert_robot(spec, expected_cursor=expected_cursor, transaction_id=transaction_id)
+        if isinstance(spec, ReceptacleSpec):
+            return writer.upsert_receptacle(spec, expected_cursor=expected_cursor, transaction_id=transaction_id)
+        if isinstance(spec, FixtureSpec):
+            return writer.upsert_fixture(spec, expected_cursor=expected_cursor, transaction_id=transaction_id)
+        raise InvalidRequestError(f"unsupported configuration spec {type(spec).__name__}")
 
-    def snapshot(self, cursor: SceneCursor | Mapping[str, Any] | None = None) -> Any:
-        """Return a read handle pinned to ``cursor`` (or the head)."""
+    def snapshot(self, cursor: SceneCursor | Mapping[str, Any] | None = None) -> SnapshotReceipt:
+        """Read the snapshot receipt at the selected cursor or the head."""
         return self._handle.queries.snapshot(at_cursor=cursor)
 
-    def pin(self, cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> Any:
+    def pin(self, cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> WriteReceipt:
         return self._handle.pin_cursor(cursor, label=label)
 
-    def unpin(self, cursor: SceneCursor | Mapping[str, Any]) -> Any:
+    def unpin(self, cursor: SceneCursor | Mapping[str, Any]) -> WriteReceipt:
         return self._handle.unpin_cursor(cursor)
 
-    def pinned_cursors(self) -> Any:
+    def pinned_cursors(self) -> PinnedCursorsReceipt:
         return self._handle.pinned_cursors()
 
     def reset(
         self,
+        spec: SceneResetParams | None = None,
         *,
         expected_cursor: SceneCursor | Mapping[str, Any] | None = None,
         reason: str = "explicit_reset",
-    ) -> Any:
-        return self._handle.reset(expected_cursor=expected_cursor, reason=reason)
+    ) -> WriteReceipt:
+        if spec is None:
+            return self._handle.reset(expected_cursor=expected_cursor, reason=reason)
+        if expected_cursor is not None or reason != "explicit_reset":
+            raise InvalidRequestError("supply reset options together in SceneResetParams")
+        return self._handle.reset(
+            expected_cursor=spec.expected_cursor, reason=spec.reason,
+            epoch_transform_4x4=spec.epoch_transform_4x4, preserve_fixtures=spec.preserve_fixtures,
+        )
 
-    def destroy(self) -> Any:
+    def destroy(self) -> WriteReceipt:
         return self._handle.close()
 
 

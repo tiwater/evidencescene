@@ -712,23 +712,19 @@ def resolve_target_owned_voxels_and_points(
         and len(entity_voxel_keys[a]) > 0
     ]
     ek_cand = cand_record.get("reconstructed_target_voxel_keys")
-    if ek_field is not None and len(ek_field) > 0 and len(occ_keys_raw) == n_occ and n_occ > 0:
-        in_target_owned = np.isin(occ_keys_raw, np.asarray(ek_field, dtype=np.int64)) & (~in_ex_base)
-        if attached_key_chunks:
-            in_target_owned |= np.isin(
-                occ_keys_raw, np.unique(np.concatenate(attached_key_chunks))
-            ) & (~in_ex_base)
-    elif ek_cand is not None and len(ek_cand) > 0 and len(occ_keys_raw) == n_occ and n_occ > 0:
-        other_keys_chunks = [
-            np.asarray(v_k, dtype=np.int64)
-            for k_eid, v_k in (entity_voxel_keys or {}).items()
-            if str(k_eid) != entity_id and v_k is not None and len(v_k) > 0
-        ]
-        cand_k = np.asarray(ek_cand, dtype=np.int64)
-        if other_keys_chunks:
-            cand_k = np.setdiff1d(cand_k, np.unique(np.concatenate(other_keys_chunks)), assume_unique=False)
-        if len(cand_k) > 0:
-            in_target_owned = np.isin(occ_keys_raw, cand_k) & (~in_ex_base)
+    if n_occ and len(occ_keys_raw) == n_occ:
+        target_keys = ek_field if ek_field is not None and len(ek_field) else ek_cand
+        permitted = list(attached_key_chunks)
+        if target_keys is not None and len(target_keys):
+            permitted.append(np.asarray(target_keys, dtype=np.int64))
+        if permitted:
+            owned = np.concatenate(permitted)
+            # A voxel also attributed to an independent object is still an obstacle.
+            foreign = [keys for owner, keys in (entity_voxel_keys or {}).items()
+                       if owner != entity_id and owner not in attached_set and keys is not None and len(keys)]
+            if foreign:
+                owned = np.setdiff1d(owned, np.concatenate(foreign))
+            in_target_owned = np.isin(occ_keys_raw, owned) & ~in_ex_base
 
     pts_chunks: list[np.ndarray] = []
     if entity_surface_pts is not None and entity_id in entity_surface_pts:
@@ -1082,6 +1078,7 @@ def dispatch_candidate_bound_terminal_clearance(
     occ_keys_raw: np.ndarray,
     occ_xyz_raw: np.ndarray,
     in_ex_non_target: np.ndarray,
+    payload_local: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None,
     entity_states_3d: Mapping[str, ObjectState3D] | None,
     relation_edges: Sequence[Any] | None = None,
     entity_voxel_keys: Mapping[str, np.ndarray] | None,
@@ -1193,6 +1190,9 @@ def dispatch_candidate_bound_terminal_clearance(
         default=0.025,
     )
     eff_r_rot = max(cap_max_reach, max(cap_radii))
+    if payload_local is not None:
+        center, _, half_extents, _ = payload_local
+        eff_r_rot = max(eff_r_rot, float(np.linalg.norm(center) + np.linalg.norm(half_extents)))
     seg_meta: list[tuple[int, int, int, np.ndarray, float, float]] = []
     rot_chunks: list[np.ndarray] = []
     trans_chunks: list[np.ndarray] = []
@@ -1410,7 +1410,7 @@ def dispatch_candidate_bound_terminal_clearance(
                     occ_keys_raw, np.unique(np.concatenate(attached_keys_all))
                 )
                 attached_excluded_voxels = int(
-                    np.sum(in_attached & in_env_occ & (~in_ex_non_target))
+                    np.sum(in_attached & in_contact_excl)
                 )
         target_contact_pts_w = occ_xyz_raw[in_contact_excl] if excluded_contact_voxels > 0 else (
             target_surface_pts_w[envelope.contains_points_world(target_surface_pts_w)]
@@ -1482,12 +1482,52 @@ def dispatch_candidate_bound_terminal_clearance(
         else:
             excl_region_dict = envelope.to_excluded_region_dict(excluded_contact_voxels)
             excl_region_dict["exclusion_resolved"] = True
+            excl_region_dict["attached_excluded_voxels"] = int(attached_excluded_voxels)
             excl_region_dict["attached_entity_ids"] = list(attached_ids)
             if attached_rejected:
                 excl_region_dict["rejected_attachment_candidates"] = [dict(r) for r in attached_rejected]
             if voxel_owner and voxel_owner != envelope.entity_id:
                 excl_region_dict["voxel_owner_entity_id"] = voxel_owner
                 excl_region_dict["alias_entity_ids"] = [voxel_owner]
+
+    if payload_local is not None:
+        # Contact permission applies to the bound tool, never to a carried object.
+        center, orientation, half_extents, probes_local = payload_local
+        probes = np.einsum("pij,kj->pki", rots_all, probes_local) + trans_all[:, None, :]
+        free, far_count = _classify_probes_observed_free_detailed(
+            probes.reshape(-1, 3), active_views, ray_free_margin_m=ray_free_margin_m
+        )
+        far_plane_total += int(far_count)
+        free = free.reshape(probes.shape[:2])
+        radius = float(np.linalg.norm(half_extents)) + safety_margin_m + half_vox
+        centers = rots_all @ center + trans_all
+        payload_support_z = support_plane_z_m
+        if payload_support_z is None and envelope is not None:
+            payload_support_z = envelope.support_plane_z_m
+        for i, ctr in enumerate(centers):
+            pose_probes_list[i] = np.vstack((pose_probes_list[i], probes[i]))
+            pose_free_list[i] = np.concatenate((pose_free_list[i], free[i]))
+            rotation = rots_all[i] @ orientation
+            if payload_support_z is not None:
+                bottom = ctr[2] - np.abs(rotation[2]) @ half_extents
+                gap = bottom - payload_support_z
+                pose_min_clear[i] = min(pose_min_clear[i], gap)
+                if gap < safety_margin_m:
+                    pose_occ_hits[i] += 1
+                    pose_contact_xyz[i] = (float(ctr[0]), float(ctr[1]), float(bottom))
+                    pose_contact_eid[i] = None
+            if base_tree is None:
+                continue
+            nearby = base_tree.query_ball_point(ctr, radius)
+            if nearby:
+                points = occ_xyz_base[nearby]
+                gaps = _box_sdf_points(points, ctr, rotation, half_extents) - half_vox
+                nearest = int(np.argmin(gaps))
+                pose_min_clear[i] = min(pose_min_clear[i], gaps[nearest])
+                if gaps[nearest] < safety_margin_m:
+                    pose_occ_hits[i] += int(np.sum(gaps < safety_margin_m))
+                    pose_contact_xyz[i] = tuple(points[nearest])
+                    pose_contact_eid[i] = _owner_of_point(points[nearest])
 
     # 3. Aggregate per-segment verdicts with strict tri-state priority: blocked > unknown > clear
     first_collision_seg: int | None = None
@@ -1711,6 +1751,13 @@ def dispatch_candidate_bound_terminal_clearance(
         overall_reason = "attachment_inferred_from_single_snapshot_not_certified"
         safe_dist = 0.0
         unknown_cause = "unproven_continuous_clearance"
+        reobs_hint = _build_clearance_reobservation_hint(
+            query_label="Candidate-bound terminal trajectory",
+            missing_evidence=("independent observation distinguishing the residual from the target",),
+            unknown_cause=unknown_cause, can_reposition=can_reposition,
+            rec_cam_role=rec_cam_role, rec_cam_id=rec_cam_id,
+            unobserved_centroid_xyz_m=tuple(wps[-1][:3, 3]),
+        )
 
     # A pose that misses the certified grasp must not be reported as a collision with
     # that same target. The solid tool capsule overlaps the target whenever the waypoint

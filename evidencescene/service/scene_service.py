@@ -326,6 +326,14 @@ class SceneService:
                 get_f = (lambda k, d=None: fr.get(k, d)) if is_map else (lambda k, d=None: getattr(fr, k, d))
                 meta = {
                     "camera_id": get_f("camera_id", ""),
+                    "observation_id": get_f("observation_id"),
+                    "sensor_clock_id": get_f("sensor_clock_id"),
+                    "pose_source": get_f("pose_source"),
+                    "camera_convention": get_f("camera_convention"),
+                    "distortion_coeffs": get_f("distortion_coeffs"),
+                    "already_rectified": get_f("already_rectified"),
+                    "fovy_deg": get_f("fovy_deg"),
+                    "aspect": get_f("aspect"),
                     "observation_ns": get_f("observation_ns"),
                     "mount": get_f("mount", ""),
                     "world_from_camera_4x4": get_f("world_from_camera_4x4"),
@@ -355,6 +363,7 @@ class SceneService:
                     "source_id": get_m("source_id", ""),
                     "entity_id_hint": get_m("entity_id_hint"),
                     "concept_label": get_m("concept_label"),
+                    "mask_derivation": get_m("mask_derivation"),
                     "observed_instance_mask": get_m("observed_instance_mask", False),
                     "confidence": get_m("confidence", 1.0),
                 }

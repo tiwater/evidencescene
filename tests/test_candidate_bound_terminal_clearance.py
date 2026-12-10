@@ -272,3 +272,95 @@ def test_display_label_is_not_the_store_id_and_frame_convention_is_on_the_receip
     assert foreign.reason == "grasp_frame_convention_mismatch"
     assert foreign.blocking_entity_id is None
     assert foreign.collision_phase is None
+
+
+def test_bound_payload_hits_table_and_jaw_proposals_keep_their_geometry() -> None:
+    from evidencescene import GripperSpec
+
+    _, scene = _open_block_scene()
+    bindings = []
+    for opening in (0.05, 0.08, 0.05):
+        receipt = scene.queries.propose_contacts(
+            "block", ContactProposalParams(
+                contact_mode="antipodal", robot_id="bot", effector_id="arm",
+                support_plane_z_m=0.0, gripper_override=GripperSpec(open_jaw_span_m=opening),
+            ),
+        )
+        best = receipt.best_candidate
+        assert best["approach_clearance"]["decision"] == "clear"
+        bindings.append(ContactCandidateBinding(best["candidate_id"], receipt.cursor, "block"))
+    assert bindings[0] == bindings[2]
+    assert bindings[0] != bindings[1]
+    for binding, opening in zip(bindings, (0.05, 0.08, 0.05)):
+        empty = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm")
+        assert empty.excluded_contact_region["open_jaw_span_m"] == opening
+    payload = {
+        "center_xyz_m": [0, 0, 0], "extents_xyz_m": [0.30] * 3,
+        "rotation_3x3": np.eye(3).tolist(), "principal_axis_xyz": [1, 0, 0],
+        "up_alignment_cos": 1.0,
+    }
+    proposal, best, cid = _certified_candidate(scene)
+    query = SweptPathQuery(
+        waypoints=(best["pregrasp_pose_4x4"], best["grasp_pose_4x4"]),
+        contact_candidate=ContactCandidateBinding(cid, proposal.cursor, "block"),
+        held_obb=payload, exclude_initial_held_volume=False,
+        support_plane_z_m=0.0, exclude_support_plane_m=0.015,
+    )
+    collision = scene.queries.check_clearance(query, robot_id="bot", effector_id="arm")
+    assert collision.candidate_id == cid
+    assert collision.status == "blocked", collision.to_dict()
+
+
+def test_bound_contact_uses_snapshot_relations_and_keeps_independent_occupancy():
+    """Hold geometry fixed while changing ownership of one measured corridor voxel."""
+    from dataclasses import replace
+
+    from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys
+
+    service, scene = _open_block_scene()
+    runtime = service._scenes[scene.scene_id].runtime
+    head = runtime.store.snapshot()
+    residual = replace(head.entity_states_3d["block"], entity_id="fragment", concept_label=None, is_residual=True)
+    rejected = replace(residual, entity_id="loose")
+    runtime.store.commit_bundle(head.cursor, entity_states_3d={"fragment": residual, "loose": rejected}, relation_edges=[{
+        "subject_id": "fragment", "object_id": "block", "relation": "contained_in",
+        "confidence": 0.98, "overlap_xy_ratio": 0.98, "vertical_gap_m": 0.005,
+        "observability": "verified",
+    }, {
+        "subject_id": "loose", "object_id": "block", "relation": "contained_in",
+        "overlap_xy_ratio": 0.1, "vertical_gap_m": 0.005, "observability": "verified",
+    }])
+    receipt, _, cid = _certified_candidate(scene)
+    binding = ContactCandidateBinding(cid, receipt.cursor, "block")
+    field = runtime._clearance_field
+    original = field._snapshots[field.version]
+    xyz = np.array([[0.008, 0.007, 0.045]])
+    key = _pack_voxel_keys(np.floor(xyz / field.voxel_size_m).astype(np.int64))
+    assert key[0] not in original.voxel_keys
+
+    for use_candidate_keys in (False, True):
+        for owner, expected in ((None, "blocked"), ("independent", "blocked"), ("loose", "blocked"),
+                                ("shared", "blocked"), ("fragment", "unknown")):
+            ownership = dict(original.entity_voxel_keys)
+            if use_candidate_keys:
+                ownership.pop("block")
+            if owner == "shared":
+                ownership["fragment"] = ownership["independent"] = key
+            elif owner is not None:
+                ownership[owner] = key
+            field._snapshots[field.version] = replace(
+                original,
+                voxel_keys=np.concatenate((original.voxel_keys, key)),
+                voxel_xyz=np.concatenate((original.voxel_xyz, xyz)),
+                entity_voxel_keys=ownership,
+            )
+            result = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm")
+            assert result.status == expected, result.to_dict()
+            assert "fragment" in result.excluded_contact_region["attached_entity_ids"]
+            assert "loose" not in result.excluded_contact_region["attached_entity_ids"]
+            if owner == "fragment":
+                assert result.excluded_contact_region["attached_excluded_voxels"] == 1
+                assert result.reobservation_hint
+                assert result.reason == "attachment_inferred_from_single_snapshot_not_certified"
+            else:
+                assert result.excluded_contact_region["attached_excluded_voxels"] == 0

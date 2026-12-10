@@ -148,25 +148,10 @@ ALLOWED_BARE_ANY: frozenset[tuple[str, str]] = frozenset(
         ("protocol/requests.py", "ContactProposalParams.entity_obb"),
         ("protocol/requests.py", "ArticulationQueryParams.before_cursor"),
         ("protocol/requests.py", "SceneOpenParams.robot"),
-        # Claim/pattern argument roles. Each is a closed two-way union -- a typed reference
-        # or a typed projection marker -- validated at construction by _require_*_ref, so
-        # the annotation cannot be narrowed without losing the open-role capability.
-        ("protocol/claims.py", "Holds.entity"),
-        ("protocol/claims.py", "Inside.entity"),
-        ("protocol/claims.py", "Inside.region"),
-        ("protocol/claims.py", "Category.entity"),
-        ("protocol/claims.py", "Category.value"),
-        ("protocol/claims.py", "AssignedName.value"),
-        ("protocol/claims.py", "Present.entity"),
-        ("protocol/claims.py", "Exists.pattern"),
         # Generic wire codec: encodes arbitrary receipt payloads (typed references,
         # mappings, sequences, cursors) by dispatching on runtime type.
         ("protocol/claims.py", "encode_wire.value"),
         ("protocol/claims.py", "decode_wire.value"),
-        # Scene receiver operations take a closed Layer-0 spec union; the dispatch happens
-        # inside Scene against the v0.13 write path, so the annotation stays open here.
-        ("client/scene_client.py", "configure.spec"),
-        ("client/scene_client.py", "observe.observations"),
     }
 )
 
@@ -230,6 +215,7 @@ LAYER0_MUST_BE_ROOT_EXPORTED: frozenset[str] = frozenset(
     "RoiChangeQuery",
     "RoiObservationReceipt",
     "SceneOpenParams",
+    "SceneResetParams",
     "SeparationCheck",
     "SnapshotReceipt",
     "StabilityCheck",

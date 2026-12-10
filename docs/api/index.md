@@ -2,7 +2,7 @@
 
 Generated from the installed package by `tools/build_api_reference.py`. SDK `0.13.0` · protocol `es.service.v2` · spec schema `1`.
 
-This page is rendered from `docs/api/api-spec.json`, which is extracted from the same release artifact. Do not edit either by hand; `tests/test_api_reference.py` fails when they drift from the SDK.
+This page is rendered from the [machine-readable API spec](api-spec.json), extracted from the same release artifact. Do not edit either by hand; `tests/test_api_reference.py` fails when they drift from the SDK.
 
 ## Wire compatibility
 
@@ -46,8 +46,31 @@ An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a pas
 |---|---|
 | `ClearanceQuery` | `SweptPathQuery`, `CorridorQuery`, `ToolTipQuery`, `WholeArmTrajectoryQuery`, `ContactCandidateBinding` |
 | `EntityUpdateSpec` | `HoldEntity`, `ReleaseEntity`, `RelocateEntity`, `LifecycleUpdate` |
+| `FixtureSpec` | `PrismaticFixtureSpec`, `RevoluteFixtureSpec`, `ReanchorFixtureSpec` |
+| `MatchReceipt` | `CompleteMatches`, `PartialMatches` |
+| `Observation` | `FrameObservation`, `RobotObservation` |
 | `PrecisionQuery` | `ForegroundQuery`, `PrecisionFeatureQuery`, `MatingAlignmentQuery` |
+| `RegionMemorySpec` | `RegionMergeParams`, `RegionClearParams` |
 | `VerificationCheck` | `ContactCheck`, `RelocationCheck`, `StabilityCheck`, `ContainmentCheck`, `GraspRetentionCheck`, `SeparationCheck`, `LiftEvacuationCheck`, `SurfaceContinuityCheck` |
+
+## Predicate roles
+
+These declarations describe claim inputs for the migration. The receiver list below shows the available operations.
+
+| Predicate | Role | Type | Allowed projection | Result type |
+|---|---|---|---|---|
+| `AssignedName` | `entity` | `EntityRef` | `—` | `—` |
+| `AssignedName` | `value` | `str \| Projection` | `NAME` | `str` |
+| `Category` | `entity` | `EntityRef \| Projection` | `ENTITY` | `EntityRef` |
+| `Category` | `value` | `str \| Projection` | `CATEGORY` | `str` |
+| `Holds` | `effector` | `EffectorRef` | `—` | `—` |
+| `Holds` | `entity` | `EntityRef \| Projection` | `ENTITY` | `EntityRef` |
+| `Inside` | `entity` | `EntityRef \| Projection` | `ENTITY` | `EntityRef` |
+| `Inside` | `region` | `RegionRef \| Projection` | `REGION` | `RegionRef` |
+| `Present` | `entity` | `EntityRef \| Projection` | `ENTITY` | `EntityRef` |
+| `Retained` | `effector` | `EffectorRef` | `—` | `—` |
+| `Retained` | `entity` | `EntityRef` | `—` | `—` |
+| `Retained` | `since` | `SceneCursor` | `—` | `—` |
 
 ## Planes
 
@@ -111,19 +134,19 @@ An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a pas
 
 ### `scene` — `Scene`
 
-- `configure(spec: Any, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> Any`  _method_
+- `configure(spec: RobotSpec | ReceptacleSpec | FixtureSpec, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> WriteReceipt | ReceptacleReceipt`  _method_
   - Declare robot, receptacle or fixture geometry.
 - `cursor: SceneCursor`  _property_
-- `destroy() -> Any`  _method_
-- `observe(observations: Sequence[Any], *, mode: str = 'full', expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> ObservationReceipt`  _method_
+- `destroy() -> WriteReceipt`  _method_
+- `observe(observations: Sequence[Observation | Mapping[str, Any]], *, mode: str = 'full', expected_cursor: SceneCursor | Mapping[str, Any] | None = None, transaction_id: str | None = None) -> ObservationReceipt`  _method_
   - Publish a nonempty batch of typed observations as one atomic input.
-- `pin(cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> Any`  _method_
-- `pinned_cursors() -> Any`  _method_
-- `reset(*, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, reason: str = 'explicit_reset') -> Any`  _method_
+- `pin(cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> WriteReceipt`  _method_
+- `pinned_cursors() -> PinnedCursorsReceipt`  _method_
+- `reset(spec: SceneResetParams | None = None, *, expected_cursor: SceneCursor | Mapping[str, Any] | None = None, reason: str = 'explicit_reset') -> WriteReceipt`  _method_
 - `scene_id: str`  _property_
-- `snapshot(cursor: SceneCursor | Mapping[str, Any] | None = None) -> Any`  _method_
-  - Return a read handle pinned to ``cursor`` (or the head).
-- `unpin(cursor: SceneCursor | Mapping[str, Any]) -> Any`  _method_
+- `snapshot(cursor: SceneCursor | Mapping[str, Any] | None = None) -> SnapshotReceipt`  _method_
+  - Read the snapshot receipt at the selected cursor or the head.
+- `unpin(cursor: SceneCursor | Mapping[str, Any]) -> WriteReceipt`  _method_
 
 ### `viewer` — `SceneViewer`
 
@@ -171,8 +194,8 @@ Layer-0 spec for ``SceneQueries.query_articulation``.
 | Field | Type | Required |
 |---|---|---|
 | `kind` | `str` | no |
-| `hinge_xyz_m` | `tuple[float, float, float] | None` | no |
-| `axis_xyz` | `tuple[float, float, float] | None` | no |
+| `hinge_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `axis_xyz` | `tuple[float, float, float] \| None` | no |
 | `before_cursor` | `Any` | no |
 | `closed_threshold_rad` | `float` | no |
 | `open_threshold_rad` | `float` | no |
@@ -180,7 +203,7 @@ Layer-0 spec for ``SceneQueries.query_articulation``.
 | `closed_threshold_m` | `float` | no |
 | `open_threshold_m` | `float` | no |
 | `max_travel_m` | `float` | no |
-| `camera_ids` | `tuple[str, ...] | None` | no |
+| `camera_ids` | `tuple[str, ...] \| None` | no |
 | `robot_id` | `str` | no |
 
 ### `AssignedName`
@@ -190,7 +213,7 @@ Layer-0 spec for ``SceneQueries.query_articulation``.
 | Field | Type | Required |
 |---|---|---|
 | `entity` | `EntityRef` | yes |
-| `value` | `Any` | yes |
+| `value` | `str \| Projection` | yes |
 
 ### `Category`
 
@@ -198,8 +221,8 @@ Layer-0 spec for ``SceneQueries.query_articulation``.
 
 | Field | Type | Required |
 |---|---|---|
-| `entity` | `Any` | yes |
-| `value` | `Any` | yes |
+| `entity` | `EntityRef \| Projection` | yes |
+| `value` | `str \| Projection` | yes |
 
 ### `CompleteMatches`
 
@@ -221,7 +244,7 @@ Binds a terminal clearance segment to one certified affordance candidate & curso
 |---|---|---|
 | `candidate_id` | `str` | yes |
 | `cursor` | `SceneCursor` | yes |
-| `entity_id` | `str | None` | no |
+| `entity_id` | `str \| None` | no |
 
 ### `ContactCheck`
 
@@ -242,23 +265,23 @@ Layer-0 spec for ``SceneQueries.propose_contacts``.
 |---|---|---|
 | `contact_mode` | `str` | no |
 | `keep_upright` | `bool` | no |
-| `max_tilt_rad` | `float | None` | no |
+| `max_tilt_rad` | `float \| None` | no |
 | `max_candidates` | `int` | no |
 | `robot_id` | `str` | no |
 | `effector_id` | `str` | no |
 | `gripper_override` | `Any` | no |
 | `reach_override` | `Any` | no |
 | `include_grasp_geometry` | `bool` | no |
-| `seed_world_xyz_m` | `tuple[float, float, float] | None` | no |
-| `push_target_xy_m` | `tuple[float, float] | None` | no |
+| `seed_world_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `push_target_xy_m` | `tuple[float, float] \| None` | no |
 | `entity_obb` | `Any` | no |
-| `support_plane_z_m` | `float | None` | no |
+| `support_plane_z_m` | `float \| None` | no |
 | `avoid_parts` | `tuple[str, ...]` | no |
-| `part_regions_3d` | `Mapping[str, Any] | None` | no |
-| `external_part_scores` | `Mapping[str, Any] | None` | no |
-| `prior_label_or_spec_id` | `str | None` | no |
-| `prior_spec` | `Mapping[str, Any] | None` | no |
-| `entity_mask_by_camera` | `Mapping[str, Any] | None` | no |
+| `part_regions_3d` | `Mapping[str, Any] \| None` | no |
+| `external_part_scores` | `Mapping[str, Any] \| None` | no |
+| `prior_label_or_spec_id` | `str \| None` | no |
+| `prior_spec` | `Mapping[str, Any] \| None` | no |
+| `entity_mask_by_camera` | `Mapping[str, Any] \| None` | no |
 | `mask_hints` | `tuple[Any, ...]` | no |
 
 ### `ContainmentCheck`
@@ -271,10 +294,10 @@ Verify whether ``entity_id`` is geometrically contained inside ``region_id``.
 | `region_id` | `str` | yes |
 | `compare_against_cursor` | `Any` | no |
 | `require_post_baseline` | `bool` | no |
-| `supersedes_revision` | `int | None` | no |
-| `decision_ns` | `int | None` | no |
-| `decision_clock_id` | `str | None` | no |
-| `maximum_age_ns` | `int | None` | no |
+| `supersedes_revision` | `int \| None` | no |
+| `decision_ns` | `int \| None` | no |
+| `decision_clock_id` | `str \| None` | no |
+| `maximum_age_ns` | `int \| None` | no |
 
 ### `CorridorQuery`
 
@@ -290,11 +313,11 @@ Linear 3D approach corridor clearance from ``start_xyz_m`` to ``target_xyz_m``.
 | `held_entity_ids` | `tuple[str, ...]` | no |
 | `exclude_entity_ids` | `tuple[str, ...]` | no |
 | `held_obb` | `Any` | no |
-| `held_exclusion_radius_m` | `float | None` | no |
+| `held_exclusion_radius_m` | `float \| None` | no |
 | `auto_exclude_held_lifecycle` | `bool` | no |
-| `decision_ns` | `int | None` | no |
-| `decision_clock_id` | `str | None` | no |
-| `maximum_age_ns` | `int | None` | no |
+| `decision_ns` | `int \| None` | no |
+| `decision_clock_id` | `str \| None` | no |
+| `maximum_age_ns` | `int \| None` | no |
 | `max_robot_camera_skew_ns` | `int` | no |
 
 ### `DropSlotQueryParams`
@@ -303,22 +326,22 @@ Declarative request contract for ``SceneQueries.propose_drop_slots`` (incl. dire
 
 | Field | Type | Required |
 |---|---|---|
-| `region_id` | `str | None` | no |
-| `item_footprint_xy_m` | `tuple[float, float] | None` | no |
-| `item_entity_id` | `str | None` | no |
-| `item_yaw_rad` | `float | None` | no |
+| `region_id` | `str \| None` | no |
+| `item_footprint_xy_m` | `tuple[float, float] \| None` | no |
+| `item_entity_id` | `str \| None` | no |
+| `item_yaw_rad` | `float \| None` | no |
 | `max_slots` | `int` | no |
 | `min_wall_margin_m` | `float` | no |
 | `min_clearance_m` | `float` | no |
 | `allow_stable_stacking` | `bool` | no |
-| `max_stack_height_m` | `float | None` | no |
+| `max_stack_height_m` | `float \| None` | no |
 | `packing_mode` | `str` | no |
 | `allow_tight_fallback` | `bool` | no |
-| `reachable_xy_bounds_m` | `tuple[float, float, float, float] | None` | no |
-| `reachable_circles_xy_m` | `tuple[dict[str, Any], ...] | None` | no |
-| `direction` | `str | None` | no |
+| `reachable_xy_bounds_m` | `tuple[float, float, float, float] \| None` | no |
+| `reachable_circles_xy_m` | `tuple[dict[str, Any], ...] \| None` | no |
+| `direction` | `str \| None` | no |
 | `include_free_space` | `bool` | no |
-| `observer_camera_id` | `str | None` | no |
+| `observer_camera_id` | `str \| None` | no |
 | `require_post_baseline` | `bool` | no |
 
 ### `EffectorRef`
@@ -337,19 +360,19 @@ Static geometric profile for one end-effector on a ``RobotSpec``.
 | Field | Type | Required |
 |---|---|---|
 | `tool_capsules_local` | `tuple[Any, ...]` | no |
-| `max_jaw_width_m` | `float | None` | no |
-| `open_jaw_span_m` | `float | None` | no |
+| `max_jaw_width_m` | `float \| None` | no |
+| `open_jaw_span_m` | `float \| None` | no |
 | `finger_thickness_m` | `float` | no |
 | `finger_pad_length_m` | `float` | no |
 | `min_grasp_depth_m` | `float` | no |
 | `wrist_to_tcp_m` | `float` | no |
-| `r_vertical_max_m` | `float | None` | no |
-| `preferred_reach_range_m` | `tuple[float, float] | None` | no |
+| `r_vertical_max_m` | `float \| None` | no |
+| `preferred_reach_range_m` | `tuple[float, float] \| None` | no |
 | `max_approach_tilt_rad` | `float` | no |
-| `reachable_radius_m` | `float | None` | no |
-| `min_reach_radius_m` | `float | None` | no |
-| `reachable_xy_bounds_local_m` | `tuple[float, float, float, float] | None` | no |
-| `jaw_pad_calibration` | `ParallelJawPadCalibration | None` | no |
+| `reachable_radius_m` | `float \| None` | no |
+| `min_reach_radius_m` | `float \| None` | no |
+| `reachable_xy_bounds_local_m` | `tuple[float, float, float, float] \| None` | no |
+| `jaw_pad_calibration` | `ParallelJawPadCalibration \| None` | no |
 
 ### `EffectorState`
 
@@ -357,12 +380,12 @@ Dynamic world-frame state of one robot end-effector pinned at a ``SceneCursor``.
 
 | Field | Type | Required |
 |---|---|---|
-| `pose_se3` | `tuple[tuple[float, float, float, float], ...] | None` | no |
-| `jaw_width_m` | `float | None` | no |
-| `held_entity_id` | `str | None | _UnsetType` | no |
-| `link_capsules_world` | `tuple[Mapping[str, Any], ...] | None` | no |
+| `pose_se3` | `tuple[tuple[float, float, float, float], ...] \| None` | no |
+| `jaw_width_m` | `float \| None` | no |
+| `held_entity_id` | `str \| None \| _UnsetType` | no |
+| `link_capsules_world` | `tuple[Mapping[str, Any], ...] \| None` | no |
 | `pose_observed` | `bool` | no |
-| `pad_contact_loads_n` | `tuple[float, float] | None` | no |
+| `pad_contact_loads_n` | `tuple[float, float] \| None` | no |
 
 ### `EntityRef`
 
@@ -380,7 +403,7 @@ Binds the single open role of `pattern`, producing a closed claim.
 
 | Field | Type | Required |
 |---|---|---|
-| `pattern` | `Any` | yes |
+| `pattern` | `Holds \| Inside \| Category \| AssignedName \| Present` | yes |
 
 ### `ForegroundQuery`
 
@@ -390,7 +413,7 @@ Bimodal millimeter-scale foreground isolation inside a local 3D ROI.
 |---|---|---|
 | `roi_center_xyz_m` | `tuple[float, float, float]` | yes |
 | `radius_m` | `float` | yes |
-| `camera_ids` | `tuple[str, ...] | None` | no |
+| `camera_ids` | `tuple[str, ...] \| None` | no |
 | `min_separation_m` | `float` | no |
 | `min_foreground_pixels` | `int` | no |
 | `occluder_margin_m` | `float` | no |
@@ -404,7 +427,7 @@ One calibrated camera exposure in a batch.
 | `frame` | `WireFrame` | yes |
 | `source_id` | `str` | no |
 | `clock_id` | `str` | no |
-| `observation_ns` | `int | None` | no |
+| `observation_ns` | `int \| None` | no |
 
 ### `GraspRetentionCheck`
 
@@ -413,13 +436,13 @@ Inspect measured surfaces around the effector.
 | Field | Type | Required |
 |---|---|---|
 | `entity_id` | `str` | yes |
-| `reference_id` | `str | None` | no |
-| `reference_pose_xyz_m` | `tuple[float, float, float] | None` | no |
-| `region_id` | `str | None` | no |
+| `reference_id` | `str \| None` | no |
+| `reference_pose_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `region_id` | `str \| None` | no |
 | `compare_against_cursor` | `Any` | no |
-| `decision_ns` | `int | None` | no |
-| `decision_clock_id` | `str | None` | no |
-| `maximum_age_ns` | `int | None` | no |
+| `decision_ns` | `int \| None` | no |
+| `decision_clock_id` | `str \| None` | no |
+| `maximum_age_ns` | `int \| None` | no |
 | `require_observed_comotion` | `bool` | no |
 
 ### `GripperSpec`
@@ -428,8 +451,8 @@ Pure static physical end-effector geometry (per-query overrides or effector prof
 
 | Field | Type | Required |
 |---|---|---|
-| `max_jaw_width_m` | `float | None` | no |
-| `open_jaw_span_m` | `float | None` | no |
+| `max_jaw_width_m` | `float \| None` | no |
+| `open_jaw_span_m` | `float \| None` | no |
 | `finger_thickness_m` | `float` | no |
 | `finger_pad_length_m` | `float` | no |
 | `min_grasp_depth_m` | `float` | no |
@@ -444,7 +467,7 @@ Bind an entity as held by a robot effector (syncs RobotState + entity_lifecycles
 |---|---|---|
 | `robot_id` | `str` | no |
 | `effector_id` | `str` | no |
-| `effector_pose_se3` | `tuple[tuple[float, float, float, float], ...] | None` | no |
+| `effector_pose_se3` | `tuple[tuple[float, float, float, float], ...] \| None` | no |
 
 ### `Holds`
 
@@ -453,7 +476,7 @@ Bind an entity as held by a robot effector (syncs RobotState + entity_lifecycles
 | Field | Type | Required |
 |---|---|---|
 | `effector` | `EffectorRef` | yes |
-| `entity` | `Any` | yes |
+| `entity` | `EntityRef \| Projection` | yes |
 
 ### `IngestConfig`
 
@@ -461,18 +484,18 @@ Caller-meaningful volumetric pipeline, timing, and MVCC options for ``SceneWrite
 
 | Field | Type | Required |
 |---|---|---|
-| `clock_id` | `str | None` | no |
-| `observation_ns` | `int | None` | no |
+| `clock_id` | `str \| None` | no |
+| `observation_ns` | `int \| None` | no |
 | `evidence_source` | `str` | no |
-| `observation_tag` | `str | None` | no |
+| `observation_tag` | `str \| None` | no |
 | `stride` | `int` | no |
 | `enable_entity_graph` | `bool` | no |
 | `enable_clearance_field` | `bool` | no |
 | `enable_tracking` | `bool` | no |
 | `detect_intruders` | `bool` | no |
-| `tracking_entity_ids` | `tuple[str, ...] | None` | no |
+| `tracking_entity_ids` | `tuple[str, ...] \| None` | no |
 | `entity_graph_mode` | `str` | no |
-| `far_plane_is_free_space` | `bool | None` | no |
+| `far_plane_is_free_space` | `bool \| None` | no |
 | `drop_stale_observation` | `bool` | no |
 | `invalidate_free_history` | `bool` | no |
 
@@ -482,8 +505,8 @@ Caller-meaningful volumetric pipeline, timing, and MVCC options for ``SceneWrite
 
 | Field | Type | Required |
 |---|---|---|
-| `entity` | `Any` | yes |
-| `region` | `Any` | yes |
+| `entity` | `EntityRef \| Projection` | yes |
+| `region` | `RegionRef \| Projection` | yes |
 
 ### `LifecycleUpdate`
 
@@ -491,14 +514,14 @@ Explicit entity lifecycle publication.
 
 | Field | Type | Required |
 |---|---|---|
-| `world_xyz_m` | `tuple[float, float, float] | None` | no |
+| `world_xyz_m` | `tuple[float, float, float] \| None` | no |
 | `state` | `str` | no |
 | `fov_status` | `str` | no |
-| `observing_camera_id` | `str | None` | no |
-| `effector_id` | `str | None` | no |
-| `station_xyyaw` | `tuple[float, float, float] | None` | no |
+| `observing_camera_id` | `str \| None` | no |
+| `effector_id` | `str \| None` | no |
+| `station_xyyaw` | `tuple[float, float, float] \| None` | no |
 | `reason` | `str` | no |
-| `metrics` | `Mapping[str, Any] | None` | no |
+| `metrics` | `Mapping[str, Any] \| None` | no |
 | `cause` | `str` | no |
 
 ### `LiftEvacuationCheck`
@@ -510,10 +533,10 @@ Verify whether a prior support/pick site was positively evacuated between two cu
 | `reference_point_xyz_m` | `tuple[float, float, float]` | yes |
 | `before_cursor` | `Any` | no |
 | `after_cursor` | `Any` | no |
-| `camera_ids` | `tuple[str, ...] | None` | no |
+| `camera_ids` | `tuple[str, ...] \| None` | no |
 | `fixed_camera_roles` | `tuple[str, ...]` | no |
-| `wrist_camera_id` | `str | None` | no |
-| `tool_center_after_xyz_m` | `tuple[float, float, float] | None` | no |
+| `wrist_camera_id` | `str \| None` | no |
+| `tool_center_after_xyz_m` | `tuple[float, float, float] \| None` | no |
 | `patch_radius_px` | `int` | no |
 | `evacuation_threshold_m` | `float` | no |
 | `stay_tolerance_m` | `float` | no |
@@ -530,7 +553,7 @@ Measure coaxial/insertion alignment between a male feature/pose and a female fea
 | `female_feature_or_roi` | `Any` | yes |
 | `max_radial_error_m` | `float` | no |
 | `max_tilt_deg` | `float` | no |
-| `target_insertion_depth_m` | `float | None` | no |
+| `target_insertion_depth_m` | `float \| None` | no |
 | `depth_tolerance_m` | `float` | no |
 | `contact_receipt` | `Any` | no |
 | `female_expected_kind` | `str` | no |
@@ -585,8 +608,8 @@ Measure a thin 3D geometric primitive (rod, rim, bore hole, slot, planar ledge).
 |---|---|---|
 | `roi_center_xyz_m` | `tuple[float, float, float]` | yes |
 | `radius_m` | `float` | yes |
-| `expected_kind` | `str | None` | no |
-| `camera_ids` | `tuple[str, ...] | None` | no |
+| `expected_kind` | `str \| None` | no |
+| `camera_ids` | `tuple[str, ...] \| None` | no |
 | `min_separation_m` | `float` | no |
 
 ### `Present`
@@ -595,7 +618,7 @@ Which entities are present. The entity role is open.
 
 | Field | Type | Required |
 |---|---|---|
-| `entity` | `Any` | no |
+| `entity` | `EntityRef \| Projection` | no |
 
 ### `PrismaticFixtureSpec`
 
@@ -626,8 +649,8 @@ What a find/evaluate answer covers.
 |---|---|---|
 | `predicate` | `str` | yes |
 | `bound_roles` | `Mapping[str, Any]` | no |
-| `open_role` | `str | None` | no |
-| `open_role_type` | `str | None` | no |
+| `open_role` | `str \| None` | no |
+| `open_role_type` | `str \| None` | no |
 | `search_domain` | `str` | no |
 
 ### `ReachCapabilitySpec`
@@ -636,11 +659,11 @@ Coarse reach bounds used for soft candidate ranking and drop-slot reach filterin
 
 | Field | Type | Required |
 |---|---|---|
-| `base_xy_m` | `tuple[float, float] | None` | no |
-| `r_vertical_max_m` | `float | None` | no |
-| `preferred_reach_range_m` | `tuple[float, float] | None` | no |
+| `base_xy_m` | `tuple[float, float] \| None` | no |
+| `r_vertical_max_m` | `float \| None` | no |
+| `preferred_reach_range_m` | `tuple[float, float] \| None` | no |
 | `max_approach_tilt_rad` | `float` | no |
-| `open_jaw_span_m` | `float | None` | no |
+| `open_jaw_span_m` | `float \| None` | no |
 | `finger_pad_length_m` | `float` | no |
 | `wrist_to_tcp_m` | `float` | no |
 
@@ -651,13 +674,13 @@ Re-anchor an existing revolute fixture after base relocation or VO epoch abstent
 | Field | Type | Required |
 |---|---|---|
 | `fixture_id` | `str` | yes |
-| `hinge_xyz_m` | `tuple[float, float, float] | None` | no |
-| `camera_id` | `str | None` | no |
-| `panel_pixel_uv` | `tuple[int, int] | None` | no |
-| `panel_xyz_m` | `tuple[float, float, float] | None` | no |
-| `closed_panel_normal_xyz` | `tuple[float, float, float] | None` | no |
-| `hinge_axis` | `str | None` | no |
-| `baseline_state` | `str | None` | no |
+| `hinge_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `camera_id` | `str \| None` | no |
+| `panel_pixel_uv` | `tuple[int, int] \| None` | no |
+| `panel_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `closed_panel_normal_xyz` | `tuple[float, float, float] \| None` | no |
+| `hinge_axis` | `str \| None` | no |
+| `baseline_state` | `str \| None` | no |
 | `preserve_baseline_state` | `bool` | no |
 
 ### `ReceptacleSpec`
@@ -668,17 +691,17 @@ Declarative geometry and mode spec for ``SceneWriter.upsert_receptacle``.
 |---|---|---|
 | `receptacle_id` | `str` | yes |
 | `mode` | `str` | no |
-| `bounds_xy_m` | `tuple[float, float, float, float] | None` | no |
-| `center_world_xyz_m` | `tuple[float, float, float] | None` | no |
-| `half_extents_xy_m` | `tuple[float, float] | None` | no |
-| `floor_z_m` | `float | None` | no |
-| `rim_z_m` | `float | None` | no |
-| `support_plane_z_m` | `float | None` | no |
-| `entity_id` | `str | None` | no |
-| `seed_world_xyz_m` | `tuple[float, float, float] | None` | no |
-| `wall_peel_m` | `float | None` | no |
-| `polygon_xy_m` | `tuple[tuple[float, float], ...] | None` | no |
-| `camera_id` | `str | None` | no |
+| `bounds_xy_m` | `tuple[float, float, float, float] \| None` | no |
+| `center_world_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `half_extents_xy_m` | `tuple[float, float] \| None` | no |
+| `floor_z_m` | `float \| None` | no |
+| `rim_z_m` | `float \| None` | no |
+| `support_plane_z_m` | `float \| None` | no |
+| `entity_id` | `str \| None` | no |
+| `seed_world_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `wall_peel_m` | `float \| None` | no |
+| `polygon_xy_m` | `tuple[tuple[float, float], ...] \| None` | no |
+| `camera_id` | `str \| None` | no |
 | `union_with_bounds` | `bool` | no |
 | `expand_footprint` | `bool` | no |
 
@@ -698,13 +721,13 @@ Merge close-up frames into persistent interior memory for a receptacle.
 |---|---|---|
 | `region_id` | `str` | yes |
 | `replace` | `bool` | no |
-| `max_age_revisions` | `int | None` | no |
+| `max_age_revisions` | `int \| None` | no |
 | `update_entity_graph` | `bool` | no |
 | `update_clearance_field` | `bool` | no |
-| `plane_z_m` | `float | None` | no |
+| `plane_z_m` | `float \| None` | no |
 | `dedup_radius_m` | `float` | no |
-| `clock_id` | `str | None` | no |
-| `observation_ns` | `int | None` | no |
+| `clock_id` | `str \| None` | no |
+| `observation_ns` | `int \| None` | no |
 
 ### `RegionRef`
 
@@ -724,7 +747,7 @@ Release a held entity from a robot effector (syncs RobotState + entity_lifecycle
 |---|---|---|
 | `robot_id` | `str` | no |
 | `effector_id` | `str` | no |
-| `release_xyz_m` | `tuple[float, float, float] | None` | no |
+| `release_xyz_m` | `tuple[float, float, float] \| None` | no |
 | `settling` | `bool` | no |
 
 ### `RelocateEntity`
@@ -733,15 +756,15 @@ Record (and optionally volumetrically verify) relocation of an entity to a new p
 
 | Field | Type | Required |
 |---|---|---|
-| `world_xyz_m` | `tuple[float, float, float] | None` | no |
-| `camera_id` | `str | None` | no |
-| `pixel_uv` | `tuple[int, int] | None` | no |
-| `station_xyyaw` | `tuple[float, float, float] | None` | no |
+| `world_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `camera_id` | `str \| None` | no |
+| `pixel_uv` | `tuple[int, int] \| None` | no |
+| `station_xyyaw` | `tuple[float, float, float] \| None` | no |
 | `verify` | `bool` | no |
 | `surface_tol_m` | `float` | no |
 | `occlude_margin_m` | `float` | no |
 | `min_appearance_similarity` | `float` | no |
-| `region_id` | `str | None` | no |
+| `region_id` | `str \| None` | no |
 | `whole_cavity_verify` | `bool` | no |
 | `min_added_volume_cm3` | `float` | no |
 | `robot_id` | `str` | no |
@@ -754,8 +777,8 @@ Whole-cavity volumetric relocation verification with cross-ID association.
 | Field | Type | Required |
 |---|---|---|
 | `entity_id` | `str` | yes |
-| `region_id` | `str | None` | no |
-| `target_xyz_m` | `tuple[float, float, float] | None` | no |
+| `region_id` | `str \| None` | no |
+| `target_xyz_m` | `tuple[float, float, float] \| None` | no |
 | `before_cursor` | `Any` | no |
 | `min_added_volume_cm3` | `float` | no |
 | `allow_cross_id_association` | `bool` | no |
@@ -792,7 +815,7 @@ One robot reading in a batch.
 | `robot_state` | `RobotState` | yes |
 | `source_id` | `str` | no |
 | `clock_id` | `str` | no |
-| `observation_ns` | `int | None` | no |
+| `observation_ns` | `int \| None` | no |
 
 ### `RobotSpec`
 
@@ -810,11 +833,11 @@ Dynamic world-frame Cartesian kinematics of an operating robot pinned at a ``Sce
 | Field | Type | Required |
 |---|---|---|
 | `robot_id` | `str` | no |
-| `base_pose_xyyaw` | `tuple[float, float, float] | None` | no |
-| `link_capsules_world` | `tuple[Mapping[str, Any], ...] | None` | no |
+| `base_pose_xyyaw` | `tuple[float, float, float] \| None` | no |
+| `link_capsules_world` | `tuple[Mapping[str, Any], ...] \| None` | no |
 | `effectors` | `Mapping[str, EffectorState]` | no |
-| `timestamp_ns` | `int | None` | no |
-| `clock_id` | `str | None` | no |
+| `timestamp_ns` | `int \| None` | no |
+| `clock_id` | `str \| None` | no |
 
 ### `RoiChangeQuery`
 
@@ -824,7 +847,7 @@ Declarative local 3D ROI micro-change query attached to ``SceneQueries.changes``
 |---|---|---|
 | `center_xyz_m` | `tuple[float, float, float]` | yes |
 | `radius_m` | `float` | yes |
-| `camera_ids` | `tuple[str, ...] | None` | no |
+| `camera_ids` | `tuple[str, ...] \| None` | no |
 | `depth_change_threshold_m` | `float` | no |
 | `appearance_change_threshold` | `float` | no |
 | `normal_change_threshold_deg` | `float` | no |
@@ -840,13 +863,24 @@ Layer-0 spec for ``SceneClient.open_scene``.
 | `frame_id` | `str` | no |
 | `robot` | `Any` | no |
 | `if_exists` | `str` | no |
-| `voxel_size_m` | `float | None` | no |
-| `max_points` | `int | None` | no |
-| `planar_cell_size_m` | `float | None` | no |
-| `max_retained_rgbd_revisions` | `int | None` | no |
-| `max_retained_rgbd_bytes` | `int | None` | no |
-| `max_retained_rgbd_window_ns` | `int | None` | no |
-| `max_pinned_cursors` | `int | None` | no |
+| `voxel_size_m` | `float \| None` | no |
+| `max_points` | `int \| None` | no |
+| `planar_cell_size_m` | `float \| None` | no |
+| `max_retained_rgbd_revisions` | `int \| None` | no |
+| `max_retained_rgbd_bytes` | `int \| None` | no |
+| `max_retained_rgbd_window_ns` | `int \| None` | no |
+| `max_pinned_cursors` | `int \| None` | no |
+
+### `SceneResetParams`
+
+Start an epoch with optional optimistic concurrency and fixture-frame transfer.
+
+| Field | Type | Required |
+|---|---|---|
+| `expected_cursor` | `SceneCursor \| None` | no |
+| `reason` | `str` | no |
+| `epoch_transform_4x4` | `Sequence[Sequence[float]] \| None` | no |
+| `preserve_fixtures` | `bool \| None` | no |
 
 ### `SeparationCheck`
 
@@ -855,14 +889,14 @@ Verify whether ``entity_id`` has cleanly separated from the robot effector (auto
 | Field | Type | Required |
 |---|---|---|
 | `entity_id` | `str` | yes |
-| `reference_id` | `str | None` | no |
-| `reference_pose_xyz_m` | `tuple[float, float, float] | None` | no |
-| `region_id` | `str | None` | no |
+| `reference_id` | `str \| None` | no |
+| `reference_pose_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `region_id` | `str \| None` | no |
 | `compare_against_cursor` | `Any` | no |
-| `supersedes_revision` | `int | None` | no |
-| `decision_ns` | `int | None` | no |
-| `decision_clock_id` | `str | None` | no |
-| `maximum_age_ns` | `int | None` | no |
+| `supersedes_revision` | `int \| None` | no |
+| `decision_ns` | `int \| None` | no |
+| `decision_clock_id` | `str \| None` | no |
+| `maximum_age_ns` | `int \| None` | no |
 
 ### `StabilityCheck`
 
@@ -870,9 +904,9 @@ Pre-release receptacle/entity stability check distinguishing displacement from o
 
 | Field | Type | Required |
 |---|---|---|
-| `region_id` | `str | None` | no |
-| `entity_id` | `str | None` | no |
-| `camera_id` | `str | None` | no |
+| `region_id` | `str \| None` | no |
+| `entity_id` | `str \| None` | no |
+| `camera_id` | `str \| None` | no |
 | `displacement_threshold_m` | `float` | no |
 | `min_visible_envelope_fraction` | `float` | no |
 | `min_extent_consistency_ratio` | `float` | no |
@@ -884,9 +918,9 @@ Verify whether a bound entity's measured surface patch remained stationary.
 | Field | Type | Required |
 |---|---|---|
 | `entity_id` | `str` | yes |
-| `decision_ns` | `int | None` | no |
-| `decision_clock_id` | `str | None` | no |
-| `maximum_age_ns` | `int | None` | no |
+| `decision_ns` | `int \| None` | no |
+| `decision_clock_id` | `str \| None` | no |
+| `maximum_age_ns` | `int \| None` | no |
 
 ### `SweptPathQuery`
 
@@ -904,17 +938,17 @@ Continuous 3D swept-volume clearance along effector waypoints.
 | `exclude_entity_ids` | `tuple[str, ...]` | no |
 | `exclude_initial_held_volume` | `bool` | no |
 | `exclude_initial_tool_volume` | `bool` | no |
-| `held_exclusion_radius_m` | `float | None` | no |
+| `held_exclusion_radius_m` | `float \| None` | no |
 | `unknown_policy` | `str` | no |
 | `min_observed_free_ratio` | `float` | no |
 | `ray_free_margin_m` | `float` | no |
-| `exclude_support_plane_m` | `float | None` | no |
-| `support_plane_z_m` | `float | None` | no |
+| `exclude_support_plane_m` | `float \| None` | no |
+| `support_plane_z_m` | `float \| None` | no |
 | `exclude_goal_radius_m` | `float` | no |
-| `exclude_target_xyz_m` | `tuple[float, float, float] | None` | no |
+| `exclude_target_xyz_m` | `tuple[float, float, float] \| None` | no |
 | `max_robot_camera_skew_ns` | `int` | no |
-| `proposed_payload_entity_id` | `str | None` | no |
-| `contact_candidate` | `ContactCandidateBinding | None` | no |
+| `proposed_payload_entity_id` | `str \| None` | no |
+| `contact_candidate` | `ContactCandidateBinding \| None` | no |
 
 ### `ToolTipQuery`
 
@@ -922,8 +956,8 @@ Near-field pre-grasp tool-tip occupancy check (auto-uses registered effector pos
 
 | Field | Type | Required |
 |---|---|---|
-| `tool_center_xyz_m` | `tuple[float, float, float] | None` | no |
-| `camera_ids` | `tuple[str, ...] | None` | no |
+| `tool_center_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `camera_ids` | `tuple[str, ...] \| None` | no |
 | `patch_radius_px` | `int` | no |
 | `surface_tol_m` | `float` | no |
 | `free_gap_threshold_m` | `float` | no |
@@ -931,8 +965,8 @@ Near-field pre-grasp tool-tip occupancy check (auto-uses registered effector pos
 | `min_valid_fraction` | `float` | no |
 | `prefer_camera_roles` | `tuple[str, ...]` | no |
 | `foreground_occupancy_mode` | `str` | no |
-| `jaw_span_m` | `float | None` | no |
-| `jaw_axis_world` | `tuple[float, float, float] | None` | no |
+| `jaw_span_m` | `float \| None` | no |
+| `jaw_axis_world` | `tuple[float, float, float] \| None` | no |
 | `min_foreground_pixels` | `int` | no |
 
 ### `TrackConfig`
@@ -941,10 +975,10 @@ Tracking options for ``SceneWriter.track_step`` (full or sub-step ``fast=True``)
 
 | Field | Type | Required |
 |---|---|---|
-| `clock_id` | `str | None` | no |
-| `observation_ns` | `int | None` | no |
-| `entity_ids` | `tuple[str, ...] | None` | no |
-| `detect_intruders` | `bool | None` | no |
+| `clock_id` | `str \| None` | no |
+| `observation_ns` | `int \| None` | no |
+| `entity_ids` | `tuple[str, ...] \| None` | no |
+| `detect_intruders` | `bool \| None` | no |
 | `fast` | `bool` | no |
 | `roi_radius_m` | `float` | no |
 | `stride` | `int` | no |
@@ -958,7 +992,7 @@ Whole-arm swept clearance over a sequence of FK world-frame link-capsule frames.
 |---|---|---|
 | `link_capsule_frames` | `tuple[tuple[Mapping[str, Any], ...], ...]` | yes |
 | `held_obb` | `Any` | no |
-| `effector_poses_world` | `tuple[Any, ...] | None` | no |
+| `effector_poses_world` | `tuple[Any, ...] \| None` | no |
 | `held_entity_ids` | `tuple[str, ...]` | no |
 | `held_exclusion_radius_m` | `float` | no |
 | `exclude_initial_held_volume` | `bool` | no |
@@ -971,15 +1005,15 @@ Whole-arm swept clearance over a sequence of FK world-frame link-capsule frames.
 | `min_observed_free_ratio` | `float` | no |
 | `ray_free_margin_m` | `float` | no |
 | `exclude_entity_ids` | `tuple[str, ...]` | no |
-| `exclude_support_plane_m` | `float | None` | no |
-| `support_plane_z_m` | `float | None` | no |
+| `exclude_support_plane_m` | `float \| None` | no |
+| `support_plane_z_m` | `float \| None` | no |
 | `exclude_goal_radius_m` | `float` | no |
-| `exclude_target_xyz_m` | `tuple[float, float, float] | None` | no |
+| `exclude_target_xyz_m` | `tuple[float, float, float] \| None` | no |
 | `max_robot_camera_skew_ns` | `int` | no |
-| `depth_self_mask_capsules` | `tuple[Mapping[str, Any], ...] | None` | no |
+| `depth_self_mask_capsules` | `tuple[Mapping[str, Any], ...] \| None` | no |
 | `obstacle_capsules_world` | `tuple[Mapping[str, Any], ...]` | no |
 | `check_sibling_arms` | `bool` | no |
-| `contact_candidate` | `ContactCandidateBinding | None` | no |
+| `contact_candidate` | `ContactCandidateBinding \| None` | no |
 
 ## Receipts
 
@@ -994,19 +1028,19 @@ Typed receipt for unified read-only ``SceneQueries.query_articulation``.
 | `fixture_id` | `str` | no |
 | `kind` | `str` | no |
 | `state` | `str` | no |
-| `opening_m` | `float | None` | no |
-| `opening_angle_rad` | `float | None` | no |
-| `opening_angle_deg` | `float | None` | no |
-| `hinge_xyz_m` | `tuple[float, float, float] | None` | no |
-| `axis_xyz` | `tuple[float, float, float] | None` | no |
-| `contact_xyz_m` | `tuple[float, float, float] | None` | no |
-| `pull_direction_xyz` | `tuple[float, float, float] | None` | no |
-| `approach_xyz_m` | `tuple[float, float, float] | None` | no |
+| `opening_m` | `float \| None` | no |
+| `opening_angle_rad` | `float \| None` | no |
+| `opening_angle_deg` | `float \| None` | no |
+| `hinge_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `axis_xyz` | `tuple[float, float, float] \| None` | no |
+| `contact_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `pull_direction_xyz` | `tuple[float, float, float] \| None` | no |
+| `approach_xyz_m` | `tuple[float, float, float] \| None` | no |
 | `registered` | `bool` | no |
 | `confidence` | `float` | no |
 | `freshness_status` | `str` | no |
 | `missing_evidence` | `tuple[str, ...]` | no |
-| `reobservation_hint` | `Mapping[str, Any] | None` | no |
+| `reobservation_hint` | `Mapping[str, Any] \| None` | no |
 | `reason` | `str` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 
@@ -1018,8 +1052,8 @@ Typed receipt for unified ``SceneQueries.changes`` (entity delta + optional loca
 |---|---|---|
 | `cursor` | `SceneCursor` | yes |
 | `status` | `str` | no |
-| `before_cursor` | `SceneCursor | None` | no |
-| `after_cursor` | `SceneCursor | None` | no |
+| `before_cursor` | `SceneCursor \| None` | no |
+| `after_cursor` | `SceneCursor \| None` | no |
 | `entity_deltas` | `Mapping[str, Any]` | no |
 | `changed_entity_ids` | `tuple[str, ...]` | no |
 | `unobserved_entity_ids` | `tuple[str, ...]` | no |
@@ -1031,7 +1065,7 @@ Typed receipt for unified ``SceneQueries.changes`` (entity delta + optional loca
 | `warnings` | `tuple[str, ...]` | no |
 | `ephemeral_cursor_used` | `bool` | no |
 | `reason` | `str` | no |
-| `roi_change` | `Mapping[str, Any] | None` | no |
+| `roi_change` | `Mapping[str, Any] \| None` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 
 ### `ClaimReceipt`
@@ -1046,7 +1080,7 @@ Result of ``Snapshot.evaluate(claim)``.
 | `claim` | `Mapping[str, Any]` | no |
 | `reason` | `str` | no |
 | `evidence` | `tuple[Mapping[str, Any], ...]` | no |
-| `reobservation_hint` | `Mapping[str, Any] | None` | no |
+| `reobservation_hint` | `Mapping[str, Any] \| None` | no |
 
 ### `ClearanceReceipt`
 
@@ -1056,27 +1090,27 @@ Typed receipt for unified ``SceneQueries.check_clearance``.
 |---|---|---|
 | `cursor` | `SceneCursor` | yes |
 | `status` | `str` | no |
-| `safe_travel_fraction` | `float | None` | no |
-| `safe_travel_distance_m` | `float | None` | no |
-| `total_path_length_m` | `float | None` | no |
-| `min_clearance_m` | `float | None` | no |
-| `observed_free_ratio` | `float | None` | no |
-| `first_blocking_segment` | `int | None` | no |
-| `first_blocking_xyz_m` | `tuple[float, float, float] | None` | no |
-| `blocking_entity_id` | `str | None` | no |
-| `collision_phase` | `str | None` | no |
-| `distance_to_goal_m` | `float | None` | no |
-| `unknown_cause` | `str | None` | no |
+| `safe_travel_fraction` | `float \| None` | no |
+| `safe_travel_distance_m` | `float \| None` | no |
+| `total_path_length_m` | `float \| None` | no |
+| `min_clearance_m` | `float \| None` | no |
+| `observed_free_ratio` | `float \| None` | no |
+| `first_blocking_segment` | `int \| None` | no |
+| `first_blocking_xyz_m` | `tuple[float, float, float] \| None` | no |
+| `blocking_entity_id` | `str \| None` | no |
+| `collision_phase` | `str \| None` | no |
+| `distance_to_goal_m` | `float \| None` | no |
+| `unknown_cause` | `str \| None` | no |
 | `camera_repositioning_supported` | `bool` | no |
 | `segments` | `tuple[Mapping[str, Any], ...]` | no |
-| `reobservation_hint` | `Mapping[str, Any] | None` | no |
+| `reobservation_hint` | `Mapping[str, Any] \| None` | no |
 | `reason` | `str` | no |
 | `data` | `Mapping[str, Any]` | no |
 | `metrics` | `Mapping[str, Any]` | no |
-| `first_collision_path_distance_m` | `float | None` | no |
-| `first_unobserved_path_distance_m` | `float | None` | no |
-| `candidate_id` | `str | None` | no |
-| `excluded_contact_region` | `Mapping[str, Any] | None` | no |
+| `first_collision_path_distance_m` | `float \| None` | no |
+| `first_unobserved_path_distance_m` | `float \| None` | no |
+| `candidate_id` | `str \| None` | no |
+| `excluded_contact_region` | `Mapping[str, Any] \| None` | no |
 
 ### `ContactProposalsReceipt`
 
@@ -1088,20 +1122,20 @@ Typed receipt for unified ``SceneQueries.propose_contacts`` (contact candidates 
 | `status` | `str` | no |
 | `entity_id` | `str` | no |
 | `contact_mode` | `str` | no |
-| `best_candidate` | `Mapping[str, Any] | None` | no |
+| `best_candidate` | `Mapping[str, Any] \| None` | no |
 | `candidates` | `tuple[Mapping[str, Any], ...]` | no |
-| `grasp_geometry` | `Mapping[str, Any] | None` | no |
+| `grasp_geometry` | `Mapping[str, Any] \| None` | no |
 | `bimanual_candidates` | `tuple[Mapping[str, Any], ...]` | no |
-| `entity_geometry` | `Mapping[str, Any] | None` | no |
-| `hollow_rim` | `Mapping[str, Any] | None` | no |
-| `protruding_handle` | `Mapping[str, Any] | None` | no |
-| `tapered_neck` | `Mapping[str, Any] | None` | no |
-| `prior_consistency` | `Mapping[str, Any] | None` | no |
-| `approach_clearance` | `Mapping[str, Any] | None` | no |
+| `entity_geometry` | `Mapping[str, Any] \| None` | no |
+| `hollow_rim` | `Mapping[str, Any] \| None` | no |
+| `protruding_handle` | `Mapping[str, Any] \| None` | no |
+| `tapered_neck` | `Mapping[str, Any] \| None` | no |
+| `prior_consistency` | `Mapping[str, Any] \| None` | no |
+| `approach_clearance` | `Mapping[str, Any] \| None` | no |
 | `ungraspable_exceeds_jaw_width` | `bool` | no |
 | `freshness_status` | `str` | no |
 | `missing_evidence` | `tuple[str, ...]` | no |
-| `reobservation_hint` | `Mapping[str, Any] | None` | no |
+| `reobservation_hint` | `Mapping[str, Any] \| None` | no |
 | `reason` | `str` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 
@@ -1114,12 +1148,12 @@ Typed receipt for unified ``SceneQueries.propose_drop_slots`` (slots + optional 
 | `cursor` | `SceneCursor` | yes |
 | `status` | `str` | no |
 | `region_id` | `str` | no |
-| `receptacle` | `Mapping[str, Any] | None` | no |
-| `best_slot` | `Mapping[str, Any] | None` | no |
+| `receptacle` | `Mapping[str, Any] \| None` | no |
+| `best_slot` | `Mapping[str, Any] \| None` | no |
 | `slots` | `tuple[Mapping[str, Any], ...]` | no |
-| `free_space` | `Mapping[str, Any] | None` | no |
+| `free_space` | `Mapping[str, Any] \| None` | no |
 | `missing_evidence` | `tuple[str, ...]` | no |
-| `reobservation_hint` | `Mapping[str, Any] | None` | no |
+| `reobservation_hint` | `Mapping[str, Any] \| None` | no |
 | `reason` | `str` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 
@@ -1135,7 +1169,7 @@ Typed receipt for unified ``SceneQueries.entities`` (states + lifecycles + track
 | `entity_states_3d` | `Mapping[str, Any]` | no |
 | `entity_lifecycles` | `Mapping[str, Any]` | no |
 | `entity_tracks` | `Mapping[str, Any]` | no |
-| `support_plane_z_m` | `float | None` | no |
+| `support_plane_z_m` | `float \| None` | no |
 | `support_planes` | `tuple[Mapping[str, Any], ...]` | no |
 | `camera_ids` | `tuple[str, ...]` | no |
 | `ambiguous_entity_ids` | `tuple[str, ...]` | no |
@@ -1156,8 +1190,8 @@ Typed receipt for ``SceneWriter.ingest_frames``.
 | `entity_states_3d` | `Mapping[str, Any]` | no |
 | `entity_lifecycles` | `Mapping[str, Any]` | no |
 | `relation_edges` | `tuple[Mapping[str, Any], ...]` | no |
-| `volumetric_graph` | `Mapping[str, Any] | None` | no |
-| `tracking` | `Mapping[str, Any] | None` | no |
+| `volumetric_graph` | `Mapping[str, Any] \| None` | no |
+| `tracking` | `Mapping[str, Any] \| None` | no |
 | `ingest_timing_ms` | `Mapping[str, Any]` | no |
 | `reference_poses_xyz_m` | `Mapping[str, Any]` | no |
 | `evicted_auto_entity_count` | `int` | no |
@@ -1200,11 +1234,11 @@ Typed receipt for ``SceneQueries.query_pixels``.
 | `results` | `tuple[Mapping[str, Any], ...]` | no |
 | `valid_count` | `int` | no |
 | `query_count` | `int` | no |
-| `support_plane_z_m` | `float | None` | no |
+| `support_plane_z_m` | `float \| None` | no |
 | `latency_ms` | `float` | no |
 | `reason` | `str` | no |
 | `metrics` | `Mapping[str, Any]` | no |
-| `ray_plane` | `Mapping[str, Any] | None` | no |
+| `ray_plane` | `Mapping[str, Any] \| None` | no |
 
 ### `PrecisionReceipt`
 
@@ -1215,9 +1249,9 @@ Typed receipt for unified ``SceneQueries.measure_precision`` (foreground, featur
 | `cursor` | `SceneCursor` | yes |
 | `status` | `str` | no |
 | `kind` | `str` | no |
-| `feature` | `Mapping[str, Any] | None` | no |
-| `alignment` | `Mapping[str, Any] | None` | no |
-| `foreground` | `Mapping[str, Any] | None` | no |
+| `feature` | `Mapping[str, Any] \| None` | no |
+| `alignment` | `Mapping[str, Any] \| None` | no |
+| `foreground` | `Mapping[str, Any] \| None` | no |
 | `reason` | `str` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 
@@ -1243,25 +1277,25 @@ Typed receipt for ``SceneQueries.observe_roi`` and ``SceneViewer.observe_roi``.
 | `cursor` | `SceneCursor` | yes |
 | `status` | `str` | no |
 | `camera_id` | `str` | no |
-| `image_size_hw` | `tuple[int, int] | None` | no |
-| `bbox_px` | `tuple[float, float, float, float] | None` | no |
+| `image_size_hw` | `tuple[int, int] \| None` | no |
+| `bbox_px` | `tuple[float, float, float, float] \| None` | no |
 | `zoom` | `float` | no |
-| `crop_size_hw` | `tuple[int, int] | None` | no |
-| `crop_intrinsics_3x3` | `tuple[tuple[float, ...], ...] | None` | no |
+| `crop_size_hw` | `tuple[int, int] \| None` | no |
+| `crop_intrinsics_3x3` | `tuple[tuple[float, ...], ...] \| None` | no |
 | `valid_depth_fraction` | `float` | no |
-| `depth_quantiles_m` | `Mapping[str, float] | None` | no |
+| `depth_quantiles_m` | `Mapping[str, float] \| None` | no |
 | `entities_in_roi` | `tuple[Mapping[str, Any], ...]` | no |
 | `available_camera_ids` | `tuple[str, ...]` | no |
 | `observability` | `str` | no |
-| `mean_lab` | `tuple[float, float, float] | None` | no |
+| `mean_lab` | `tuple[float, float, float] \| None` | no |
 | `dominant_color` | `str` | no |
-| `reference_similarity` | `Mapping[str, Any] | None` | no |
+| `reference_similarity` | `Mapping[str, Any] \| None` | no |
 | `surface_keypoints_2d` | `tuple[Mapping[str, Any], ...]` | no |
 | `surface_keypoints_3d_m` | `tuple[Mapping[str, Any], ...]` | no |
 | `keypoints_status` | `str` | no |
-| `symbol_readout` | `Mapping[str, Any] | None` | no |
-| `shape_descriptors` | `Mapping[str, Any] | None` | no |
-| `rgb_png_b64` | `str | None` | no |
+| `symbol_readout` | `Mapping[str, Any] \| None` | no |
+| `shape_descriptors` | `Mapping[str, Any] \| None` | no |
+| `rgb_png_b64` | `str \| None` | no |
 | `latency_ms` | `float` | no |
 | `reason` | `str` | no |
 | `metrics` | `Mapping[str, Any]` | no |
@@ -1294,7 +1328,7 @@ Typed receipt for ``SceneWriter.track_step`` (full or sub-step ``fast=True``).
 | `status` | `str` | no |
 | `entity_tracks` | `Mapping[str, Any]` | no |
 | `events` | `tuple[Mapping[str, Any], ...]` | no |
-| `intruder_verdict` | `Mapping[str, Any] | None` | no |
+| `intruder_verdict` | `Mapping[str, Any] \| None` | no |
 | `cursor_kind` | `str` | no |
 | `pinnable` | `bool` | no |
 | `latency_ms` | `float` | no |
@@ -1311,10 +1345,10 @@ Typed receipt for unified post-action verification ``SceneQueries.verify``.
 | `status` | `str` | no |
 | `kind` | `str` | no |
 | `passed` | `bool` | no |
-| `confidence` | `float | None` | no |
+| `confidence` | `float \| None` | no |
 | `reason` | `str` | no |
 | `details` | `Mapping[str, Any]` | no |
-| `reobservation_hint` | `Mapping[str, Any] | None` | no |
+| `reobservation_hint` | `Mapping[str, Any] \| None` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 
 ### `ViewerReceipt`
@@ -1339,14 +1373,14 @@ Typed receipt for ``SceneQueries.align_vo_frame``.
 | `camera_id` | `str` | no |
 | `method` | `str` | no |
 | `accepted` | `bool` | no |
-| `aligned_world_from_camera_4x4` | `tuple[tuple[float, ...], ...] | None` | no |
+| `aligned_world_from_camera_4x4` | `tuple[tuple[float, ...], ...] \| None` | no |
 | `observability_status` | `str` | no |
-| `observability_rank` | `int | None` | no |
+| `observability_rank` | `int \| None` | no |
 | `inlier_count` | `int` | no |
-| `residual_rmse_m` | `float | None` | no |
-| `correction_delta_m` | `float | None` | no |
-| `correction_delta_deg` | `float | None` | no |
-| `drift_bound_m` | `float | None` | no |
+| `residual_rmse_m` | `float \| None` | no |
+| `correction_delta_m` | `float \| None` | no |
+| `correction_delta_deg` | `float \| None` | no |
+| `drift_bound_m` | `float \| None` | no |
 | `latency_ms` | `float` | no |
 | `reason` | `str` | no |
 | `metrics` | `Mapping[str, Any]` | no |
@@ -1359,7 +1393,7 @@ Typed receipt for scene mutations and operator commands.
 |---|---|---|
 | `cursor` | `SceneCursor` | yes |
 | `status` | `str` | no |
-| `subject_id` | `str | None` | no |
+| `subject_id` | `str \| None` | no |
 | `data` | `Mapping[str, Any]` | no |
 | `metrics` | `Mapping[str, Any]` | no |
 

@@ -1637,3 +1637,91 @@ def test_auto_held_obb_waypoint0_transform_drift_clamping_and_sam3_preflight(mon
     ok4, msg4 = SAM3ConceptSegmenter.check_dependencies()
     assert ok4 is True and msg4 is None
 
+
+
+def test_ingest_replay_rejects_changed_mask_derivation():
+    from dataclasses import replace
+    from evidencescene.volumetric import EntityMaskHint2D
+
+    scene = SceneClient.in_process(SceneService()).open_scene("mask_origin_replay")
+    frame = _overhead_frame(38, observation_ns=100_000_000)
+    mask = np.zeros_like(frame.depth_m, dtype=bool)
+    mask[36:60, 38:56] = True
+    hint = EntityMaskHint2D(frame.camera_id, mask_bool_hw=mask, mask_derivation="spatial_prompt")
+
+    def ingest(mask):
+        return scene.writer.ingest_frames([frame], mask_hints=[mask], transaction_id="mask-origin")
+    original = ingest(hint)
+    assert ingest(hint).cursor == original.cursor
+    with pytest.raises(RevisionConflict):
+        ingest(replace(hint, mask_derivation="reconciled_instances"))
+    assert scene.cursor == original.cursor
+
+
+def test_contact_check_rejects_legacy_service_free_motion_success(monkeypatch):
+    from evidencescene.protocol.errors import ServiceTransportError
+
+    scene = SceneClient.in_process(SceneService()).open_scene("legacy_contact")
+    cursor = scene.cursor.to_dict()
+    def legacy_query(scene_id, action, payload, **inputs):
+        assert action == "verify" and payload["expect_contact"] is True
+        return {"kind": "contact", "cursor": cursor, "passed": True, "status": "consistent_free_motion"}
+    monkeypatch.setattr(scene.queries._transport, "query", legacy_query)
+    with pytest.raises(ServiceTransportError, match="contact expectation"):
+        scene.queries.verify(ContactCheck(contact={}, expect_contact=True))
+
+
+@pytest.mark.parametrize("transport", ["local", "http", "shm"])
+def test_observation_batch_roundtrip_and_scene_lifecycle(transport, request):
+    from dataclasses import replace
+    from evidencescene import FrameObservation, RobotObservation, RobotSpec, Scene, SceneResetParams
+    from evidencescene.protocol.frame_wire import WireFrame
+    from evidencescene.protocol.observations import parse_observation
+    from evidencescene.protocol.receipts import ReceptacleReceipt, SnapshotReceipt
+    from evidencescene.protocol.requests import ReceptacleSpec
+
+    service = SceneService()
+    if transport == "local":
+        client = SceneClient.in_process(service)
+        request.addfinalizer(service.shutdown)
+    else:
+        server = SceneHTTPServer(service, host="127.0.0.1", port=0)
+        server.start_background()
+        request.addfinalizer(server.stop)
+        client = SceneClient.connect(server.url, use_shm=transport == "shm")
+    request.addfinalizer(client.close)
+    handle = client.open_scene("observation_batch")
+    scene = Scene(handle)
+    scene.configure(RobotSpec("arm"))
+    registered = scene.configure(ReceptacleSpec("bin", bounds_xy_m=(-.1, .1, -.1, .1), floor_z_m=0, rim_z_m=.1))
+    assert isinstance(registered, ReceptacleReceipt)
+    camera = WireFrame.from_frame(_overhead_frame(38, observation_ns=100))
+    depth = camera.depth_m.copy()
+    depth[0, :3] = [np.nan, np.inf, -np.inf]
+    camera = replace(camera, depth_m=depth, robot_surface_masks={("arm", "tool"): np.zeros_like(depth, dtype=bool)})
+    frame = FrameObservation(camera)
+    restored = parse_observation(json.loads(json.dumps(frame.to_payload(), allow_nan=False)))
+    np.testing.assert_equal(restored.frame.depth_m, depth)
+    np.testing.assert_equal(restored.frame.robot_surface_masks["arm", "tool"], camera.robot_surface_masks["arm", "tool"])
+    reading = RobotObservation(RobotState("arm", clock_id="cam", timestamp_ns=100))
+    assert parse_observation(json.loads(json.dumps(reading.to_payload()))) == reading
+    before = scene.cursor
+    with pytest.raises(InvalidRequestError):
+        scene.observe([frame, reading, reading])
+    assert scene.cursor == before
+    with pytest.raises(ValueError, match="sensor clock"):
+        replace(frame, clock_id="another-clock")
+    committed = scene.observe([frame, reading], transaction_id="publish")
+    assert scene.observe([frame, reading], transaction_id="publish") == committed
+    with pytest.raises(RevisionConflict):
+        scene.observe([replace(frame, source_id="second-producer"), reading], transaction_id="publish")
+    assert committed.frame_count == committed.robot_reading_count == 1
+    assert all(ref["clock_id"] == "cam" for ref in committed.observation_refs)
+    snap = scene.snapshot(committed.cursor)
+    assert isinstance(snap, SnapshotReceipt) and snap.cursor == committed.cursor
+    tracking_frame = replace(frame.frame, observation_ns=101)
+    tracking = scene.observe([FrameObservation(tracking_frame)], mode="track")
+    assert tracking.cursor.revision > snap.cursor.revision and tracking.mode == "track"
+    assert scene.snapshot(snap.cursor).cursor == snap.cursor
+    reset = scene.reset(SceneResetParams(expected_cursor=tracking.cursor, reason="new_run", preserve_fixtures=False))
+    assert reset.cursor.epoch > snap.cursor.epoch

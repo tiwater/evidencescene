@@ -24,7 +24,10 @@ def freeze(repo, sdk_revision, harness_revision, measured, *, pure_sensor=False)
 
     sdk = git("rev-parse", "--verify", sdk_revision + "^{commit}").decode().strip()
     harness = git("rev-parse", "--verify", harness_revision + "^{commit}").decode().strip()
-    folder = "evidencescene/tracking"
+    # Older registered revisions predate the move of the tracker into benchmarks.
+    folder = "benchmarks/tracking"
+    if not git("ls-tree", sdk, folder):
+        folder = "evidencescene/tracking"
     names = git("ls-tree", "--name-only", sdk + ":" + folder).decode().splitlines()
     sources = {n: file_hash(sdk, f"{folder}/{n}") for n in names if n.endswith(".py")}
     sources["bundletrack_live_input.py"] = file_hash(sdk, "evidencescene/primitives/bundletrack_live_input.py")

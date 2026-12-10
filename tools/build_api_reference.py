@@ -16,6 +16,8 @@ match, so the page cannot drift from the SDK.
 
 Usage:
     python tools/build_api_reference.py [--check]
+    python -I tools/build_api_reference.py --check  # verify the installed wheel
+    python -I tools/build_api_reference.py --site-dir PATH  # stage API into a project site
 
 ``--check`` exits non-zero when the artifacts are stale instead of rewriting them.
 """
@@ -26,9 +28,10 @@ import argparse
 import json
 import pathlib
 import sys
+from typing import Any
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
+if not sys.flags.isolated and str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from evidencescene import describe_surface  # noqa: E402
@@ -72,7 +75,8 @@ def _render_fields(fields: list[dict[str, Any]]) -> list[str]:
     out = ["| Field | Type | Required |", "|---|---|---|"]
     for f in fields:
         req = "yes" if f.get("required") else "no"
-        out.append(f"| `{f['name']}` | `{f['annotation']}` | {req} |")
+        field_type = f["annotation"].replace("|", "\\|")
+        out.append(f"| `{f['name']}` | `{field_type}` | {req} |")
     return out
 
 def render_page(spec: dict) -> str:
@@ -88,7 +92,7 @@ def render_page(spec: dict) -> str:
     )
     w("")
     w(
-        "This page is rendered from `docs/api/api-spec.json`, which is extracted from the "
+        "This page is rendered from the [machine-readable API spec](api-spec.json), extracted from the "
         "same release artifact. Do not edit either by hand; `tests/test_api_reference.py` "
         "fails when they drift from the SDK."
     )
@@ -132,6 +136,19 @@ def render_page(spec: dict) -> str:
             variants = ", ".join(f"`{v}`" for v in unions[name]["variants"])
             w(f"| `{name}` | {variants} |")
         w("")
+
+    w("## Predicate roles")
+    w("")
+    w("These declarations describe claim inputs for the migration. The receiver list below shows the available operations.")
+    w("")
+    w("| Predicate | Role | Type | Allowed projection | Result type |")
+    w("|---|---|---|---|---|")
+    for predicate, roles in sorted(spec["predicate_roles"].items()):
+        for role, entry in sorted(roles.items()):
+            marker = entry["projection"] or {}
+            role_type = entry["annotation"].replace("|", "\\|")
+            w(f"| `{predicate}` | `{role}` | `{role_type}` | `{marker.get('name', '—')}` | `{marker.get('value_type', '—')}` |")
+    w("")
 
     w("## Planes")
     w("")
@@ -182,14 +199,54 @@ def render_page(spec: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def stage_site(directory: pathlib.Path, spec_text: str, page_text: str) -> None:
+    """Add the wheel's API to a staged copy of the project page."""
+    import markdown  # packaging tool only
+
+    homepage = directory / "index.html"
+    home = homepage.read_text(encoding="utf-8")
+    entry = '<li><a href="api/">API</a></li>'
+    anchor = '<li><a href="#architecture">Architecture</a></li>'
+    if entry not in home:
+        if home.count(anchor) != 1:
+            raise ValueError("cannot locate the Architecture link in the project navigation")
+        home = home.replace(anchor, anchor + "\n        " + entry)
+    api = directory / "api"
+    api.mkdir(exist_ok=True)
+    article = markdown.markdown(page_text, extensions=["tables", "toc"])
+    (api / "index.html").write_text(
+        '<!doctype html><html lang="en"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<title>EvidenceScene API Reference</title>'
+        '<style>body{font:1rem/1.55 system-ui,sans-serif;max-width:75rem;margin:auto;padding:1rem}'
+        'td,th{padding:.3rem .7rem;text-align:left;border:1px solid #bbb}'
+        'table{border-collapse:collapse;display:block;overflow:auto}code{overflow-wrap:anywhere}</style>'
+        '<nav><a href="../">EvidenceScene</a></nav><main>' + article + '</main></html>\n',
+        encoding="utf-8",
+    )
+    (api / "api-spec.json").write_text(spec_text, encoding="utf-8")
+    homepage.write_text(home, encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="fail if artifacts are stale")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--site-dir", type=pathlib.Path, help="stage into an existing site (requires Markdown)")
+    mode.add_argument("--check", action="store_true", help="fail if artifacts are stale")
     args = parser.parse_args(argv)
+
+    if sys.flags.isolated:
+        import evidencescene
+        if pathlib.Path(evidencescene.__file__).resolve().parent == REPO_ROOT / "evidencescene":
+            parser.error("isolated verification requires a wheel installation outside the checkout")
 
     spec = build_spec()
     spec_text = json.dumps(spec, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     page_text = render_page(spec)
+
+    if args.site_dir is not None:
+        stage_site(args.site_dir, spec_text, page_text)
+        return 0
 
     if args.check:
         stale = []
