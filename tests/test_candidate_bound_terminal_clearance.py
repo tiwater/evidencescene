@@ -655,3 +655,50 @@ def test_older_service_cannot_supply_a_positive_contact_certificate(monkeypatch)
         queries.propose_contacts("block", ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm"))
     with pytest.raises(ServiceTransportError, match="contact patch"):
         queries.check_clearance(ContactCandidateBinding(cid, ready.cursor), robot_id="bot", effector_id="arm")
+
+
+def test_verified_attachment_removes_an_unsatisfiable_reobservation_demand():
+    """Once ES verified the attachment, the pads cover the faces, so no view can re-certify them."""
+    from types import SimpleNamespace
+
+    from evidencescene.service._attachment_evidence import (
+        VERIFIED_REASON,
+        suppress_reobservation_when_attachment_verified,
+        verified_attachment_at,
+    )
+
+    held = {
+        "state": "held_by_effector", "attachment_verified": True, "effector_id": "arm",
+        "reason": "reconciled_observed_comotion_and_retention",
+        "metrics": {"robot_id": "bot", "attachment_evidence": {"entity_id": "block"}},
+    }
+    snapshot = SimpleNamespace(entity_lifecycles={"block": held})
+    assert verified_attachment_at(snapshot, "block", "bot", "arm")["robot_id"] == "bot"
+    # A different effector, a declared-only binding or an absent record never qualifies.
+    assert verified_attachment_at(snapshot, "block", "bot", "other") is None
+    assert verified_attachment_at(snapshot, "missing", "bot", "arm") is None
+    declared = SimpleNamespace(entity_lifecycles={"block": {**held, "attachment_verified": False}})
+    assert verified_attachment_at(declared, "block", "bot", "arm") is None
+
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class _Verdict:
+        reason: str
+        metrics: dict
+        missing_evidence: tuple
+        reobservation_hint: object
+
+    verdict = _Verdict(reason="opposing_handle_contacts_require_reobservation", metrics={"a": 1},
+                       missing_evidence=("opposing_handle_contact_surfaces_and_pad_space:block",),
+                       reobservation_hint=object())
+    out = suppress_reobservation_when_attachment_verified(verdict, snapshot, "block", "bot", "arm")
+    assert out is not verdict and out.reason == VERIFIED_REASON
+    assert out.missing_evidence == () and out.reobservation_hint is None
+    assert out.metrics["verified_attachment"]["lifecycle_reason"] == "reconciled_observed_comotion_and_retention"
+
+    # An unrelated verdict and an unverified entity are returned untouched.
+    other = _Verdict(reason="all_grasp_proposals_blocked_by_neighbors", metrics={}, missing_evidence=(),
+                     reobservation_hint=None)
+    assert suppress_reobservation_when_attachment_verified(other, snapshot, "block", "bot", "arm") is other
+    assert suppress_reobservation_when_attachment_verified(verdict, declared, "block", "bot", "arm") is verdict

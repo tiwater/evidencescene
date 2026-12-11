@@ -46,6 +46,7 @@ from evidencescene.service._coercion import (
     resolve_robot_context,
 )
 from evidencescene.service._claims import evaluate_claim, find_matches
+from evidencescene.service._attachment_evidence import suppress_reobservation_when_attachment_verified
 from evidencescene.service._contact_candidates import register_certified_contact_candidates
 from evidencescene.spatial_runtime.robot_ownership import resolve_clearance_ownership
 from evidencescene.volumetric import Capsule3D
@@ -712,6 +713,7 @@ def _handle_propose_contacts(
         clearance_field=cf,
         clearance_field_version=cf_ver,
     )
+    res = suppress_reobservation_when_attachment_verified(res, pinned_snap, entity_id, req_rid_c, req_eid_c)
     env = normalize_envelope(res, pinned_cur or default_cur)
     if isinstance(env, dict):
         env["contact_certification"] = CONTACT_CERTIFICATION_VERSION
