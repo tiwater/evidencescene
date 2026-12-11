@@ -47,6 +47,9 @@ class ObservedPartResolver:
         self.segmenter = segmenter
 
     def __call__(self, record, entity_id, part_name):
+        return self.resolve(record, entity_id, part_name)
+
+    def resolve(self, record, entity_id, part_name, *, parent_surface_masks=None):
 
         state = record.snapshot.entity_states_3d.get(entity_id)
         label = getattr(state, "concept_label", None)
@@ -220,6 +223,8 @@ class ObservedPartResolver:
                 "part_observation_status": "shared_parent_surface_unverified",
                 "part_parent_coverage_by_camera": coverage,
             }
+        if parent_surface_masks is not None:
+            parent_surface_masks.update({cid: shared_surfaces[cid] for cid in masks})
         return masks, {
             "part_parent_coverage_by_camera": coverage,
             "part_parent_id": entity_id,

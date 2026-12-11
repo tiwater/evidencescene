@@ -636,6 +636,9 @@ def _handle_propose_contacts(
     req_rid_c = str(p.get("robot_id") or "default").strip() or "default"
     req_eid_c = str(p.get("effector_id") or "default").strip()
     eff_surface_owner = (req_rid_c, req_eid_c) if req_eid_c else None
+    from evidencescene.affordance.types import PartContactSamples
+    pad_cal = rctx.effector_spec.jaw_pad_calibration if rctx.effector_spec else None
+    part_samples = PartContactSamples(pad_cal) if pad_cal is not None else None
     res = aff.query_entity_affordances(
         entity_id,
         contact_mode=cmode,
@@ -671,6 +674,7 @@ def _handle_propose_contacts(
         push_target_xy_m=p.get("push_target_xy_m"),
         tool_capsules_local=eff_tool_capsules or None,
         surface_owner=eff_surface_owner,
+        part_contact_samples=part_samples,
     )
     certificate_tool = gripper.tool_capsules_local
     if not certificate_tool and (rctx.effector_spec is not None or isinstance(raw_go, Mapping)):
@@ -697,7 +701,8 @@ def _handle_propose_contacts(
         tool_capsules=certificate_tool,
         robot_id=req_rid_c, effector_id=req_eid_c,
         max_candidates=max_candidates,
-        jaw_pad_calibration=rctx.effector_spec.jaw_pad_calibration if rctx.effector_spec else None,
+        jaw_pad_calibration=pad_cal,
+        part_surface_masks=part_samples.parent_surface_masks if part_samples else {},
         entity_id=entity_id,
         finger_thickness_m=float(gripper.finger_thickness_m),
         finger_pad_length_m=float(finger_pad_len),
