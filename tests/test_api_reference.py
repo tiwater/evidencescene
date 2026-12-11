@@ -133,15 +133,29 @@ def test_snapshot_wire_schema_describes_the_serialized_receipts():
     svc, scene = open_block_scene()
     ref = EntityRef(scene.scene_id, scene.cursor.epoch, "block")
     schemas = describe_surface()["snapshot_result_schemas"]
-    for verb, param, schema in (
-        ("evaluate", Present(ref), schemas["evaluate"]),
-        ("find", Present(ENTITY), schemas["find"]["oneOf"][1]),
-        ("find", Category(ref, CATEGORY), schemas["find"]["oneOf"][0]),
+
+    def find_branch(expected_kind: str) -> dict:
+        """Pick the find variant by its declared kind, not by position in oneOf.
+
+        Selecting by index couples this test to the order the generator happens to emit,
+        so reordering the variants would fail it for a reason unrelated to the contract.
+        """
+        for branch in schemas["find"]["oneOf"]:
+            if branch["properties"]["kind"]["const"] == expected_kind:
+                return branch
+        raise AssertionError(f"no find schema variant declares kind={expected_kind!r}")
+
+    for verb, param, schema, expected_kind in (
+        ("evaluate", Present(ref), schemas["evaluate"], None),
+        ("find", Present(ENTITY), find_branch("partial"), "partial"),
+        ("find", Category(ref, CATEGORY), find_branch("complete"), "complete"),
     ):
         key = "claim" if verb == "evaluate" else "pattern"
         raw = svc.dispatch_query(scene.scene_id, verb, {key: encode_wire(param), "at_cursor": scene.cursor.to_dict()})
         assert set(schema["required"]) <= raw.keys() <= schema["properties"].keys()
         if verb == "find":
+            # The variant is chosen by the caller, so the produced kind must be the one asked for.
+            assert raw["kind"] == expected_kind, (raw["kind"], expected_kind)
             assert raw["kind"] == schema["properties"]["kind"]["const"]
         else:
             assert raw["status"] in schema["properties"]["status"]["enum"]
