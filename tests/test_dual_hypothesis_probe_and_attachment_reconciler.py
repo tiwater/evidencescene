@@ -3138,7 +3138,7 @@ def test_21_opaque_finger_occlusion_pad_load_attribution_and_identical_camera_ne
         for cid, cpos in (("cam_left", (0.42, -0.34, 1.08)), ("cam_right", (0.42, 0.34, 1.08))):
             fr, mk = _render_scene_frame(
                 cid, cpos, (0.52, 0.0, 0.99), boxes=all_b,
-                width=260, height=200, fx=280.0, fy=280.0,
+                width=260, height=340, fx=280.0, fy=280.0,
                 observation_ns=obs_ns, observation_id=f"{oid}_{cid}",
             )
             vm = np.zeros_like(mk["body"], dtype=bool)
@@ -3168,6 +3168,7 @@ def test_21_opaque_finger_occlusion_pad_load_attribution_and_identical_camera_ne
         jaw_s0: float = 0.068,
         loads_s1: tuple[float, float] | None,
         loads_s2: tuple[float, float] | None,
+        retention: str | None = None,
         frames_s0=f_s0,
         hints_s0=h_s0,
         frames_s1=f_s1,
@@ -3226,13 +3227,56 @@ def test_21_opaque_finger_occlusion_pad_load_attribution_and_identical_camera_ne
                 mask_hints=hints_s2,
             )
             snap_s2 = sc.queries.snapshot()
+            if retention:
+                from evidencescene import Scene
+                from evidencescene.protocol.claims import EffectorRef, EntityRef, Retained
+
+                effector = EffectorRef("arm0", "ee0")
+                ref = EntityRef(sc.scene_id, snap_s2.cursor.epoch, "vessel")
+                retained = Retained(effector, ref, snap_s2.cursor)
+                # Continue the lift with the pads still hidden. In the release
+                # control the fingers open away from the stationary vessel, then
+                # close and pick up the same vessel again.
+                sequence = [(4, 0.090, 0.090, 0.016), (5, 0.090, 0.090, 0.016)]
+                if retention == "release":
+                    sequence = [(4, 0.045, 0.045, 0.080), (5, 0.045, 0.045, 0.068),
+                                (6, 0.045, 0.045, 0.016), (7, 0.090, 0.090, 0.016)]
+                for index, (tick, vessel_z, tool_z, width) in enumerate(sequence):
+                    ns = (tick + (4 if retention == "gap" and index else 0)) * 10**9
+                    tcp = p1 + [-0.105 if retention == "release" and index == 0 else 0, 0, tool_z]
+                    frames, hints = _render_pair(ns, f"{scene_id}_{tick}", dz=vessel_z,
+                                                 finger_tcp=tcp, finger_hg=width / 2)
+                    loads = None if retention == "missing_load" and index == 0 else (4.5, 4.5)
+                    sc.writer.ingest_frames(
+                        frames, config=IngestConfig(enable_entity_graph=True, enable_clearance_field=True, stride=1),
+                        plane_hint=PlaneHint.horizontal(0.90),
+                        robot_state=RobotState(robot_id="arm0", timestamp_ns=ns, clock_id="sim_clk",
+                                               effectors={"ee0": EffectorState(pose_se3=_handle_pose(tcp),
+                                                   jaw_width_m=width, pad_contact_loads_n=loads)}),
+                        mask_hints=hints,
+                    )
+                result = Scene(sc).snapshot().evaluate(retained)
+                expected = {"observed": "supported", "gap": "unknown", "missing_load": "unknown", "release": "refuted"}
+                assert result.status == expected[retention], (result, sc.queries.snapshot().entity_lifecycles["vessel"])
+                if retention in ("gap", "missing_load"):
+                    assert result.reobservation_hint["cursor"].revision > snap_s2.cursor.revision
+                    if retention == "gap":
+                        assert result.reobservation_hint["missing_evidence"] == "uninterrupted_sensor_sampling"
+                if retention == "observed":
+                    assert result.evidence[0]["measured_intervals"] == 2
+                    assert result.evidence[0]["max_sample_gap_ns"] == 10**9
+                if retention == "release":
+                    assert result.reason == "observed_separation_in_interval"
+                    assert sc.queries.snapshot().entity_lifecycles["vessel"]["attachment_verified"]
             return snap_s1, probe_s1, snap_s2
         finally:
             cli.close()
             svc.shutdown()
 
     # 21a: Positive control — opaque fingers occlude corridor (corridor_points==0), calibrated bilateral pad loads + pre-closure attribution!
-    s1_pos, pr_pos, s2_pos = _run_sequence("op21_pos", loads_s1=(4.5, 4.5), loads_s2=(4.5, 4.5))
+    s1_pos, pr_pos, s2_pos = _run_sequence("op21_pos", loads_s1=(4.5, 4.5), loads_s2=(4.5, 4.5), retention="observed")
+    for case in ("gap", "missing_load", "release"):
+        _run_sequence("op21_" + case, loads_s1=(4.5, 4.5), loads_s2=(4.5, 4.5), retention=case)
     assert s1_pos.robot_states["arm0"]["effectors"]["ee0"]["held_entity_id"] is None, "s1 alone must not commit before motion"
     encl_pos = pr_pos.metrics["dual_hypothesis_probe"]["closed_loop_enclosure"]
     assert encl_pos["bilateral_contact"]["corridor_points"] == 0, f"Expected opaque finger occlusion corridor_points==0: {encl_pos}"

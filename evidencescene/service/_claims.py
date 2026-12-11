@@ -196,6 +196,13 @@ def _eval_assigned_name(ev: _Evidence, entity_id: str, value: str) -> tuple[str,
     return "unknown", REASON_NO_OPERATOR_ASSIGNMENT, {"provenance_sources": list(_provenance(st))}
 
 
+def _observed_separation(lc: Mapping[str, Any], robot_id: str, effector_id: str, cursor: SceneCursor) -> bool:
+    metrics = _as_mapping(lc.get("metrics"))
+    return (lc.get("separation_verified") is True and lc.get("last_verified_cursor") == cursor.to_dict()
+            and metrics.get("invalidated_robot_id") == robot_id
+            and metrics.get("invalidated_effector_id") == effector_id)
+
+
 def _eval_holds(ev: _Evidence, robot_id: str, effector_id: str, entity_id: str) -> tuple[str, str, dict[str, Any]]:
     """``Holds(effector, entity)``: does this effector actually hold this entity?
 
@@ -209,6 +216,8 @@ def _eval_holds(ev: _Evidence, robot_id: str, effector_id: str, entity_id: str) 
     bound_eff = str(lc.get("effector_id") or "")
     reason = str(lc.get("reason") or "")
     evidence = {"lifecycle_state": state, "effector_id": bound_eff, "reason": reason}
+    if _observed_separation(lc, robot_id, effector_id, ev.cursor):
+        return "refuted", "observed_effector_separation", evidence
     if state not in _HELD_STATES:
         # Not held according to the record. That does not refute holding: the effector may
         # be self-occluded, or the entity may be out of view.
@@ -300,7 +309,7 @@ def _eval_retained(
     is ``unknown`` rather than ``supported``.
     """
     now_status, now_reason, now_ev = _eval_holds(ev, robot_id, effector_id, entity_id)
-    if now_status != "supported":
+    if now_status == "refuted" or (since == ev.cursor and now_status != "supported"):
         return now_status, now_reason, now_ev
     try:
         ref_raw = rt.get_entity_lifecycles(entity_id=None, states=None, cursor=since)
@@ -328,6 +337,8 @@ def _eval_retained(
         if ref_lc.get("attachment_verified") is True and ref_eff == effector_id and ref_robot == robot_id:
             return "supported", "held_at_reference_cursor_which_is_the_bound_cursor", evidence
         return "unknown", REASON_INTERVAL_CONTINUITY_UNVERIFIED, evidence
+    if _observed_separation(ref_lc, robot_id, effector_id, since):
+        return "refuted", "observed_separation_in_interval", {**evidence, "separation_cursor": since.to_dict()}
     if ref_state not in _HELD_STATES:
         # A visible/relocated object can still be held; eviction is not a separation measurement.
         return "unknown", REASON_REFERENCE_LIFECYCLE_UNOBSERVED, evidence
@@ -335,9 +346,80 @@ def _eval_retained(
         return "unknown", REASON_DECLARED_NOT_VERIFIED, evidence
     if ref_eff != effector_id or (ref_robot and ref_robot != robot_id):
         return "refuted", "held_by_a_different_effector_at_reference_cursor", evidence
-    # Both endpoints are verified and agree, but a release/regrasp between them is still
-    # indistinguishable from continuous holding. Refuse to certify continuity.
-    return "unknown", REASON_INTERVAL_CONTINUITY_UNVERIFIED, evidence
+    if not ref_robot:
+        return "unknown", REASON_ROBOT_IDENTITY_MISSING, evidence
+    # Walk the pinned history. Every edge must be a newly measured contact and
+    # co-motion pair. Repeated lifecycle records and observations spanning a
+    # missing revision cannot supply a link.
+    gap = None
+    missing_measurement = "interior_contact_observation"
+    anchor = _as_mapping(ref_metrics.get("attachment_evidence"))
+    anchor_times = anchor.get("exposure_interval_ns")
+    anchor_fresh = (anchor.get("after_cursor") == since.to_dict()
+                    and isinstance(anchor_times, (list, tuple)) and len(anchor_times) == 2
+                    and all(type(t) is int for t in anchor_times) and anchor_times[1] > anchor_times[0])
+    previous_time = anchor_times[1] if anchor_fresh else None
+    previous_period = anchor_times[1] - anchor_times[0] if anchor_fresh else None
+    first_time = None
+    max_gap_ns = 0
+    clock = anchor.get("clock_id") if anchor_fresh else None
+    for rev in range(since.revision + 1, ev.cursor.revision + 1):
+        cur = SceneCursor(since.scene_id, since.epoch, rev)
+        if cur == ev.cursor:
+            lc = ev.lifecycle(entity_id)
+        else:
+            try:
+                data = rt.get_entity_lifecycles(entity_id=entity_id, states=None, cursor=cur)
+            except RevisionConflict:
+                return "unknown", REASON_TEMPORAL_UNAVAILABLE, {**evidence, "missing_cursor": cur.to_dict()}
+            lc = _as_mapping(data.get("lifecycle"))
+
+        metrics = _as_mapping(lc.get("metrics"))
+        if _observed_separation(lc, robot_id, effector_id, cur):
+            return "refuted", "observed_separation_in_interval", {**evidence, "separation_cursor": cur.to_dict()}
+        sample = _as_mapping(metrics.get("attachment_evidence"))
+        times = sample.get("exposure_interval_ns")
+        previous = SceneCursor(cur.scene_id, cur.epoch, rev - 1)
+        measured = (
+            lc.get("attachment_verified") is True and lc.get("state") in _HELD_STATES
+            and sample.get("robot_id") == robot_id and sample.get("effector_id") == effector_id
+            and sample.get("entity_id") == entity_id
+            and sample.get("distinguished_from_pushing_by") == "remeasured_contact_and_relative_pose"
+            and sample.get("before_cursor") == previous.to_dict()
+            and sample.get("after_cursor") == cur.to_dict() and sample.get("clock_id")
+            and isinstance(times, (list, tuple)) and len(times) == 2
+            and all(type(t) is int for t in times) and times[0] < times[1]
+        )
+        if not measured:
+            if gap is None:
+                gap = cur.to_dict()
+                missing_measurement = "synchronized_target_contact_and_relative_pose"
+            continue
+        period = times[1] - times[0]
+        if previous_time is not None and (
+            previous_time != times[0] or clock != sample["clock_id"]
+            or max(previous_period, period) >= 2 * min(previous_period, period)
+        ):
+            # A discontinuity of at least a full local sample interval may hide
+            # a dropped exposure. Do not bridge it on co-motion endpoints alone.
+            if gap is None:
+                gap = cur.to_dict()
+                missing_measurement = "uninterrupted_sensor_sampling"
+        if first_time is None:
+            first_time = times[0]
+        max_gap_ns = max(max_gap_ns, period)
+        previous_time, previous_period, clock = times[1], period, sample["clock_id"]
+    if now_status != "supported":
+        return now_status, now_reason, {**now_ev, "unverified_cursor": gap or ev.cursor.to_dict()}
+    if gap or ev.cursor.revision - since.revision < 2:
+        return "unknown", REASON_INTERVAL_CONTINUITY_UNVERIFIED, {
+            **evidence, "unverified_cursor": gap or ev.cursor.to_dict(), "missing_evidence": missing_measurement,
+        }
+    return "supported", "measured_contact_and_comotion_through_interval", {
+        **evidence, "through": ev.cursor.to_dict(), "clock_id": clock,
+        "measured_intervals": ev.cursor.revision - since.revision,
+        "exposure_interval_ns": [first_time, previous_time], "max_sample_gap_ns": max_gap_ns,
+    }
 
 
 # ----------------------------------------------------------------------------------
@@ -510,6 +592,11 @@ def evaluate_claim(rt: Any, claim: Any, cursor: SceneCursor) -> ClaimReceipt:
             scope=_scope_for("Retained", {"effector": eff.to_dict(), "entity": eid, "since": claim.since.to_dict()}, None, None, "continuous holding since the reference cursor"),
             status=status,
             claim={"predicate": "Retained", "effector": eff.to_dict(), "entity": eid, "since": claim.since.to_dict()},
+            reobservation_hint={
+                "cursor": evidence.get("unverified_cursor", evidence.get("missing_cursor", claim.since.to_dict())),
+                "missing_evidence": evidence.get("missing_evidence", reason),
+                "reason": "Inspect the recorded contact and target observations at this cursor, or start a new measured interval.",
+            } if status == "unknown" else None,
             reason=reason,
             evidence=(evidence,) if evidence else (),
         )

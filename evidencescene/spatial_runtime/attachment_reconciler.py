@@ -188,6 +188,7 @@ def _measure_patch_comotion(
     before_ns: int,
     after_ns: int,
     seen_observation_ids: set[str] | frozenset[str] = frozenset(),
+    *, tracking_contact: bool = False,
 ) -> tuple[str, str, dict[str, Any]]:
     """Measure rigid RGB-D surface patch co-motion across two synchronized ordered exposures."""
     import cv2
@@ -209,7 +210,7 @@ def _measure_patch_comotion(
             isinstance(seed, Mapping)
             and seed.get("cursor") == before_snap.cursor.to_dict()
             and not (before_st.metrics or {}).get("label_ambiguity")
-            and before_st.visibility == "verified"
+            and before_st.visibility in ("verified", "partial")
         ):
             cam_id = str(seed.get("camera_id") or "")
             uv = seed.get("pixel_uv")
@@ -290,6 +291,8 @@ def _measure_patch_comotion(
         "comotion_residual_m": round(res_m, 5),
     }
     if exp_m <= 3.0 * _DEPTH_TOL_M:
+        if tracking_contact and res_m <= _DEPTH_TOL_M:
+            return "yes", "bound_surface_stable_relative_to_pads", meta
         return "unknown", "reference_motion_below_resolution", meta
     if res_m <= _DEPTH_TOL_M:
         return "yes", "bound_surface_comotion_observed", meta
@@ -309,6 +312,7 @@ def _measure_volumetric_comotion(
     before_ns: int,
     after_ns: int,
     seen_observation_ids: set[str] | frozenset[str] = frozenset(),
+    *, tracking_contact: bool = False,
 ) -> tuple[str, str, dict[str, Any]]:
     """Verify rigid 3D multi-view entity co-motion for smooth/low-texture verified entities."""
     if (
@@ -376,6 +380,8 @@ def _measure_volumetric_comotion(
         "direction_cos": round(cos_dir, 4),
     }
     if exp_m < 0.024:
+        if tracking_contact and res_m <= _DEPTH_TOL_M:
+            return "yes", "observed_entity_stable_relative_to_pads", meta
         return "unknown", "reference_motion_below_resolution", meta
     if act_m < 0.012 or res_m >= max(0.032, 0.55 * exp_m) or cos_dir < 0.50:
         return "no", "volumetric_surface_diverged_from_effector", meta
@@ -479,6 +485,9 @@ def reconcile_observed_attachments(
             ) if eff_spec is not None else None
             max_jaw_f = float(max_jaw) if isinstance(max_jaw, (int, float)) and not isinstance(max_jaw, bool) and float(max_jaw) > 1e-4 else None
             cur_held = held_by_pair.get((rid, eff_id)) or rs_held
+            prior = cur_head.entity_lifecycles.get(cur_held) if cur_held is not None else None
+            measured_binding = (prior is not None and prior.attachment_verified
+                                and prior.effector_id == eff_id and prior.metrics.get("robot_id") == rid)
 
             # Find most recent synchronized prior record in same epoch where effector moved meaningfully.
             chosen_before: tuple[SpatialSnapshot, Mapping[str, Any], int, np.ndarray, float | None] | None = None
@@ -498,6 +507,8 @@ def reconcile_observed_attachments(
             # --- Case 1: Already held -> check release / open-jaw / slip invalidation ---
             if cur_held is not None:
                 st_a = after_states.get(cur_held)
+                separated = False
+                diverged = False
                 invalidate = False
                 inv_reason = ""
                 prev_head_eff = ((cur_head.robot_states.get(rid) or {}).get("effectors") or {}).get(eff_id)
@@ -527,6 +538,7 @@ def reconcile_observed_attachments(
                         if st_a is not None
                         else float("inf")
                     )
+                    separated = st_a is not None and st_a.visibility == "verified" and sdf_a > 0.030
                     if st_a is None or jaw_opened or sdf_a > 0.030:
                         invalidate = True
                         inv_reason = (
@@ -534,14 +546,15 @@ def reconcile_observed_attachments(
                             if jaw_opened
                             else "attachment_invalidated_open_jaw_separation"
                         )
-                if not invalidate and chosen_before is not None:
+                if chosen_before is not None:
                     b_snap, b_views, b_ns, T_b, _ = chosen_before
                     p_dec, p_rsn, _ = _measure_patch_comotion(
                         b_snap, b_views, after_views, cur_held, T_b, T_after, clock_id, b_ns, obs_ns, seen_observation_ids
                     )
                     if p_dec == "no":
                         invalidate = True
-                        inv_reason = f"attachment_invalidated_slip:{p_rsn}"
+                        diverged = True
+                        inv_reason = inv_reason or f"attachment_invalidated_slip:{p_rsn}"
                     elif p_dec != "yes":
                         v_dec, v_rsn, _ = _measure_volumetric_comotion(
                             b_snap.entity_states_3d.get(cur_held),
@@ -557,7 +570,8 @@ def reconcile_observed_attachments(
                         )
                         if v_dec == "no":
                             invalidate = True
-                            inv_reason = f"attachment_invalidated_slip:{v_rsn}"
+                            diverged = True
+                            inv_reason = inv_reason or f"attachment_invalidated_slip:{v_rsn}"
                 if invalidate:
                     base_rs = rs_updates.get(rid) or copy.deepcopy(dict(raw_rs))
                     eff_m = copy.deepcopy(dict(base_rs.get("effectors") or {}))
@@ -576,12 +590,21 @@ def reconcile_observed_attachments(
                         observing_camera_id=(st_a.observing_camera_ids[0] if (st_a is not None and st_a.observing_camera_ids) else None),
                         effector_id=None,
                         reason=inv_reason,
+                        separation_verified=measured_binding and separated and diverged,
                         metrics={"invalidated_effector_id": eff_id, "invalidated_robot_id": rid},
                     )
                     held_entities_set.discard(cur_held)
-                continue
+                    continue
+                # Renew a measured attachment through the same bilateral contact and
+                # co-motion checks as acquisition. A carried binding alone proves no interval.
+                if measured_binding:
+                    latest, views, ns = prior_records[0]
+                    if latest.cursor == cur_head.cursor:
+                        T_last, jaw_last, _ = _synchronized_effector_pose(latest.robot_states, rid, eff_id, clock_id, ns)
+                        if T_last is not None:
+                            chosen_before = (latest, views, ns, T_last, jaw_last)
 
-            # --- Case 2: Currently unheld -> evidence-gated attachment confirmation ---
+            # Establish or renew calibrated attachment evidence.
             if chosen_before is None:
                 continue
             # Require registered EffectorSpec WITH calibrated opposing jaw-pad geometry AND synchronized
@@ -627,7 +650,7 @@ def reconcile_observed_attachments(
 
             passing: list[tuple[str, ObjectState3D, dict[str, Any]]] = []
             for cand_eid in sorted(after_states.keys()):
-                if cand_eid in held_entities_set:
+                if cand_eid in held_entities_set and cand_eid != cur_held:
                     continue
                 lc_a = after_lifecycles.get(cand_eid)
                 if (
@@ -692,6 +715,20 @@ def reconcile_observed_attachments(
                             preclosure_candidates=pre_cands_eid,
                             current_exposed_pts_w=pts_b,
                         )
+                tracking_contact = False
+                if measured_binding and cur_held == cand_eid and b_snap.cursor == cur_head.cursor:
+                    # Reuse the established identity at the adjoining exposure.
+                    # Both loads, both pad corridors and co-motion are remeasured below.
+                    prior_evidence = prior.metrics.get("attachment_evidence", {})
+                    prior_pad = prior_evidence.get("bilateral_pad_contact_after", {})
+                    if (prior_evidence.get("after_cursor") == b_snap.cursor.to_dict()
+                            and prior_evidence.get("clock_id") == clock_id
+                            and prior_evidence.get("exposure_interval_ns", ())[-1:] == (b_ns,)
+                            and abs(jaw_after - jaw_b) <= 0.002
+                            and prior_pad.get("ok")):
+                        tracking_contact = True
+                        if prior_pad.get("preclosure_attribution", {}).get("ok"):
+                            pre_attr_b = dict(prior_pad["preclosure_attribution"])
                 pad_b = verify_bilateral_pad_contact(
                     T_eff=T_b,
                     jaw_width_m=float(jaw_b),
@@ -723,7 +760,8 @@ def reconcile_observed_attachments(
 
                 # Independent rigid co-motion check (RGB-D patch first; smooth-surface verified 3D only on texture-unknown).
                 com_dec, com_rsn, com_meta = _measure_patch_comotion(
-                    b_snap, b_views, after_views, cand_eid, T_b, T_after, clock_id, b_ns, obs_ns, seen_observation_ids
+                    b_snap, b_views, after_views, cand_eid, T_b, T_after, clock_id, b_ns, obs_ns, seen_observation_ids,
+                    tracking_contact=tracking_contact,
                 )
                 if com_dec == "no":
                     continue
@@ -735,7 +773,8 @@ def reconcile_observed_attachments(
                         "surface_patch_missing_or_not_unique",
                     ):
                         com_dec, com_rsn, com_meta = _measure_volumetric_comotion(
-                            st_b, st_a, b_views, after_views, T_b, T_after, clock_id, b_ns, obs_ns, seen_observation_ids
+                            st_b, st_a, b_views, after_views, T_b, T_after, clock_id, b_ns, obs_ns, seen_observation_ids,
+                            tracking_contact=tracking_contact,
                         )
                     if com_dec != "yes":
                         continue
@@ -747,7 +786,9 @@ def reconcile_observed_attachments(
                 v_norm = float(np.linalg.norm(v_to_obj))
                 push_cos = float(np.dot(v_to_obj, delta_eff) / max(v_norm * delta_norm, 1e-9)) if (v_norm > 1e-4 and delta_norm > 1e-4) else 0.0
                 distinguished_by: str | None = None
-                if float(delta_eff[2]) >= 0.012 and float(c_a[2] - c_b[2]) >= 0.010:
+                if tracking_contact:
+                    distinguished_by = "remeasured_contact_and_relative_pose"
+                elif float(delta_eff[2]) >= 0.012 and float(c_a[2] - c_b[2]) >= 0.010:
                     distinguished_by = "gravity_opposing_lift_comotion"
                 elif delta_norm > 1e-4 and v_norm > 1e-4 and push_cos <= -0.25:
                     distinguished_by = "pulling_or_retracting_comotion"
@@ -765,6 +806,7 @@ def reconcile_observed_attachments(
                             "effector_id": eff_id,
                             "robot_id": rid,
                             "exposure_interval_ns": [int(b_ns), int(obs_ns)],
+                            "clock_id": clock_id,
                             "before_cursor": b_snap.cursor.to_dict(),
                             "after_cursor": next_cursor.to_dict(),
                             "distinguished_from_pushing_by": distinguished_by,
@@ -779,6 +821,8 @@ def reconcile_observed_attachments(
             if len(passing) != 1:
                 continue
             win_eid, win_st, att_ev = passing[0]
+            if cur_held is not None and win_eid != cur_held:
+                continue
             base_rs = rs_updates.get(rid) or copy.deepcopy(dict(raw_rs))
             eff_m = copy.deepcopy(dict(base_rs.get("effectors") or {}))
             if eff_id in eff_m and isinstance(eff_m[eff_id], Mapping):

@@ -755,6 +755,7 @@ class EntityLifecycleRecord:
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
 
     attachment_verified: bool = False
+    separation_verified: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.entity_id, str) or not self.entity_id.strip():
@@ -793,6 +794,7 @@ class EntityLifecycleRecord:
             "observing_camera_id": self.observing_camera_id,
             "effector_id": self.effector_id,
             "attachment_verified": self.attachment_verified,
+            **({"separation_verified": True} if self.separation_verified else {}),
             "reason": self.reason,
             "metrics": _deep_unfreeze_meta(self.metrics),
         }
