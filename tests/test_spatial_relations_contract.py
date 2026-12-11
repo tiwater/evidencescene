@@ -923,7 +923,7 @@ def test_two_cursor_retention_requires_observed_motion_of_bound_patch(explicit_b
 
 def test_rgbd_feature_motion_requires_independent_exposures_and_owned_surfaces():
     from types import SimpleNamespace
-    from evidencescene.spatial_relations.patch_correspondence import observed_feature_comotion
+    from evidencescene.spatial_relations.patch_correspondence import measured_surface_mask, observed_feature_comotion, owned_surface
     from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys
 
     texture = np.random.default_rng(74).integers(0, 255, (64, 64, 3), dtype=np.uint8)
@@ -957,6 +957,14 @@ def test_rgbd_feature_motion_requires_independent_exposures_and_owned_surfaces()
     runtime = SimpleNamespace(resolve_clearance_field_for_cursor=lambda cur: (field, cur))
     def measure():
         return observed_feature_comotion(runtime, a, b, "part", "bot", "arm", .005, 4)
+    surface = owned_surface(runtime, b, "part")
+    observed = b.views["fixed"]
+    recovered = measured_surface_mask(observed, surface, .005)
+    np.testing.assert_array_equal(recovered, observed.observed_entity_masks["part"])
+    occluding_depth = observed.depth_m.copy()
+    occluding_depth[30:40, 50:60] -= .025
+    hidden = measured_surface_mask(replace(observed, depth_m=occluding_depth), surface, .005)
+    assert not hidden[30:40, 50:60].any()
     assert measure()["comoving_surface_points"] >= 3
     eff = b.snapshot.robot_states["bot"]["effectors"]["arm"]
     eff["pose_timestamp_ns"] = 1

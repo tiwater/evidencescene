@@ -8,7 +8,7 @@ from scipy.spatial import cKDTree
 from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys
 
 
-def _owned_surface(runtime, record, entity_id):
+def owned_surface(runtime, record, entity_id):
     field, version = runtime.resolve_clearance_field_for_cursor(record.cursor)
     if field is None or version is None:
         return None
@@ -24,6 +24,20 @@ def _owned_surface(runtime, record, entity_id):
     if not exclusive.any():
         return None
     return cKDTree(points[exclusive]), foreign_keys, field.voxel_size_m
+
+
+def measured_surface_mask(view, surface, tolerance):
+    """Locate current depth samples on the pinned target surface, retaining other owners."""
+    tree, foreign_keys, voxel_size = surface
+    world = view.depth_to_world()
+    mask = view.effective_valid_mask() & np.all((world >= tree.mins - tolerance)
+                                                & (world <= tree.maxes + tolerance), axis=2)
+    idx = np.nonzero(mask)
+    points = world[idx]
+    keys = _pack_voxel_keys(np.floor(points / voxel_size))
+    mask[idx] = ((tree.query(points, distance_upper_bound=tolerance)[0] <= tolerance)
+                 & ~np.isin(keys, foreign_keys))
+    return mask
 
 
 def _ratio_matches(first, second):
@@ -76,7 +90,7 @@ def observed_feature_comotion(runtime, before, after, entity_id, robot_id, effec
                 or not np.isclose(np.linalg.det(pose[:3, :3]), 1, atol=1e-3)):
             return None
         transforms.append(pose)
-    trees = [_owned_surface(runtime, r, entity_id) for r in records]
+    trees = [owned_surface(runtime, r, entity_id) for r in records]
     if any(tree is None for tree in trees):
         return None
     detector = cv2.SIFT_create(contrastThreshold=0.015)

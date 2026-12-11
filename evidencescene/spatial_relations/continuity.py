@@ -611,16 +611,28 @@ class ContinuityMixin:
         # A single seed can lie on a depth edge or disappear behind a finger.
         # Recover independently identifiable patches inside an observed instance mask.
         # Use either exposure as the source, always evaluate motion in time order.
+        from evidencescene.spatial_relations.patch_correspondence import measured_surface_mask, owned_surface
         evidence = {}
-        radius = self.patch_radius
-        side = 2 * radius + 1
-        kernel = np.ones((side, side), np.uint8)
         for record in (before, after):
+            state = record.snapshot.entity_states_3d.get(entity_id)
+            surface = None
+            if (self._runtime is not None and state is not None and state.visibility == "verified"
+                    and not state.is_residual and not state.metrics.get("label_ambiguity")):
+                surface = owned_surface(self._runtime, record, entity_id)
             for camera_id, view in record.views.items():
                 mask = (view.observed_entity_masks or {}).get(entity_id)
                 other = (after if record is before else before).views.get(camera_id)
-                if mask is None or not view.has_rgb or other is None or view.observation_id == other.observation_id:
+                if not view.has_rgb or other is None or view.observation_id == other.observation_id:
                     continue
+                radius = self.patch_radius
+                if mask is None:
+                    if surface is None:
+                        continue
+                    # Small visible pieces can outlive a full-frame instance mask.
+                    mask = measured_surface_mask(view, surface, self.depth_tolerance_m)
+                    radius = max(1, self.patch_radius // 2)
+                side = 2 * radius + 1
+                kernel = np.ones((side, side), np.uint8)
                 valid = (mask & view.effective_valid_mask()).astype(np.uint8)
                 interior = cv2.erode(valid, kernel, borderType=cv2.BORDER_CONSTANT, borderValue=0)
                 depth = view.depth_m
