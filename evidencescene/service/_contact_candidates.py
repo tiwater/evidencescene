@@ -296,7 +296,9 @@ def _contact_observation_hint(
         if ranked:
             _, _, role, camera_id, viewpoint = ranked[0]
             alternatives = tuple(
-                AlternativeViewpoint(camera_id=c[3], camera_role=c[2], viewpoint_xyz_m=c[4], reposition_distance_m=c[0])
+                AlternativeViewpoint(camera_id=c[3], camera_role=c[2], viewpoint_xyz_m=c[4], reposition_distance_m=c[0],
+                                     look_at_xyz_m=tuple(float(v) for v in np.asarray(focus, dtype=np.float64).reshape(3)),
+                                     frame="world")
                 for c in ranked[1:5]
             )
             advice += (" EvidenceScene does not certify reachability or IK; choose among the alternatives you can "

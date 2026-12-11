@@ -37,14 +37,18 @@ class SupportingObservation:
 class AlternativeViewpoint:
     """One ranked alternative to a hint's primary recommendation.
 
-    Ranked by ``reposition_distance_m``. EvidenceScene never certifies that a viewpoint is
-    reachable or IK-feasible; the driver chooses among the alternatives it can actually reach.
+    Ranked by ``reposition_distance_m``. ``viewpoint_xyz_m`` and ``look_at_xyz_m`` are both in
+    ``frame`` (world by default), so a driver can turn the pair into a pose or an ROI request.
+    EvidenceScene never certifies that a viewpoint is reachable or IK-feasible; the driver
+    chooses among the alternatives it can actually reach.
     """
 
     camera_id: str | None
     camera_role: str | None
     viewpoint_xyz_m: tuple[float, float, float]
     reposition_distance_m: float
+    look_at_xyz_m: tuple[float, float, float] | None = None
+    frame: str = "world"
 
 
 @dataclass(frozen=True)
@@ -52,7 +56,10 @@ class ReobservationHint:
     """Read-only observation suggestion; never triggers robot actuation.
 
     ``recommended_*`` carries the primary suggestion and ``alternatives`` the remaining ranked
-    candidates, so a driver that cannot reach the primary one is not left without recourse.
+    candidates, so a driver that cannot reach the primary one is not left without recourse. No
+    candidate at all is the explicit pair ``recommended_viewpoint_xyz_m is None`` and
+    ``alternatives == ()``; ``reason`` then says what is missing. The hint belongs to the
+    verdict's cursor, so a driver that has advanced the scene must re-query rather than reuse it.
     """
 
     missing_evidence: tuple[str, ...]

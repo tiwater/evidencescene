@@ -3301,7 +3301,7 @@ def test_handle_reobservation_discloses_simultaneous_views_and_preserves_the_sol
     """es-7sd: one camera must not be cycled between mutually incompatible pad faces."""
     from types import SimpleNamespace
 
-    from evidencescene.affordance.grasp_6dof import _handle_contact_reobservation
+    from evidencescene.affordance.handle_reobservation import _handle_contact_reobservation
 
     handle = SimpleNamespace(handle_center_xyz_m=(0.50, 0.0, 0.30), handle_direction_xy=(1.0, 0.0),
                              handle_width_m=0.030)
@@ -3344,7 +3344,7 @@ def test_handle_reobservation_refuses_a_viewpoint_when_the_pad_space_is_occupied
     """After a grasp the pads fill the outward space, so no view can witness that contact face."""
     from types import SimpleNamespace
 
-    from evidencescene.affordance.grasp_6dof import _handle_contact_reobservation
+    from evidencescene.affordance.handle_reobservation import _handle_contact_reobservation
 
     handle = SimpleNamespace(handle_center_xyz_m=(0.50, 0.0, 0.30), handle_direction_xy=(1.0, 0.0),
                              handle_width_m=0.030)
