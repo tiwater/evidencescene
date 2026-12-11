@@ -638,6 +638,42 @@ def _summarize_branch(
     }
 
 
+def _straight_pure_translation_endpoints(
+    wps: Sequence[np.ndarray],
+) -> tuple[np.ndarray | None, np.ndarray | None, str | None]:
+    """Return ``(T0, T1, violated_constraint)`` for a path the enclosure proof can cover.
+
+    The closed-loop proof reasons about one straight, constant-orientation translation from
+    ``T0`` to ``T1``. Redundant samples on that same segment visit the same poses, so they
+    must not change the evidence. A kink, a changed orientation, a reversal, a degenerate
+    path or a single pose needs its own proof and is reported as an unsupported path rather
+    than as missing effector context. A two-waypoint path is returned unchanged.
+    """
+    if len(wps) < 2:
+        return None, None, "insufficient_waypoints"
+    T0 = np.asarray(wps[0], dtype=np.float64)
+    T1 = np.asarray(wps[-1], dtype=np.float64)
+    if len(wps) == 2:
+        return T0, T1, None
+    if not all(np.allclose(np.asarray(T, dtype=np.float64)[:3, :3], T0[:3, :3], atol=1e-6, rtol=0.0) for T in wps):
+        return None, None, "orientation_changed_along_path"
+    span = T1[:3, 3] - T0[:3, 3]
+    length = float(np.linalg.norm(span))
+    if length <= 1e-9:
+        return None, None, "degenerate_zero_length_path"
+    direction = span / length
+    tolerance = max(1e-6, 1e-6 * length)
+    previous_along = 0.0
+    for T in wps[1:-1]:
+        offset = np.asarray(T, dtype=np.float64)[:3, 3] - T0[:3, 3]
+        along = float(offset @ direction)
+        lateral = float(np.linalg.norm(offset - along * direction))
+        if lateral > tolerance or along < previous_along - tolerance or along > length + tolerance:
+            return None, None, "waypoint_off_the_straight_segment"
+        previous_along = max(previous_along, along)
+    return T0, T1, None
+
+
 def evaluate_dual_hypothesis_probe(
     *,
     proposed_payload_entity_id: str,
@@ -1029,32 +1065,38 @@ def evaluate_dual_hypothesis_probe(
     # Optional calibrated closed-loop mechanical enclosure proof (probe-specific hypothesis narrowing ONLY;
     # NEVER commits held_by_effector and NEVER excludes non-target / residual occupancy!).
     enclosure_res: dict[str, Any] = {"proven": False, "reason": "no_effector_context"}
-    if probe_effector_context is not None and len(wps) == 2:
-        dense_t = (entity_surface_pts or {}).get(prop_eid)
-        if dense_t is not None and len(dense_t) > 0:
-            arr_d = np.asarray(dense_t, dtype=np.float64).reshape(-1, 3)
-            # Use STRICTLY current-tick live measured surface points restricted to uncontested
-            # target-owned voxel keys (never leak stale occluded prior-frame target_occ_xyz into
-            # live pad contact / loop verification!).
-            inv_v_e = 1.0 / float(voxel_size_m)
-            d_keys = _pack_voxel_keys(np.floor(arr_d * inv_v_e).astype(np.int32))
-            encl_target_pts = arr_d[np.isin(d_keys, target_keys, assume_unique=True)]
+    if probe_effector_context is not None:
+        enc_T0, enc_T1, violated = _straight_pure_translation_endpoints(wps)
+        if violated is not None:
+            # Distinguish an unsupported path from genuinely missing effector context.
+            enclosure_res = {"proven": False, "reason": "enclosure_path_unsupported",
+                             "violated_path_constraint": violated}
         else:
-            encl_target_pts = target_occ_xyz
-        enclosure_res = evaluate_closed_loop_enclosure(
-            T0=wps[0],
-            T1=wps[1],
-            eff_spec=probe_effector_context.get("effector_spec"),
-            eff_state_obs=probe_effector_context.get("effector_state"),
-            target_occ_xyz=encl_target_pts,
-            other_occ_xyz=other_occ_xyz,
-            active_views=active_views,
-            voxel_size_m=voxel_size_m,
-            max_skew_ns=int(probe_effector_context.get("max_skew_ns", 100_000_000)),
-            ray_free_margin_m=ray_free_margin_m,
-            robot_link_capsules_world=active_robot_caps,
-            preclosure_candidates=probe_effector_context.get("preclosure_candidates") or (),
-        )
+            dense_t = (entity_surface_pts or {}).get(prop_eid)
+            if dense_t is not None and len(dense_t) > 0:
+                arr_d = np.asarray(dense_t, dtype=np.float64).reshape(-1, 3)
+                # Use STRICTLY current-tick live measured surface points restricted to uncontested
+                # target-owned voxel keys (never leak stale occluded prior-frame target_occ_xyz into
+                # live pad contact / loop verification!).
+                inv_v_e = 1.0 / float(voxel_size_m)
+                d_keys = _pack_voxel_keys(np.floor(arr_d * inv_v_e).astype(np.int32))
+                encl_target_pts = arr_d[np.isin(d_keys, target_keys, assume_unique=True)]
+            else:
+                encl_target_pts = target_occ_xyz
+            enclosure_res = evaluate_closed_loop_enclosure(
+                T0=enc_T0,
+                T1=enc_T1,
+                eff_spec=probe_effector_context.get("effector_spec"),
+                eff_state_obs=probe_effector_context.get("effector_state"),
+                target_occ_xyz=encl_target_pts,
+                other_occ_xyz=other_occ_xyz,
+                active_views=active_views,
+                voxel_size_m=voxel_size_m,
+                max_skew_ns=int(probe_effector_context.get("max_skew_ns", 100_000_000)),
+                ray_free_margin_m=ray_free_margin_m,
+                robot_link_capsules_world=active_robot_caps,
+                preclosure_candidates=probe_effector_context.get("preclosure_candidates") or (),
+            )
     enclosure_narrowed = bool(
         enclosure_res.get("proven")
         and branch_a["decision"] == "blocked"

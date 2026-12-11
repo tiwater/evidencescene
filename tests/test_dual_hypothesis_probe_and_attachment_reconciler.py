@@ -2366,7 +2366,7 @@ def test_15_closed_loop_enclosure_proof_positive_and_negative_controls() -> None
         robot_spec: RobotSpec,
         boxes: list[dict[str, Any]],
         target_part_ids: tuple[str, ...],
-        waypoints: tuple[np.ndarray, np.ndarray],
+        waypoints: tuple[np.ndarray, ...],
         stale_jaw: bool = False,
     ):
         svc, cli, sc = _open_scene(scene_name, robot=robot_spec)
@@ -2546,6 +2546,37 @@ def test_15_closed_loop_enclosure_proof_positive_and_negative_controls() -> None
     assert dhp_g["closed_loop_enclosure"]["proven"] is False, dhp_g
     assert dhp_g["closed_loop_enclosure"]["reason"] == "slippable_along_probe_direction", dhp_g
     assert dhp_g["stationary_branch_narrowed_by_enclosure"] is False, dhp_g
+
+    # 15h: A redundant collinear midpoint on the identical straight lift must keep the same proof!
+    T_mid = _handle_grasp_pose(p0 + np.array([0.0, 0.0, 0.0225]))
+    v_collinear, _ = _run_enclosure_case(
+        "encl_15h_collinear_midpoint",
+        robot_spec=cal_spec,
+        boxes=_d_handle_boxes(include_top_strut=True),
+        target_part_ids=("body", "handle_bar", "top_strut", "bottom_strut"),
+        waypoints=(T0, T_mid, T_lift),
+    )
+    dhp_h = v_collinear.metrics["dual_hypothesis_probe"]
+    assert dhp_h["closed_loop_enclosure"]["proven"] is True, dhp_h
+    assert dhp_h["closed_loop_enclosure"]["mode"] == "closed_loop_strut_interlock", dhp_h
+    assert dhp_h["stationary_branch_narrowed_by_enclosure"] is True, dhp_h
+    assert v_collinear.status == "clear", v_collinear.to_dict()
+
+    # 15i: A genuinely kinked path needs its own evidence and must name the blocking path constraint.
+    T_kink = _handle_grasp_pose(p0 + np.array([0.0, 0.020, 0.0225]))
+    v_kink, _ = _run_enclosure_case(
+        "encl_15i_kinked_path",
+        robot_spec=cal_spec,
+        boxes=_d_handle_boxes(include_top_strut=True),
+        target_part_ids=("body", "handle_bar", "top_strut", "bottom_strut"),
+        waypoints=(T0, T_kink, T_lift),
+    )
+    dhp_i = v_kink.metrics["dual_hypothesis_probe"]
+    assert dhp_i["closed_loop_enclosure"]["proven"] is False, dhp_i
+    assert dhp_i["closed_loop_enclosure"]["reason"] == "enclosure_path_unsupported", dhp_i
+    assert dhp_i["closed_loop_enclosure"]["violated_path_constraint"] == "waypoint_off_the_straight_segment", dhp_i
+    assert dhp_i["stationary_branch_narrowed_by_enclosure"] is False, dhp_i
+    assert v_kink.status != "clear", v_kink.to_dict()
 
 
 def test_16_odd_stride_entity_voxel_ownership_prevents_carried_self_collision_without_dilation() -> None:
