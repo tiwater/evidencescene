@@ -376,6 +376,31 @@ def test_bound_contact_uses_snapshot_relations_and_keeps_independent_occupancy()
                 assert region["excluded_voxel_count"] == count
 
 
+def test_free_aperture_recovers_an_independently_replayable_grasp():
+    from dataclasses import replace
+    from evidencescene import EffectorSpec, GripperSpec, RobotSpec
+
+    _, scene = _open_block_scene()
+    arm = EffectorSpec(
+        max_jaw_width_m=0.08, finger_thickness_m=0.012,
+        tool_capsules_local=({"p0_local_m": (0, 0, 0), "p1_local_m": (0, 0, -0.055), "radius_m": 0.020},),
+        jaw_pad_calibration={"pad_width_y_m": 0.014, "pad_length_z_m": 0.045, "finger_thickness_m": 0.012,
+                             "z_center_local_m": -0.020, "aperture_offset_m": -0.0035},
+    )
+    scene.writer.upsert_robot(RobotSpec(robot_id="bot", effectors={"arm": arm}))
+    params = ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm")
+    narrow = scene.queries.propose_contacts("block", replace(params, gripper_override=GripperSpec(open_jaw_span_m=0.05)))
+    assert narrow.status == "blocked"
+    free = scene.queries.propose_contacts("block", params)
+    assert free.status == "ready"
+    assert free.best_candidate["suggested_open_jaw_width_m"] == arm.max_jaw_width_m
+    for receipt, status, aperture in ((narrow, "blocked", 0.05), (free, "clear", arm.max_jaw_width_m)):
+        bound = ContactCandidateBinding(receipt.best_candidate["candidate_id"], receipt.cursor, "block")
+        replay = scene.queries.check_clearance(bound, robot_id="bot", effector_id="arm", at_cursor=receipt.cursor)
+        assert replay.status == status
+        assert replay.excluded_contact_region["open_jaw_span_m"] == aperture
+
+
 def test_publication_requires_attributed_contact_and_a_clear_bound_sweep():
     from dataclasses import replace
 

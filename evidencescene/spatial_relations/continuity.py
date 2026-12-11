@@ -596,19 +596,66 @@ class ContinuityMixin:
                 bound = self._build_bound_entity_from_views(
                     entity_id, seed["camera_id"], tuple(seed["pixel_uv"]), before.views, before.supporting,
                 )
-        if bound is None or not bound.has_rgb:
-            return "unknown", "bound_rgbd_surface_patch_required", {}
-        template = np.ascontiguousarray(bound.patch_rgb)
+        result = ("unknown", "bound_rgbd_surface_patch_required", {})
+        if bound is not None and bound.has_rgb:
+            result = self._match_surface_motion(before, after, entity_id, robot_id, effector_id,
+                                                bound.camera_id, np.ascontiguousarray(bound.patch_rgb),
+                                                bound.patch_depth_m)
+        if (entity_id in before.snapshot.bound_entities or result[0] != "unknown" or result[1] not in {
+                "bound_rgbd_surface_patch_required", "surface_patch_has_insufficient_texture",
+                "surface_patch_spans_depth_boundary", "surface_patch_missing_or_not_unique",
+                "surface_patch_depth_unobservable", "bound_camera_observation_missing",
+        }):
+            return result
+
+        # A single seed can lie on a depth edge or disappear behind a finger.
+        # Recover independently identifiable patches inside an observed instance mask.
+        # Use either exposure as the source, always evaluate motion in time order.
+        evidence = {}
+        radius = self.patch_radius
+        side = 2 * radius + 1
+        kernel = np.ones((side, side), np.uint8)
+        for record in (before, after):
+            for camera_id, view in record.views.items():
+                mask = (view.observed_entity_masks or {}).get(entity_id)
+                other = (after if record is before else before).views.get(camera_id)
+                if mask is None or not view.has_rgb or other is None or view.observation_id == other.observation_id:
+                    continue
+                valid = (mask & view.effective_valid_mask()).astype(np.uint8)
+                interior = cv2.erode(valid, kernel, borderType=cv2.BORDER_CONSTANT, borderValue=0)
+                depth = view.depth_m
+                span = cv2.dilate(depth, kernel) - cv2.erode(depth, kernel)
+                interior[~(span <= self.depth_tolerance_m)] = 0
+                corners = cv2.goodFeaturesToTrack(cv2.cvtColor(view.rgb, cv2.COLOR_RGB2GRAY),
+                                                  16, 0.01, side // 2 + 2, mask=interior)
+                if corners is None:
+                    continue
+                for u, v in np.rint(corners[:, 0]).astype(int):
+                    region = np.s_[v-radius:v+radius+1, u-radius:u+radius+1]
+                    candidate = self._match_surface_motion(
+                        before, after, entity_id, robot_id, effector_id, camera_id,
+                        np.ascontiguousarray(view.rgb[region]), depth[region], check_masks=True,
+                    )
+                    if candidate[0] in ("yes", "no"):
+                        evidence[candidate[0]] = candidate
+                    if len(evidence) == 2:
+                        return "unknown", "conflicting_surface_motion", {}
+        return evidence.get("yes", result)
+
+    def _match_surface_motion(self, before, after, entity_id, robot_id, effector_id,
+                              camera_id, template, source_depth, *, check_masks=False):
+        import cv2
+
         if template.size == 0 or np.max(np.std(template, axis=(0, 1))) <= self.color_tolerance:
             return "unknown", "surface_patch_has_insufficient_texture", {}
         # A template spanning an object boundary could identify its background instead.
-        if not np.isfinite(bound.patch_depth_m).all() or np.ptp(bound.patch_depth_m) > self.depth_tolerance_m:
+        if not np.isfinite(source_depth).all() or np.ptp(source_depth) > self.depth_tolerance_m:
             return "unknown", "surface_patch_spans_depth_boundary", {}
         points = []
         poses = []
         observations = []
         for record in (before, after):
-            view = record.views.get(bound.camera_id)
+            view = record.views.get(camera_id)
             if view is None or not view.has_rgb:
                 return "unknown", "bound_camera_observation_missing", {}
             state = record.snapshot.entity_states_3d.get(entity_id)
@@ -630,6 +677,9 @@ class ContinuityMixin:
             y, x = map(int, hits[0])
             h, w = template.shape[:2]
             region = np.s_[y:y + h, x:x + w]
+            target_mask = (view.observed_entity_masks or {}).get(entity_id)
+            if check_masks and target_mask is not None and not target_mask[region].all():
+                return "unknown", "surface_patch_outside_observed_target", {}
             depth = view.depth_m[region]
             if not view.effective_valid_mask()[region].all() or np.ptp(depth) > self.depth_tolerance_m:
                 return "unknown", "surface_patch_depth_unobservable", {}
@@ -651,7 +701,7 @@ class ContinuityMixin:
         expected_motion = float(np.median(np.linalg.norm(expected - points[0], axis=1)))
         residual = float(np.max(np.linalg.norm(expected - points[1], axis=1)))
         metrics = {"expected_surface_motion_m": expected_motion, "max_patch_motion_residual_m": residual,
-                   "observation_ids": [o[1] for o in observations], "camera_id": bound.camera_id}
+                   "observation_ids": [o[1] for o in observations], "camera_id": camera_id}
         if expected_motion <= 3 * self.depth_tolerance_m:
             return "unknown", "reference_motion_below_resolution", metrics
         if residual <= self.depth_tolerance_m:
@@ -705,6 +755,7 @@ class ContinuityMixin:
         }.get(mapped, sep.reason)
         metrics = dict(sep.metrics)
         missing = sep.missing_evidence
+        hint = sep.reobservation_hint
         if require_observed_comotion:
             before = self._resolve_record(compare_against_cursor) if compare_against_cursor is not None else None
             if sep.freshness_status == "fresh":
@@ -718,6 +769,21 @@ class ContinuityMixin:
                     mapped, reason = motion, motion_reason
                 if mapped == "unknown":
                     missing = tuple(dict.fromkeys((*missing, reason)))
+                    if hint is None:
+                        # Prefer a camera with a contemporaneous observation of this instance.
+                        eff = (robot.get("effectors") or {}).get(effector_id or reference_id, {})
+                        camera = next((view for view in after.views.values()
+                                       if entity_id in (view.observed_entity_masks or {})
+                                       and view.observation_ns == eff.get("pose_timestamp_ns")
+                                       and view.sensor_clock_id == eff.get("pose_clock_id")), None) if after else None
+                        hint = ReobservationHint(
+                            missing_evidence=missing, target_entity_id=entity_id, region_id=region_id,
+                            recommended_camera_id=camera.camera_id if camera else None,
+                            recommended_camera_role=camera.camera_role if camera else None,
+                            recommended_viewpoint_xyz_m=None, unknown_cause=reason,
+                            reason="Capture a textured, visible part of the target and a synchronized effector pose "
+                                   "before and during motion. Compare nearby distinct exposures from the same camera.",
+                        )
         return SpatialRelationVerdict(
             relation="retained_by_reference",
             decision=mapped,
@@ -731,6 +797,6 @@ class ContinuityMixin:
             reason=reason,
             metrics=metrics,
             missing_evidence=missing,
-            reobservation_hint=sep.reobservation_hint,
+            reobservation_hint=hint,
         )
 

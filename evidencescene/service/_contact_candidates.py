@@ -110,23 +110,36 @@ def register_certified_contact_candidates(
                                                 proposal.measured_contact_span_m + 2 * clearance))
         rec["tool_capsules_local"] = tuple(dict(c) for c in tool_capsules)
         rec["jaw_pad_calibration"] = jaw_pad_calibration.to_payload() if jaw_pad_calibration else None
-        if opening is not None:
-            rec["open_jaw_span_m"] = float(opening)
-        # The same grasp pose can be certified for different jaw geometries.
-        # Bind every scalar used to reconstruct the contact envelope into its id.
-        measurement = ContactPatchMeasurement(np.empty(0, dtype=np.int64), ("target_surface_attribution_missing",))
-        if surface_pts is not None and voxel_keys is not None:
-            measurement = measured_contact_patch(
-                rec, surface_pts, foreign_keys, clearance_field.voxel_size_m, jaw_pad_calibration,
-            )
-        patch = measurement.keys
-        encoded = json.dumps(rec, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        cid = hashlib.sha256(encoded.encode() + patch.astype("<i8").tobytes()).hexdigest()
-        rec["candidate_id"] = cid
-        rec["contact_patch_voxel_keys"] = patch
-        rec["reconstructed_target_voxel_keys"] = voxel_keys
-        rec["reconstructed_target_surface_pts_w"] = surface_pts
-        sweep = check_terminal(rec) if len(patch) else None
+        geometry = rec
+        def evaluate_opening(aperture):
+            record = geometry.copy()
+            if aperture is not None:
+                record["open_jaw_span_m"] = float(aperture)
+            measurement = ContactPatchMeasurement(np.empty(0, dtype=np.int64), ("target_surface_attribution_missing",))
+            if surface_pts is not None and voxel_keys is not None:
+                measurement = measured_contact_patch(
+                    record, surface_pts, foreign_keys, clearance_field.voxel_size_m, jaw_pad_calibration,
+                )
+            encoded = json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            record["candidate_id"] = hashlib.sha256(encoded.encode() + measurement.keys.astype("<i8").tobytes()).hexdigest()
+            record["contact_patch_voxel_keys"] = measurement.keys
+            record["reconstructed_target_voxel_keys"] = voxel_keys
+            record["reconstructed_target_surface_pts_w"] = surface_pts
+            sweep = check_terminal(record) if len(measurement.keys) else None
+            return record, measurement, sweep
+
+        rec, measurement, sweep = evaluate_opening(opening)
+        # Moving the fingers outward can clear their approach margin. It also
+        # changes the closure sweep, so the entire candidate must be rechecked.
+        aperture_limited = measurement.missing == ("jaw_opening_below_contact_span",)
+        if (open_jaw_span_m is None and opening is not None and max_jaw_width_m > opening
+                and (aperture_limited or (sweep and sweep["status"] != "clear"))):
+            wider, wide_measurement, wide_sweep = evaluate_opening(max_jaw_width_m)
+            if wide_sweep and (wide_sweep["status"] == "clear" or
+                               (wide_sweep["status"] == "unknown" and (aperture_limited or sweep["status"] == "blocked"))):
+                rec, measurement, sweep = wider, wide_measurement, wide_sweep
+                opening = max_jaw_width_m
+        patch, cid = measurement.keys, rec["candidate_id"]
         if measurement.missing == ("jaw_opening_below_contact_span",):
             outcome = "jaw_opening_below_contact_span"
         elif not len(patch):

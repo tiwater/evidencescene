@@ -862,7 +862,8 @@ def test_two_cursor_retention_requires_observed_motion_of_bound_patch(explicit_b
     camera = np.diag([1., -1., -1., 1.])
     camera[2, 3] = .65
     K = np.array([[100., 0., 40.], [0., 100., 30.], [0., 0., 1.]])
-    def ingest(tick, target_u, eff_u, *, duplicate=False, mask=False, jaw_only=False, claimed_hold=False, pose_observed=True):
+    second_texture = np.random.default_rng(52).integers(80, 150, (13, 13, 3), dtype=np.uint8)
+    def ingest(tick, target_u, eff_u, *, duplicate=False, mask=False, jaw_only=False, claimed_hold=False, pose_observed=True, second_patch=False):
         depth = np.full((60, 80), .65, dtype=np.float32)
         rgb = np.zeros((60, 80, 3), dtype=np.uint8)
         excluded = np.zeros((60, 80), dtype=bool)
@@ -873,6 +874,10 @@ def test_two_cursor_retention_requires_observed_motion_of_bound_patch(explicit_b
             rgb[26:35, u-4:u+5] = texture
             if mask:
                 excluded[26:35, u-4:u+5] = True
+        if second_patch:
+            # A separate, less contrasted region on the same measured object remains visible.
+            depth[21:40, target_u+8:target_u+23] = .50
+            rgb[24:37, target_u+9:target_u+22] = second_texture
         frame = CalibratedRGBDFrame(camera_id="fixed", rgb_u8=rgb, depth_m=depth,
             intrinsics_3x3=K, world_from_camera_4x4=camera, exclude_mask=excluded,
             observation_id=f"capture-{tick}", observation_ns=tick, sensor_clock_id="rig")
@@ -905,3 +910,12 @@ def test_two_cursor_retention_requires_observed_motion_of_bound_patch(explicit_b
     ]:
         result = scene.queries.verify(query, at_cursor=after, effector_id="tool")
         assert result.status == expected, result.to_dict()
+        if expected == "unknown":
+            assert result.reobservation_hint is not None
+
+    if not explicit_bind:
+        start = ingest(1000, 32, 46, second_patch=True)
+        end = ingest(1100, 40, 54, mask=True, second_patch=True)
+        measured = scene.queries.verify(replace(query, compare_against_cursor=start), at_cursor=end, effector_id="tool")
+        assert measured.status == "yes", (measured.reason, measured.metrics)
+        assert len(set(measured.metrics["observation_ids"])) == 2
