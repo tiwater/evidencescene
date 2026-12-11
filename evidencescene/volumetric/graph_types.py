@@ -24,6 +24,20 @@ ENTITY_VISIBILITY_STATES = frozenset(
     }
 )
 
+OBB_EXTENT_PROVENANCES = frozenset(
+    {
+        "observed_material",
+        "conservative_inferred_space",
+    }
+)
+
+OBB_EXTENT_UNDERDETERMINED = frozenset(
+    {
+        "partial_support",
+        "assumed_plane",
+    }
+)
+
 DELTA_CLASSES = frozenset(
     {
         "stationary",
@@ -565,6 +579,13 @@ class ObjectState3D:
     observing_camera_ids: tuple[str, ...]
     last_verified_cursor: Any | None
     provenance_sources: tuple[str, ...]
+    # What the published OBB extent actually represents. ``observed_material`` means the
+    # box is bounded by measured material; ``conservative_inferred_space`` means it was
+    # extended beyond measured material by an explicit support hypothesis. The observed
+    # HeightDistribution3D is never widened by this marker, so consumers can compare the
+    # two instead of reading a hypothesized floor as measured surface.
+    obb_extent_provenance: str = "observed_material"
+    obb_extent_underdetermined: str | None = None
     metrics: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
     projected_bboxes_by_cam: Mapping[str, tuple[int, int, int, int]] = field(
         default_factory=lambda: MappingProxyType({})
@@ -586,6 +607,21 @@ class ObjectState3D:
             raise ValueError("entity_id must be a non-empty string")
         if self.visibility not in ENTITY_VISIBILITY_STATES:
             raise ValueError(f"Invalid visibility {self.visibility!r}")
+        op = str(self.obb_extent_provenance or "observed_material").strip()
+        if op not in OBB_EXTENT_PROVENANCES:
+            raise ValueError(
+                f"Invalid obb_extent_provenance {op!r}; expected one of {sorted(OBB_EXTENT_PROVENANCES)}"
+            )
+        object.__setattr__(self, "obb_extent_provenance", op)
+        ud = self.obb_extent_underdetermined
+        if ud is not None:
+            ud = str(ud).strip()
+            if ud not in OBB_EXTENT_UNDERDETERMINED:
+                raise ValueError(
+                    f"Invalid obb_extent_underdetermined {ud!r}; expected one of "
+                    f"{sorted(OBB_EXTENT_UNDERDETERMINED)} or None"
+                )
+        object.__setattr__(self, "obb_extent_underdetermined", ud)
         object.__setattr__(self, "metrics", MappingProxyType(dict(self.metrics)))
         object.__setattr__(self, "part_of", tuple(str(p) for p in (self.part_of or ())))
         if self.mask_confidence is not None:
@@ -629,6 +665,8 @@ class ObjectState3D:
             "concept_label": self.concept_label,
             "obb": self.obb.to_dict(),
             "height": self.height.to_dict(),
+            "obb_extent_provenance": self.obb_extent_provenance,
+            "obb_extent_underdetermined": self.obb_extent_underdetermined,
             "surface_ref": (
                 {
                     "owner_id": self.surface_ref.owner_id,

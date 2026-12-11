@@ -21,6 +21,10 @@ from evidencescene.volumetric.clearance_field import (
     mask_points_in_world_capsules,
     normalize_world_capsules,
 )
+from evidencescene.volumetric.graph_types import (
+    OBB_EXTENT_PROVENANCES,
+    OBB_EXTENT_UNDERDETERMINED,
+)
 from evidencescene.volumetric.entity_graph import (
     ANTI_SPLIT_3D_MODES,
     DELTA_CLASSES,
@@ -83,6 +87,8 @@ __all__ = [
     "DynamicEvent4D",
     "DynamicTracker4D",
     "ENTITY_VISIBILITY_STATES",
+    "OBB_EXTENT_PROVENANCES",
+    "OBB_EXTENT_UNDERDETERMINED",
     "EntityMaskHint2D",
     "EntityTrack4D",
     "ExternalVOEstimator",

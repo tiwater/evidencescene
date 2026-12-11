@@ -299,6 +299,8 @@ class RegionOpsMixin:
                     observing_camera_ids=(mh_cid,),
                     last_verified_cursor=next_cur_rgb,
                     provenance_sources=("calibrated_rgb_ray_plane", "merged_region_observation", f"region:{rid}"),
+                    obb_extent_provenance="conservative_inferred_space",
+                    obb_extent_underdetermined="assumed_plane",
                     metrics={
                         "depth_source": "calibrated_rgb_ray_plane",
                         "fabricated_depth": False,

@@ -470,6 +470,57 @@ def test_mandatory_occlusion_honesty_never_false_disappeared() -> None:
         rt.compute_scene_delta(s0["cursor"])
 
 
+def test_es_fph_inferred_support_extent_is_marked_as_conservative() -> None:
+    """A support hypothesis that extends an OBB to a container floor must say so.
+
+    The observed top of the cube is at z=0.075 m while its published OBB is extended down
+    to the bowl floor (z=0.012 m). Downstream consumers must be able to tell the
+    conserved support hypothesis from measured material extent (es-fph).
+    """
+    bowl = {"name": "bowl", "center": (0.0, 0.0, 0.04), "extents": (0.18, 0.18, 0.08),
+            "wall_m": 0.016, "floor_m": 0.012, "color": (210, 210, 220)}
+    cube = {"name": "cube", "center": (0.0, 0.0, 0.065), "extents": (0.05, 0.05, 0.02),
+            "color": (220, 50, 50)}
+    frame, _ = _render_opencv_rgbd(
+        "top", (0.0, -0.02, 0.62), (0.0, 0.0, 0.03),
+        boxes=[cube], hollow_boxes=[bowl],
+    )
+    rt = EvidenceSceneRuntime("world")
+    rt.ingest_frames(
+        [frame],
+        clock_id="sim-clk",
+        observation_ns=100,
+        stride=1,
+        plane_hint=PlaneHint(owner_id="tabletop", normal=(0.0, 0.0, 1.0), offset_m=0.0, rmse_m=0.002),
+        enable_entity_graph=True,
+    )
+    states = rt.snapshot().entity_states_3d
+    assert len(states) == 2, list(states)
+    inner = min(states.values(), key=lambda state: state.obb.xy_area_m2())
+    outer = max(states.values(), key=lambda state: state.obb.xy_area_m2())
+
+    assert outer.entity_id in inner.contained_in
+    assert inner.obb_extent_provenance == "conservative_inferred_space"
+    assert inner.obb_extent_underdetermined == "partial_support"
+    assert any(
+        source.startswith("support_hypothesis:container_floor:")
+        for source in inner.provenance_sources
+    ), inner.provenance_sources
+
+    payload = inner.to_dict()
+    assert payload["obb_extent_provenance"] == "conservative_inferred_space"
+    assert payload["obb_extent_underdetermined"] == "partial_support"
+
+    # The observed height remains the measured top; it is not silently widened to the OBB.
+    assert inner.height.z_min_m == pytest.approx(0.075, abs=1e-6)
+    assert inner.height.z_max_m == pytest.approx(0.075, abs=1e-6)
+    obb_z_min = inner.obb.center_xyz_m[2] - 0.5 * inner.obb.extents_xyz_m[2]
+    assert obb_z_min < inner.height.z_min_m - 0.02
+
+    assert outer.obb_extent_provenance == "observed_material"
+    assert outer.obb_extent_underdetermined is None
+
+
 def test_stacked_support_lifted_and_appeared_deltas() -> None:
     """Verify `placed_on` (stacking), `lifted` (airborne), and `appeared` (new entity) deltas."""
     base = {"name": "base", "center": (0.0, 0.0, 0.03), "extents": (0.12, 0.12, 0.06), "color": (90, 95, 195)}

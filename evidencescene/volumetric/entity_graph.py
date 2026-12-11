@@ -1208,6 +1208,7 @@ def build_volumetric_entity_graph(
 
     # 5a. Containment (`contained_in`) & Object-on-Object Support (`supported_by`)
     seated_obb_overrides: dict[str, OrientedBox3D] = {}
+    seated_obb_provenance: dict[str, tuple[str, str]] = {}
     for i, a_id in enumerate(eids_list):
         a_cand = visible_meta_by_id[a_id]
         a_obb: OrientedBox3D = a_cand["obb"]
@@ -1275,6 +1276,10 @@ def build_volumetric_entity_graph(
                             principal_axis_xyz=a_obb.principal_axis_xyz,
                             up_alignment_cos=a_obb.up_alignment_cos,
                         )
+                        seated_obb_provenance[a_id] = (
+                            "partial_support",
+                            f"support_hypothesis:container_floor:{b_id}",
+                        )
                     relation_edges.append(
                         VolumetricRelationEdge(
                             subject_id=a_id,
@@ -1320,6 +1325,12 @@ def build_volumetric_entity_graph(
 
     for ov_eid, ov_obb in seated_obb_overrides.items():
         visible_meta_by_id[ov_eid]["obb"] = ov_obb
+        provenance = seated_obb_provenance.get(ov_eid)
+        if provenance is not None:
+            underdetermined, source = provenance
+            visible_meta_by_id[ov_eid]["obb_extent_provenance"] = "conservative_inferred_space"
+            visible_meta_by_id[ov_eid]["obb_extent_underdetermined"] = underdetermined
+            visible_meta_by_id[ov_eid]["obb_extent_provenance_source"] = source
 
     # 5b. Grounded static-plane support (`plane:0`, `plane:1`, ...):
     # Under steep/overhead views, a solid grounded object self-occludes its own base at its local support plane;
@@ -1360,6 +1371,11 @@ def build_volumetric_entity_graph(
                     rotation_3x3=a_obb.rotation_3x3,
                     principal_axis_xyz=a_obb.principal_axis_xyz,
                     up_alignment_cos=a_obb.up_alignment_cos,
+                )
+                visible_meta_by_id[a_id]["obb_extent_provenance"] = "conservative_inferred_space"
+                visible_meta_by_id[a_id]["obb_extent_underdetermined"] = "partial_support"
+                visible_meta_by_id[a_id]["obb_extent_provenance_source"] = (
+                    f"support_hypothesis:support_plane:{local_pid}"
                 )
             relation_edges.append(
                 VolumetricRelationEdge(
@@ -1544,6 +1560,10 @@ def build_volumetric_entity_graph(
         if len(pts_surface) > 0:
             pts_surface.setflags(write=False)
             entity_surface_pts[eid] = pts_surface
+        prov_sources = tuple(cand["provenance"])
+        extent_source = str(cand.get("obb_extent_provenance_source") or "").strip()
+        if extent_source and extent_source not in prov_sources:
+            prov_sources = (*prov_sources, extent_source)
         states_3d[eid] = ObjectState3D(
             concept_label=concept_label,
             entity_id=eid,
@@ -1561,7 +1581,9 @@ def build_volumetric_entity_graph(
             visibility=vis_state,
             observing_camera_ids=cand["camera_ids"],
             last_verified_cursor=cursor,
-            provenance_sources=cand["provenance"],
+            provenance_sources=prov_sources,
+            obb_extent_provenance=str(cand.get("obb_extent_provenance", "observed_material")),
+            obb_extent_underdetermined=cand.get("obb_extent_underdetermined"),
             metrics=meta,
             projected_bboxes_by_cam=proj_boxes,
             is_residual=is_res,
@@ -1797,6 +1819,8 @@ def build_volumetric_entity_graph(
                         observing_camera_ids=cur_v.observing_camera_ids,
                         last_verified_cursor=cursor,
                         provenance_sources=alias_prov,
+                        obb_extent_provenance=cur_v.obb_extent_provenance,
+                        obb_extent_underdetermined=cur_v.obb_extent_underdetermined,
                         metrics=alias_meta,
                         projected_bboxes_by_cam=cur_v.projected_bboxes_by_cam,
                         is_residual=pstate.is_residual,
@@ -1854,6 +1878,8 @@ def build_volumetric_entity_graph(
                 observing_camera_ids=(),
                 last_verified_cursor=pstate.last_verified_cursor,
                 provenance_sources=pstate.provenance_sources,
+                obb_extent_provenance=pstate.obb_extent_provenance,
+                obb_extent_underdetermined=pstate.obb_extent_underdetermined,
                 metrics=unk_meta,
                 projected_bboxes_by_cam=MappingProxyType({}),
                 is_residual=pstate.is_residual,
