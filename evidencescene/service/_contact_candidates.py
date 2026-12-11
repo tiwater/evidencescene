@@ -45,6 +45,7 @@ def register_certified_contact_candidates(
     clearance_field: Any | None,
     clearance_field_version: int | None,
     views: Sequence[Any],
+    part_surface_masks: Mapping[str, np.ndarray] | None = None,
 ) -> AffordanceQueryVerdict:
     """Publish the highest-ranked candidates that pass the cursor-bound terminal sweep."""
     if not isinstance(verdict, AffordanceQueryVerdict) or not verdict.proposals:
@@ -66,6 +67,20 @@ def register_certified_contact_candidates(
         non_target = clearance_field.snapshot_non_entity_voxel_xyz(entity_id, clearance_field_version)
         foreign.append(_pack_voxel_keys(np.floor(non_target / clearance_field.voxel_size_m)))
         foreign_keys = np.unique(np.concatenate(foreign))
+    if part_surface_masks and surface_pts is not None and voxel_keys is not None:
+        # Recover full-resolution measurements only within previously attributed
+        # uncontested cells. This cannot grant ownership of a residual or a wall.
+        exclusive = np.setdiff1d(voxel_keys, foreign_keys)
+        clouds = [surface_pts]
+        for view in views:
+            mask = part_surface_masks.get(view.camera_id)
+            if mask is None:
+                continue
+            y, x = np.nonzero(mask & view.effective_valid_mask())
+            points = view.backproject_pixels(y, x)
+            keys = _pack_voxel_keys(np.floor(points / clearance_field.voxel_size_m))
+            clouds.append(points[np.isin(keys, exclusive)])
+        surface_pts = np.concatenate(clouds)
     diagnostic_records = {}
     certified: list[AffordanceProposal] = []
     proposals = list(verdict.proposals)

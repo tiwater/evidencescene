@@ -6,6 +6,7 @@ ordering (``grasp_pipeline -> side_approach -> grasp_6dof -> types``) and module
 
 from __future__ import annotations
 
+from itertools import product
 import math
 from typing import Any, Callable, Mapping, Sequence
 
@@ -347,10 +348,15 @@ def observed_part_proposals(
     robot_capsules,
     metrics,
     note_approach,
+    part_contact_samples=None,
 ):
     from evidencescene.affordance.parts import observed_handle_pad_sides
 
-    masks, association = analyzer.part_observer(record, entity_id, "handle")
+    resolver = getattr(analyzer.part_observer, "resolve", None)
+    if resolver is not None and part_contact_samples is not None:
+        masks, association = resolver(record, entity_id, "handle", parent_surface_masks=part_contact_samples.parent_surface_masks)
+    else:
+        masks, association = analyzer.part_observer(record, entity_id, "handle")
     metrics.update(association)
     if not masks:
         return []
@@ -389,9 +395,17 @@ def observed_part_proposals(
             if len(witnesses) != 2:
                 continue
             contact_pairs += 1
-            for direction in [tangent, -tangent]:
-                pre = tuple(center + 0.1 * direction)
-                target = tuple(center + 0.022 * direction)
+            centers = [center]
+            if part_contact_samples is not None and part_contact_samples.parent_surface_masks:
+                # Place the observed contact at mid-pad or in either half of its
+                # vertical footprint. Each resulting approach is checked independently.
+                offset = np.array([0., 0., part_contact_samples.pad_width_m / 4])
+                centers.extend((center - offset, center + offset))
+            for pad_center, direction in product(centers, (tangent, -tangent)):
+                if pad_center[2] - support_z < min_clearance:
+                    continue
+                pre = tuple(pad_center + 0.1 * direction)
+                target = tuple(pad_center + 0.022 * direction)
                 app = analyzer.evaluator.assess_approach_clearance(
                     pre,
                     target,
@@ -403,7 +417,7 @@ def observed_part_proposals(
                 )
                 attempts.append(
                     dict(
-                        grasp_xyz_m=tuple(center),
+                        grasp_xyz_m=tuple(pad_center),
                         jaw_axis_xyz=tuple(axis),
                         contact_patch_cameras={
                             str(side): cams for side, cams in witnesses.items()
@@ -419,20 +433,20 @@ def observed_part_proposals(
                         affordance_type="grasp_handle",
                         target_part="handle",
                         approach_mode="side_radial",
-                        grasp_xyz_m=tuple(center),
-                        safe_top_reference_xyz_m=tuple(center),
+                        grasp_xyz_m=tuple(pad_center),
+                        safe_top_reference_xyz_m=tuple(pad_center),
                         pregrasp_xyz_m=pre,
                         jaw_yaw_rad=float(yaw),
                         **jaw_aperture_fields(
                             width, width + 0.014, width + 0.014, max_jaw
                         ),
                         clearance_m=app.max_safe_distance_m,
-                        table_clearance_m=float(z - support_z),
+                        table_clearance_m=float(pad_center[2] - support_z),
                         score=0.5,
                         reason="observed_part_opposing_contact_patches",
                         entity_center_xy_m=tuple(geometry.centroid_xyz_m[:2]),
                         grasp_offset_from_center_xy_m=tuple(
-                            center[:2] - geometry.centroid_xyz_m[:2]
+                            pad_center[:2] - geometry.centroid_xyz_m[:2]
                         ),
                         grasp_mode="handle_radial",
                         approach_axis_xyz=tuple(-direction),

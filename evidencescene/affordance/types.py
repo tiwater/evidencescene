@@ -21,6 +21,14 @@ from evidencescene.spatial_state import SceneCursor
 from evidencescene.protocol.types import GRASP_FRAME_CONVENTION, wire_fields
 
 
+@dataclass
+class PartContactSamples:
+    """Query-local calibrated pad width and measured part/parent pixel intersections."""
+
+    pad_width_m: float
+    parent_surface_masks: dict[str, np.ndarray] = field(default_factory=dict)
+
+
 @dataclass(frozen=True)
 class HollowRimGeometry3D:
     center_xy_m: tuple[float, float]

@@ -35,6 +35,7 @@ from evidencescene.affordance.side_approach import (
 )
 from evidencescene.affordance.specs import ObjectAffordanceSpec, check_prior_consistency
 from evidencescene.affordance.types import (
+    PartContactSamples,
     GRASP_FRAME_CONVENTION,
     AffordanceProposal, jaw_aperture_fields,
     AffordanceQueryVerdict,
@@ -116,6 +117,7 @@ def run_entity_affordance_query(
     wrist_to_tcp_m: float = 0.125,
     push_target_xy_m: Sequence[float] | None = None,
     tool_capsules_local: Sequence[Any] | None = None,
+    part_contact_samples: PartContactSamples | None = None,
     surface_owner: tuple[str, str] | None = None,
 ) -> AffordanceQueryVerdict:
     """Synthesize evidence-grounded 3D affordance proposals for ``entity_id``.
@@ -745,7 +747,7 @@ def run_entity_affordance_query(
     if mode_norm == "handle_wrap" and "handle" not in blocked_parts and self.part_observer and not proposals:
         from evidencescene.affordance.side_approach import observed_part_proposals
         extra = observed_part_proposals(self, rec, entity_id, geom, eff_max_jaw_m, finger_thickness_m,
-                                        support_z, min_support_clearance_m, eff_robot_caps, isolation_metrics, _note_approach)
+                                        support_z, min_support_clearance_m, eff_robot_caps, isolation_metrics, _note_approach, part_contact_samples)
         proposals.extend(extra)
 
     # 2. Hollow-vessel thin-wall rim-pinch 6-DoF grasps (class-agnostic 3D hollow detection, es-s9w)
