@@ -24,6 +24,11 @@ from typing import Any
 import numpy as np
 from scipy import ndimage
 
+from evidencescene.perception.segmentation_cache import (
+    segmentation_cache_key,
+    segmentation_cache_lookup,
+    segmentation_cache_store,
+)
 from evidencescene.spatial_state import ImageCandidate, SemanticObservation
 
 DEFAULT_SAM3_REPO_ID = "facebook/sam3"
@@ -599,6 +604,41 @@ class SAM3ConceptSegmenter:
         input_boxes: Sequence[Sequence[float]] | None = None,
         input_boxes_labels: Sequence[int] | None = None,
     ) -> ConceptSegmentationResult:
+        """Segment all instances matching `text_prompt` in one forward pass, memoized by request content.
+
+        See :meth:`segment_concepts` for the cache contract; the key covers the image bytes, the
+        prompt, both thresholds, any box prompts and the model.
+        """
+        if not str(text_prompt).strip():
+            raise ValueError("text_prompt must be non-empty")
+        params = {
+            "prompt": str(text_prompt),
+            "threshold": float(threshold),
+            "mask_threshold": float(mask_threshold),
+            "input_boxes": None if input_boxes is None else [[float(v) for v in box] for box in input_boxes],
+            "input_boxes_labels": None if input_boxes_labels is None else [int(v) for v in input_boxes_labels],
+        }
+        key = segmentation_cache_key("text", self, image_rgb, params)
+        cached = segmentation_cache_lookup(key)
+        if cached is not None:
+            return cached
+        result = self._segment_text_uncached(
+            image_rgb, text_prompt, threshold=threshold, mask_threshold=mask_threshold,
+            input_boxes=input_boxes, input_boxes_labels=input_boxes_labels,
+        )
+        segmentation_cache_store(key, result)
+        return result
+
+    def _segment_text_uncached(
+        self,
+        image_rgb: np.ndarray | Any,
+        text_prompt: str,
+        *,
+        threshold: float = 0.35,
+        mask_threshold: float = 0.5,
+        input_boxes: Sequence[Sequence[float]] | None = None,
+        input_boxes_labels: Sequence[int] | None = None,
+    ) -> ConceptSegmentationResult:
         """Segment all instances matching `text_prompt` in one forward pass, sorted by descending score."""
         if not str(text_prompt).strip():
             raise ValueError("text_prompt must be non-empty")
@@ -689,6 +729,73 @@ class SAM3ConceptSegmenter:
         )
 
     def segment_concepts(
+        self,
+        image_rgb: np.ndarray | Any,
+        prompts: Sequence[str],
+        *,
+        threshold: float = 0.35,
+        mask_threshold: float = 0.5,
+        external_proposals: Sequence[ExternalBoxProposal | Mapping[str, Any]] = (),
+        box_score_threshold: float = 0.20,
+        box_fallback_iou_threshold: float = 0.30,
+        allow_box_mask_fallback: bool = True,
+        suppress_splits: bool = False,
+        low_threshold: float | None = None,
+        containment_threshold: float = 0.72,
+        whole_tile_coverage_min: float = 0.65,
+        nms_iou_threshold: float = 0.60,
+        nms_iomin_threshold: float = 0.80,
+        max_seam_gap_px: int = 2,
+    ) -> MultiConceptSegmentationResult:
+        """Segment multiple concepts in one shared-vision pass, memoized by request content.
+
+        Identical requests on the same image bytes reuse the previous result instead of paying
+        the inference cost again, so a reader that re-summarizes an unchanged scene revision
+        does not re-run segmentation. The cache key covers the image content, every prompt, every
+        threshold and the model, so any difference misses; it never changes a result. Set
+        ``EVIDENCESCENE_SEGMENTATION_CACHE_ENTRIES=0`` to disable, and read
+        :func:`concept_segmentation_cache_stats` for hit/miss counters.
+        """
+        params = {
+            "prompts": [str(p) for p in prompts],
+            "threshold": float(threshold),
+            "mask_threshold": float(mask_threshold),
+            "external_proposals": [
+                (str(getattr(p, "label", None) if not isinstance(p, Mapping) else p.get("label", "")),
+                 tuple(float(v) for v in (getattr(p, "bbox_xyxy", None) if not isinstance(p, Mapping)
+                                          else p.get("bbox_xyxy", ())) or ()),
+                 float(getattr(p, "score", None) if not isinstance(p, Mapping) else p.get("score", 0.5)),
+                 str(getattr(p, "source", None) if not isinstance(p, Mapping) else p.get("source", "external")))
+                for p in external_proposals
+            ],
+            "box_score_threshold": float(box_score_threshold),
+            "box_fallback_iou_threshold": float(box_fallback_iou_threshold),
+            "allow_box_mask_fallback": bool(allow_box_mask_fallback),
+            "suppress_splits": bool(suppress_splits),
+            "low_threshold": None if low_threshold is None else float(low_threshold),
+            "containment_threshold": float(containment_threshold),
+            "whole_tile_coverage_min": float(whole_tile_coverage_min),
+            "nms_iou_threshold": float(nms_iou_threshold),
+            "nms_iomin_threshold": float(nms_iomin_threshold),
+            "max_seam_gap_px": int(max_seam_gap_px),
+        }
+        key = segmentation_cache_key("concepts", self, image_rgb, params)
+        cached = segmentation_cache_lookup(key)
+        if cached is not None:
+            return cached
+        result = self._segment_concepts_uncached(
+            image_rgb, prompts, threshold=threshold, mask_threshold=mask_threshold,
+            external_proposals=external_proposals, box_score_threshold=box_score_threshold,
+            box_fallback_iou_threshold=box_fallback_iou_threshold,
+            allow_box_mask_fallback=allow_box_mask_fallback, suppress_splits=suppress_splits,
+            low_threshold=low_threshold, containment_threshold=containment_threshold,
+            whole_tile_coverage_min=whole_tile_coverage_min, nms_iou_threshold=nms_iou_threshold,
+            nms_iomin_threshold=nms_iomin_threshold, max_seam_gap_px=max_seam_gap_px,
+        )
+        segmentation_cache_store(key, result)
+        return result
+
+    def _segment_concepts_uncached(
         self,
         image_rgb: np.ndarray | Any,
         prompts: Sequence[str],

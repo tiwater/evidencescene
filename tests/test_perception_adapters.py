@@ -948,3 +948,47 @@ def test_part_observer_requires_calibrated_parent_body_support_in_distinct_views
     )
     for control in ("unrelated", "duplicate", "stale"):
         assert not resolver_result(control)[0], control
+
+
+def test_concept_segmentation_results_are_memoized_by_request_content(monkeypatch):
+    """Re-summarizing an unchanged observation must not re-run concept segmentation."""
+    from evidencescene.perception import sam3_segmenter as mod
+    from evidencescene.perception.segmentation_cache import (
+        clear_concept_segmentation_cache,
+        concept_segmentation_cache_stats,
+    )
+
+    clear_concept_segmentation_cache()
+    baseline = concept_segmentation_cache_stats()
+    seg = mod.SAM3ConceptSegmenter(model_id="test-model", device="cpu")
+    calls: list[tuple[tuple[str, ...], dict]] = []
+
+    def fake(self, image_rgb, prompts, **kwargs):
+        calls.append((tuple(prompts), kwargs))
+        mask = np.ones(image_rgb.shape[:2], dtype=bool)
+        return mod.MultiConceptSegmentationResult(
+            prompts=tuple(prompts), image_width=image_rgb.shape[1], image_height=image_rgb.shape[0],
+            detections=(mod.ConceptDetection(label="mug", score=0.9, bbox_xyxy=(0, 0, 4, 4), mask_bool_hw=mask),),
+            suppressed_detections=(), latency_ms=1.0, model_id="test-model",
+        )
+
+    monkeypatch.setattr(mod.SAM3ConceptSegmenter, "_segment_concepts_uncached", fake)
+    image = np.zeros((8, 8, 3), dtype=np.uint8)
+    first = seg.segment_concepts(image, ["mug"])
+    second = seg.segment_concepts(image, ["mug"])
+    assert len(calls) == 1
+    assert second.detections[0].score == first.detections[0].score
+    assert concept_segmentation_cache_stats()["hits"] - baseline["hits"] == 1
+
+    # A caller editing its own copy cannot corrupt what the cache returns later.
+    first.detections[0].mask_bool_hw[:] = False
+    assert seg.segment_concepts(image, ["mug"]).detections[0].mask_bool_hw.all()
+
+    # Any difference in prompt, threshold or image content is a miss.
+    seg.segment_concepts(image, ["bottle"])
+    seg.segment_concepts(image, ["mug"], threshold=0.5)
+    seg.segment_concepts(np.full((8, 8, 3), 7, dtype=np.uint8), ["mug"])
+    assert len(calls) == 4
+    assert concept_segmentation_cache_stats()["misses"] - baseline["misses"] == 4
+    clear_concept_segmentation_cache()
+    assert concept_segmentation_cache_stats()["entries"] == 0

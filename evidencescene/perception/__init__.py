@@ -40,6 +40,10 @@ from evidencescene.perception.sam3_segmenter import (
     prune_sam3_tracker_session,
     suppress_cross_concept_splits,
 )
+from evidencescene.perception.segmentation_cache import (
+    clear_concept_segmentation_cache,
+    concept_segmentation_cache_stats,
+)
 
 __all__ = [
     "ConceptDetection",
@@ -56,7 +60,9 @@ __all__ = [
     "SAM3VideoMaskTracker",
     "StereoDepthResult",
     "analyze_calibrated_roi",
+    "clear_concept_segmentation_cache",
     "compute_reference_similarity",
+    "concept_segmentation_cache_stats",
     "disparity_to_depth_and_valid_mask",
     "dominant_color_from_lab",
     "estimate_multiview_stereo_depth",
