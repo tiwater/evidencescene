@@ -217,6 +217,36 @@ def register_certified_contact_candidates(
                    reobservation_hint=best.reobservation_hint if best else verdict.reobservation_hint)
 
 
+def _depth_eligible_repositionable_view(
+    views: Sequence[Any], focus: Sequence[float],
+) -> tuple[str | None, str | None, float] | None:
+    """Return ``(recommended_role, camera_id, standoff_m)`` for a repositionable view that can observe ``focus``.
+
+    A camera can only be asked to look at the contact face from a standoff inside its own
+    calibrated depth range. Selection depends on the SET of views, never on their order:
+    an out-of-range camera cannot hide an in-range one, and reversing the input cannot
+    change the named camera or the requested standoff. Returns ``None`` when no
+    repositionable calibrated view is depth-eligible; the caller must then keep the
+    verdict unknown instead of naming a camera that cannot observe the face.
+    """
+    focus_arr = np.asarray(focus, dtype=np.float64).reshape(3)
+    eligible: list[tuple[str, float, str | None, str | None]] = []
+    for view in views:
+        movable, role, camera_id = summarize_camera_repositioning((view,))
+        position = getattr(view, "camera_position_m", None)
+        lo, hi = getattr(view, "min_depth_m", None), getattr(view, "max_depth_m", None)
+        if not movable or position is None or lo is None or hi is None:
+            continue
+        standoff = float(np.linalg.norm(np.asarray(position, dtype=np.float64).reshape(3) - focus_arr))
+        if not np.isfinite(standoff) or not (float(lo) < standoff < float(hi)):
+            continue
+        eligible.append((str(camera_id or ""), standoff, role, camera_id))
+    if not eligible:
+        return None
+    _, standoff, role, camera_id = min(eligible, key=lambda candidate: (candidate[0], candidate[1]))
+    return role, camera_id, standoff
+
+
 def _contact_observation_hint(
     measurement: ContactPatchMeasurement, proposal: AffordanceProposal, entity_id: str, views: Sequence[Any],
 ) -> ReobservationHint:
@@ -231,11 +261,16 @@ def _contact_observation_hint(
     else:
         advice = ("Resolve the competing surface owners at the indicated contact face."
                   if cause.endswith("competing_owner") else "Observe the indicated contact face from its exposed side.")
-        camera = next((v for v in views if movable and v.camera_id == camera_id), None)
-        if camera is not None:
-            standoff = np.linalg.norm(np.asarray(camera.camera_position_m) - focus)
-            if camera.min_depth_m < standoff < camera.max_depth_m:
-                viewpoint = tuple(np.asarray(focus) + standoff * np.asarray(measurement.outward_world))
+        selected = _depth_eligible_repositionable_view(views, focus)
+        if selected is not None:
+            role, camera_id, standoff = selected
+            viewpoint = tuple(np.asarray(focus) + standoff * np.asarray(measurement.outward_world))
+        else:
+            # Naming a camera that cannot observe the face would advertise an unusable move.
+            role = camera_id = None
+            if movable:
+                advice = (f"{advice} No repositionable calibrated camera is within depth range of the indicated "
+                          "contact face.")
     return ReobservationHint(
         missing_evidence=measurement.missing, target_entity_id=entity_id, region_id=None,
         recommended_camera_role=role, recommended_camera_id=camera_id, recommended_viewpoint_xyz_m=viewpoint,

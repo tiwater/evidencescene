@@ -509,6 +509,49 @@ def test_contact_observation_locates_missing_or_contested_face():
     np.testing.assert_allclose(direction / np.linalg.norm(direction), pose[:3, 0], atol=1e-6)
 
 
+def test_contact_observation_camera_choice_does_not_depend_on_view_order():
+    from types import SimpleNamespace
+
+    from evidencescene.service._contact_candidates import _contact_observation_hint
+    from evidencescene.volumetric.terminal_contact_clearance import ContactPatchMeasurement
+
+    focus = (0.50, 0.10, 0.30)
+    outward = (0.0, 1.0, 0.0)
+
+    def camera(camera_id, distance):
+        return SimpleNamespace(camera_id=camera_id, camera_role="mobile",
+                               camera_position_m=(focus[0], focus[1], focus[2] + distance),
+                               min_depth_m=0.1, max_depth_m=1.0)
+
+    def hint(*views):
+        measurement = ContactPatchMeasurement(
+            np.empty(0, dtype=np.int64), ("positive_jaw_target_surface_unobserved",),
+            focus_world=focus, outward_world=outward,
+        )
+        return _contact_observation_hint(measurement, SimpleNamespace(grasp_xyz_m=focus), "block", views)
+
+    # An out-of-range camera must not hide an in-range one, whichever order it arrives in.
+    outside, inside = camera("outside", 1.2), camera("inside", 0.3)
+    forward, reverse = hint(outside, inside), hint(inside, outside)
+    assert forward.recommended_camera_id == reverse.recommended_camera_id == "inside"
+    assert forward.recommended_viewpoint_xyz_m == reverse.recommended_viewpoint_xyz_m
+    np.testing.assert_allclose(forward.recommended_viewpoint_xyz_m, (focus[0], focus[1] + 0.3, focus[2]), atol=1e-9)
+    assert forward.camera_repositioning_supported is True
+
+    # With two eligible cameras the named camera and requested standoff stay order-independent.
+    near, far = camera("a_near", 0.3), camera("b_far", 0.6)
+    first, second = hint(near, far), hint(far, near)
+    assert first.recommended_camera_id == second.recommended_camera_id == "a_near"
+    assert first.recommended_viewpoint_xyz_m == second.recommended_viewpoint_xyz_m
+
+    # No depth-eligible calibrated view: stay unknown and advertise no unusable move.
+    unreachable = hint(outside)
+    assert unreachable.recommended_camera_id is None and unreachable.recommended_viewpoint_xyz_m is None
+    assert "depth range" in unreachable.reason
+    assert unreachable.unknown_cause == "positive_jaw_target_surface_unobserved"
+    assert unreachable.camera_repositioning_supported is True
+
+
 def test_view_and_approach_constraints_recover_a_certified_path_around_a_separate_object():
     from dataclasses import replace
     from evidencescene import GripperSpec, IngestConfig, SceneClient
