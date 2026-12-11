@@ -640,6 +640,12 @@ class ContinuityMixin:
                         evidence[candidate[0]] = candidate
                     if len(evidence) == 2:
                         return "unknown", "conflicting_surface_motion", {}
+        if not evidence:
+            from evidencescene.spatial_relations.patch_correspondence import observed_feature_comotion
+            measured = observed_feature_comotion(self._runtime, before, after, entity_id, robot_id, effector_id,
+                                                self.depth_tolerance_m, self.color_tolerance)
+            if measured is not None:
+                return "yes", "bound_surface_comotion_observed", measured
         return evidence.get("yes", result)
 
     def _match_surface_motion(self, before, after, entity_id, robot_id, effector_id,

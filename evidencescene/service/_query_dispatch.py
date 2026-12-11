@@ -638,7 +638,7 @@ def _handle_propose_contacts(
     eff_surface_owner = (req_rid_c, req_eid_c) if req_eid_c else None
     from evidencescene.affordance.types import PartContactSamples
     pad_cal = rctx.effector_spec.jaw_pad_calibration if rctx.effector_spec else None
-    part_samples = PartContactSamples(pad_cal.pad_width_y_m) if pad_cal is not None else None
+    part_samples = PartContactSamples(pad_cal) if pad_cal is not None else None
     res = aff.query_entity_affordances(
         entity_id,
         contact_mode=cmode,

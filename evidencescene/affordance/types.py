@@ -18,6 +18,7 @@ from evidencescene.spatial_relations import (
 )
 from evidencescene.spatial_state import SceneCursor
 
+from evidencescene.protocol.robot import ParallelJawPadCalibration
 from evidencescene.protocol.types import GRASP_FRAME_CONVENTION, wire_fields
 
 
@@ -25,7 +26,7 @@ from evidencescene.protocol.types import GRASP_FRAME_CONVENTION, wire_fields
 class PartContactSamples:
     """Query-local calibrated pad width and measured part/parent pixel intersections."""
 
-    pad_width_m: float
+    pad_calibration: ParallelJawPadCalibration
     parent_surface_masks: dict[str, np.ndarray] = field(default_factory=dict)
 
 

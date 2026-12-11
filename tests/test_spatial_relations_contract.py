@@ -919,3 +919,51 @@ def test_two_cursor_retention_requires_observed_motion_of_bound_patch(explicit_b
         measured = scene.queries.verify(replace(query, compare_against_cursor=start), at_cursor=end, effector_id="tool")
         assert measured.status == "yes", (measured.reason, measured.metrics)
         assert len(set(measured.metrics["observation_ids"])) == 2
+
+
+def test_rgbd_feature_motion_requires_independent_exposures_and_owned_surfaces():
+    from types import SimpleNamespace
+    from evidencescene.spatial_relations.patch_correspondence import observed_feature_comotion
+    from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys
+
+    texture = np.random.default_rng(74).integers(0, 255, (64, 64, 3), dtype=np.uint8)
+    surfaces = {}
+    owners = {}
+
+    def observe(revision, shift):
+        rgb = np.zeros((100, 140, 3), dtype=np.uint8)
+        mask = np.zeros(rgb.shape[:2], dtype=bool)
+        mask[16:80, 20+shift:84+shift] = True
+        rgb[mask] = texture.reshape(-1, 3)
+        view = CalibratedCameraObservation(
+            camera_id="fixed", observation_id=str(revision), observation_ns=revision, sensor_clock_id="camera",
+            rgb=rgb, depth_m=np.where(mask, 0.5, 0.8), intrinsics_matrix=np.array([[200, 0, 70], [0, 200, 50], [0, 0, 1]]),
+            camera_position_m=(0, 0, 0), camera_quaternion_wxyz=(1, 0, 0, 0), camera_convention="opencv",
+            observed_entity_masks={"part": mask},
+        )
+        pose = np.eye(4)
+        pose[0, 3] = shift * 0.5 / 200
+        eff = {"pose_se3": pose, "pose_clock_id": "camera", "pose_timestamp_ns": revision}
+        pts = view.depth_to_world()[mask]
+        surfaces[revision] = {"part": pts}
+        owners[revision] = {"part": np.unique(_pack_voxel_keys(np.floor(pts / .008)))}
+        state = SimpleNamespace(visibility="verified", is_residual=False, metrics={})
+        snapshot = SimpleNamespace(entity_states_3d={"part": state}, robot_states={"bot": {"effectors": {"arm": eff}}})
+        return SimpleNamespace(cursor=revision, views={"fixed": view}, snapshot=snapshot)
+
+    a, b = observe(1, 0), observe(2, 12)
+    field = SimpleNamespace(voxel_size_m=.008, snapshot_entity_surface_points=surfaces.get,
+                            snapshot_entity_voxel_keys=owners.get)
+    runtime = SimpleNamespace(resolve_clearance_field_for_cursor=lambda cur: (field, cur))
+    def measure():
+        return observed_feature_comotion(runtime, a, b, "part", "bot", "arm", .005, 4)
+    assert measure()["comoving_surface_points"] >= 3
+    eff = b.snapshot.robot_states["bot"]["effectors"]["arm"]
+    eff["pose_timestamp_ns"] = 1
+    assert measure() is None
+    eff["pose_timestamp_ns"] = 2
+    eff["pose_se3"][0, 3] = 0
+    assert measure() is None
+    eff["pose_se3"][0, 3] = .03
+    owners[2]["neighbor"] = owners[2]["part"]
+    assert measure() is None
