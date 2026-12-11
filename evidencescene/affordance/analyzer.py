@@ -18,6 +18,7 @@ from evidencescene.affordance.specs import (
     check_prior_consistency,
 )
 from evidencescene.affordance.types import (
+    PartContactSamples,
     AffordanceQueryVerdict,
     PriorConsistentCandidate3D,
 )
@@ -297,6 +298,7 @@ class AffordanceAnalyzer(ArticulationMixin):
         wrist_to_tcp_m: float = 0.125,
         push_target_xy_m: Sequence[float] | None = None,
         tool_capsules_local: Sequence[Any] | None = None,
+        part_contact_samples: PartContactSamples | None = None,
         surface_owner: tuple[str, str] | None = None,
     ) -> AffordanceQueryVerdict:
         """Synthesize and safety-certify 3D affordance proposals for ``entity_id``."""
@@ -341,6 +343,7 @@ class AffordanceAnalyzer(ArticulationMixin):
             wrist_to_tcp_m=wrist_to_tcp_m,
             push_target_xy_m=push_target_xy_m,
             tool_capsules_local=tool_capsules_local,
+            part_contact_samples=part_contact_samples,
             surface_owner=surface_owner,
         )
 

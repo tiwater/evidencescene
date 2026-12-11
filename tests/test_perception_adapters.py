@@ -933,7 +933,12 @@ def test_part_observer_requires_calibrated_parent_body_support_in_distinct_views
             snapshot=SimpleNamespace(entity_states_3d=states),
             cursor=SceneCursor("parts", 1, 4),
         )
-        return ObservedPartResolver(Detector())(rec, "parent", "handle")
+        shared = {}
+        masks, evidence = ObservedPartResolver(Detector()).resolve(rec, "parent", "handle", parent_surface_masks=shared)
+        assert set(shared) == set(masks)
+        for camera_id, pixels in shared.items():
+            assert pixels.any() and not np.any(pixels & ~masks[camera_id])
+        return masks, evidence
 
     masks, evidence = resolver_result("attached")
     assert set(masks) == {"A", "B"}, evidence
