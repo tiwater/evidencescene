@@ -39,6 +39,8 @@ class AlternativeViewpoint:
 
     Ranked by ``reposition_distance_m``. ``viewpoint_xyz_m`` and ``look_at_xyz_m`` are both in
     ``frame`` (world by default), so a driver can turn the pair into a pose or an ROI request.
+    ``serves`` names the missing-evidence entry this viewpoint observes, so a driver that cannot
+    reach one face can still pick an alternative that observes another.
     EvidenceScene never certifies that a viewpoint is reachable or IK-feasible; the driver
     chooses among the alternatives it can actually reach.
     """
@@ -49,6 +51,7 @@ class AlternativeViewpoint:
     reposition_distance_m: float
     look_at_xyz_m: tuple[float, float, float] | None = None
     frame: str = "world"
+    serves: str | None = None
 
 
 @dataclass(frozen=True)

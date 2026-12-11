@@ -246,8 +246,8 @@ def register_certified_contact_candidates(
 
 
 def _depth_eligible_reobservation_views(
-    views: Sequence[Any], focus: Sequence[float], outward: Sequence[float],
-) -> list[tuple[float, str, str | None, str | None, tuple[float, float, float]]]:
+    views: Sequence[Any], focus: Sequence[float], outward: Sequence[float], serves: str | None = None,
+) -> list[tuple[float, str, str | None, str | None, tuple[float, float, float], str | None]]:
     """Return ``(reposition_distance_m, camera_id, role, camera_id_raw, viewpoint)`` per view that can observe ``focus``.
 
     A camera can only be asked to look at the contact face from a standoff inside its own
@@ -259,7 +259,7 @@ def _depth_eligible_reobservation_views(
     """
     focus_arr = np.asarray(focus, dtype=np.float64).reshape(3)
     outward_arr = np.asarray(outward, dtype=np.float64).reshape(3)
-    eligible: list[tuple[float, str, str | None, str | None, tuple[float, float, float]]] = []
+    eligible: list[tuple[float, str, str | None, str | None, tuple[float, float, float], str | None]] = []
     for view in views:
         movable, role, camera_id = summarize_camera_repositioning((view,))
         position = getattr(view, "camera_position_m", None)
@@ -272,7 +272,7 @@ def _depth_eligible_reobservation_views(
             continue
         viewpoint = tuple(float(v) for v in (focus_arr + standoff * outward_arr))
         cost = float(np.linalg.norm(position_arr - np.asarray(viewpoint, dtype=np.float64)))
-        eligible.append((cost, str(camera_id or ""), role, camera_id, viewpoint))
+        eligible.append((cost, str(camera_id or ""), role, camera_id, viewpoint, serves))
     return eligible
 
 
@@ -291,14 +291,22 @@ def _contact_observation_hint(
     else:
         advice = ("Resolve the competing surface owners at the indicated contact face."
                   if cause.endswith("competing_owner") else "Observe the indicated contact face from its exposed side.")
-        ranked = sorted(_depth_eligible_reobservation_views(views, focus, measurement.outward_world),
-                        key=lambda candidate: (candidate[0], candidate[1]))
+        # Every unresolved face is a candidate observation, so a driver that cannot reach the
+        # indicated one can still observe the opposing face instead.
+        faces = measurement.unresolved_faces or ((cause, tuple(focus), tuple(measurement.outward_world)),)
+        candidates = [
+            candidate
+            for face_cause, face_focus, face_outward in faces
+            for candidate in _depth_eligible_reobservation_views(views, face_focus, face_outward, face_cause)
+        ]
+        ranked = sorted(candidates, key=lambda candidate: (candidate[0], candidate[1], candidate[5] or ""))
         if ranked:
-            _, _, role, camera_id, viewpoint = ranked[0]
+            _, _, role, camera_id, viewpoint, served_cause = ranked[0]
+            cause = served_cause or cause
             alternatives = tuple(
                 AlternativeViewpoint(camera_id=c[3], camera_role=c[2], viewpoint_xyz_m=c[4], reposition_distance_m=c[0],
                                      look_at_xyz_m=tuple(float(v) for v in np.asarray(focus, dtype=np.float64).reshape(3)),
-                                     frame="world")
+                                     frame="world", serves=c[5])
                 for c in ranked[1:5]
             )
             advice += (" EvidenceScene does not certify reachability or IK; choose among the alternatives you can "

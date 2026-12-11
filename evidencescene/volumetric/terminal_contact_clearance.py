@@ -322,6 +322,7 @@ class ContactPatchMeasurement:
     missing: tuple[str, ...] = ()
     focus_world: tuple[float, ...] | None = None
     outward_world: tuple[float, ...] | None = None
+    unresolved_faces: tuple[tuple[str, tuple[float, ...], tuple[float, ...]], ...] = ()
 
 
 def measured_contact_patch(
@@ -358,16 +359,19 @@ def measured_contact_patch(
 
     missing = []
     focus = outward = None
+    unresolved: list[tuple[str, tuple[float, ...], tuple[float, ...]]] = []
     for name, mask, x, z, normal in faces:
         if np.any(mask & exclusive):
             continue
         cause = "competing_owner" if np.any(mask) else "target_surface_unobserved"
         missing.append(f"{name}_{cause}")
+        face_focus = tuple(float(v) for v in (pose[:3, 3] + pose[:3, :3] @ [x, envelope.y_center_local_m, z]))
+        face_outward = tuple(float(v) for v in normal)
+        unresolved.append((f"{name}_{cause}", face_focus, face_outward))
         if focus is None:
-            focus = tuple(pose[:3, 3] + pose[:3, :3] @ [x, envelope.y_center_local_m, z])
-            outward = tuple(normal)
+            focus, outward = face_focus, face_outward
     if missing:
-        return ContactPatchMeasurement(empty, tuple(missing), focus, outward)
+        return ContactPatchMeasurement(empty, tuple(missing), focus, outward, tuple(unresolved))
     return ContactPatchMeasurement(np.unique(keys[footprint & exclusive]))
 
 

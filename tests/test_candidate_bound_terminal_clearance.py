@@ -702,3 +702,32 @@ def test_verified_attachment_removes_an_unsatisfiable_reobservation_demand():
                      reobservation_hint=None)
     assert suppress_reobservation_when_attachment_verified(other, snapshot, "block", "bot", "arm") is other
     assert suppress_reobservation_when_attachment_verified(verdict, declared, "block", "bot", "arm") is verdict
+
+
+def test_contact_observation_offers_every_unresolved_face_as_an_alternative():
+    """Both jaw faces unobserved means two observations are possible, not one."""
+    from types import SimpleNamespace
+
+    from evidencescene.service._contact_candidates import _contact_observation_hint
+    from evidencescene.volumetric.terminal_contact_clearance import ContactPatchMeasurement
+
+    focus = (0.50, 0.10, 0.30)
+    measurement = ContactPatchMeasurement(
+        np.empty(0, dtype=np.int64),
+        ("negative_jaw_target_surface_unobserved", "positive_jaw_target_surface_unobserved"),
+        focus_world=focus, outward_world=(0.0, 1.0, 0.0),
+        unresolved_faces=(
+            ("negative_jaw_target_surface_unobserved", focus, (0.0, 1.0, 0.0)),
+            ("positive_jaw_target_surface_unobserved", focus, (0.0, -1.0, 0.0)),
+        ),
+    )
+    view = SimpleNamespace(camera_id="hand_camera", camera_role="wrist", camera_position_m=(0.50, 0.10, 0.60),
+                           min_depth_m=0.05, max_depth_m=2.0)
+    hint = _contact_observation_hint(measurement, SimpleNamespace(grasp_xyz_m=focus), "block", (view,))
+    assert hint.recommended_camera_id == "hand_camera"
+    assert len(hint.alternatives) == 1
+    served = {a.serves for a in hint.alternatives} | {hint.unknown_cause}
+    assert served == {"negative_jaw_target_surface_unobserved", "positive_jaw_target_surface_unobserved"}
+    alternative = hint.alternatives[0]
+    expected = (0.50, -0.20, 0.30) if alternative.serves.startswith("positive") else (0.50, 0.40, 0.30)
+    np.testing.assert_allclose(alternative.viewpoint_xyz_m, expected, atol=1e-6)
