@@ -745,7 +745,9 @@ def run_entity_affordance_query(
                 isolation_metrics.update(pad_metrics, handle_approach_decisions=[a.decision for a in handle_approaches], handle_approach_receipts=[a.to_dict() for a in handle_approaches])
 
     observe_handle = mode_norm == "handle_wrap" or (mode_norm == "auto" and handle is not None and handle.is_detected)
-    if observe_handle and "handle" not in blocked_parts and self.part_observer and not proposals:
+    # In auto the body/rim proposals must not suppress the observed-part handle proposals: a
+    # certifiable handle candidate is still the answer when the others cannot be certified.
+    if observe_handle and "handle" not in blocked_parts and self.part_observer and (not proposals or mode_norm == "auto"):
         from evidencescene.affordance.side_approach import observed_part_proposals
         extra = observed_part_proposals(self, rec, entity_id, geom, eff_max_jaw_m, finger_thickness_m,
                                         support_z, min_support_clearance_m, eff_robot_caps, isolation_metrics, _note_approach, part_contact_samples)
