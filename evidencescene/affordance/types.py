@@ -32,13 +32,33 @@ class PartContactSamples:
 
 @dataclass(frozen=True)
 class HollowRimGeometry3D:
+    """Rim ring geometry with an explicitly sourced interior-floor claim.
+
+    ``center_floor_z_m`` and ``depression_m`` are published ONLY when the interior floor was
+    measured. A missing centre, a support-plane hypothesis or free space under the mouth
+    never masquerades as a measured floor depth: the source names the case and the bound
+    carries what observed free space alone can support.
+    """
+
     center_xy_m: tuple[float, float]
     rim_radius_m: float
     rim_z_m: float
-    center_floor_z_m: float
-    depression_m: float
+    center_floor_z_m: float | None
+    depression_m: float | None
     wall_thickness_m: float
     is_hollow: bool
+    center_floor_source: str = "unobserved"
+    recess_depth_lower_bound_m: float | None = None
+    assumed_floor_z_m: float | None = None
+
+
+CENTER_FLOOR_SOURCES = (
+    "measured_entity_interior",
+    "measured_observed_core",
+    "free_space_bound",
+    "support_plane_hypothesis",
+    "unobserved",
+)
 
 
 @dataclass(frozen=True)

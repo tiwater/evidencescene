@@ -764,3 +764,69 @@ def test_wave5_articulation_read_only_and_explicit_axis_sign() -> None:
     res_miss = an.query_articulation("no_such_fixture")
     assert res_miss["status"] == "unavailable" and res_miss["state"] == "unavailable"
     assert "cursor" in res_miss and "scene_cursor" not in res_miss and "decision" not in res_miss
+
+
+def test_hollow_rim_interior_floor_source_is_disclosed() -> None:
+    """A missing centre, a support-plane hypothesis and free space under the mouth must never
+    serialize like a measured floor depth (es-vhb)."""
+    from evidencescene.spatial_relations.camera import CalibratedCameraObservation
+
+    nx = ny = 60
+    pitch = 0.003
+    gx0 = gy0 = -0.09
+    ii, jj = np.mgrid[0:nx, 0:ny]
+    r_m = np.hypot((ii - 30) * pitch, (jj - 30) * pitch)
+    rim_ring = (r_m >= 0.045) & (r_m <= 0.055)
+    core = r_m <= 0.030
+
+    def detect(center_z=None, *, with_obs=True, views=None):
+        zmax = np.full((nx, ny), -np.inf, dtype=np.float64)
+        obs = np.zeros((nx, ny), dtype=bool)
+        mask = np.zeros((nx, ny), dtype=bool)
+        zmax[rim_ring] = 0.08
+        obs[rim_ring] = True
+        mask[rim_ring] = True
+        if center_z is not None:
+            zmax[core] = center_z
+            obs[core] = True
+            mask[core] = True
+        return detect_hollow_rim_geometry(
+            zmax, mask, gx0=gx0, gy0=gy0, pitch_m=pitch, support_plane_z_m=0.0,
+            obs=obs if with_obs else None, views=views,
+        )
+
+    empty, flat, recess = detect(), detect(0.08), detect(0.035)
+    # A ring with no observed centre cells is not the same receipt as a measured flat centre.
+    assert empty.center_floor_source == "unobserved"
+    assert empty.center_floor_z_m is None and empty.depression_m is None and empty.is_hollow is False
+    assert flat.center_floor_source == "measured_entity_interior"
+    assert flat.center_floor_z_m == pytest.approx(0.08) and flat.depression_m == pytest.approx(0.0)
+    assert flat.is_hollow is False and empty != flat
+    # Positive direct-recess control keeps its measured depth.
+    assert recess.center_floor_source == "measured_entity_interior"
+    assert recess.depression_m == pytest.approx(0.045) and recess.is_hollow is True
+
+    # Without an observation mask the support plane stays a hypothesis, never a measured floor.
+    legacy = detect(with_obs=False)
+    assert legacy.center_floor_source == "support_plane_hypothesis"
+    assert legacy.center_floor_z_m is None and legacy.depression_m is None and legacy.is_hollow is False
+    assert legacy.assumed_floor_z_m == pytest.approx(0.0)
+
+    def downward_view(endpoint_z: float) -> CalibratedCameraObservation:
+        return CalibratedCameraObservation(
+            camera_id="overhead", observation_id=f"o-{endpoint_z}", sensor_clock_id="rig", observation_ns=1,
+            rgb=np.zeros((100, 100, 3), dtype=np.uint8),
+            depth_m=np.full((100, 100), 0.40 - endpoint_z, dtype=np.float64),
+            intrinsics_matrix=np.array([[200.0, 0.0, 50.0], [0.0, 200.0, 50.0], [0.0, 0.0, 1.0]]),
+            camera_position_m=(0.0015, 0.0015, 0.40), camera_quaternion_wxyz=(0.0, 1.0, 0.0, 0.0),
+            camera_convention="opencv",
+        )
+
+    # Free rays below the mouth bound the recess; they do not measure the floor, and two views
+    # ending at different depths must not report the same depth.
+    deep, shallow = detect(views=(downward_view(0.030),)), detect(views=(downward_view(0.045),))
+    assert deep.center_floor_source == shallow.center_floor_source == "free_space_bound"
+    assert deep.center_floor_z_m is None and deep.depression_m is None
+    assert deep.recess_depth_lower_bound_m == pytest.approx(0.050, abs=1e-3)
+    assert shallow.recess_depth_lower_bound_m == pytest.approx(0.035, abs=1e-3)
+    assert deep.is_hollow is True and shallow.is_hollow is True

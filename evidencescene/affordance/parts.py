@@ -485,7 +485,10 @@ def detect_hollow_rim_geometry(
 
     Handles both circular and elliptical/wide vessels (e.g., 25 cm mixing bowls) by evaluating
     per-sector radial profiles so elliptical eccentricity never inflates wall thickness or hides
-    an interior cavity depression.
+    an interior cavity depression. The interior floor is published only when it was measured;
+    ``center_floor_source`` discloses whether it came from the entity interior, from observed
+    core cells, from a free-space bound under the mouth, from a support-plane hypothesis or
+    from nothing at all.
     """
     ixs, iys = np.where(entity_mask)
     if len(ixs) < 25:
@@ -518,10 +521,15 @@ def detect_hollow_rim_geometry(
     perim = r_norm >= 0.60
     inner = r_norm <= 0.42
     rim_z = float(np.percentile(zs[perim], 80)) if perim.any() else float(np.percentile(zs, 85))
-    inner_observed = False
-    if inner.sum() >= 6:
-        center_z = float(np.percentile(zs[inner], 50))
-        inner_observed = True
+    center_z: float | None = None
+    center_source = "unobserved"
+    recess_bound_m: float | None = None
+    assumed_floor_z_m: float | None = None
+    inner_zs = zs[inner]
+    inner_zs = inner_zs[np.isfinite(inner_zs)]
+    if len(inner_zs) >= 6:
+        center_z = float(np.percentile(inner_zs, 50))
+        center_source = "measured_entity_interior"
     elif obs is not None:
         # Check whether the interior core is genuinely observed low (e.g. exposed support floor) vs occluded/unobserved
         nx_g, ny_g = zmax.shape
@@ -534,14 +542,11 @@ def detect_hollow_rim_geometry(
             in_zs = in_zs[np.isfinite(in_zs)]
             if len(in_zs) >= 4:
                 center_z = float(np.percentile(in_zs, 50))
-                inner_observed = True
-            else:
-                center_z = rim_z
-        else:
-            center_z = rim_z
+                center_source = "measured_observed_core"
         # Oblique-view hollow mouth check: when the deep floor is self-shadowed by the front wall (`~obs`),
-        # positively verify hollowness if calibrated camera rays penetrate strictly behind `(cx, cy, rim_z - 14 mm)`!
-        if not inner_observed and views:
+        # calibrated camera rays that pass strictly behind `(cx, cy, rim_z - 14 mm)` establish how deep the
+        # free space under the mouth reaches. Free space bounds the recess; it never measures that floor.
+        if center_z is None and views:
             probe_z = float(rim_z - 0.014)
             dr_p = 0.22 * r_max
             mouth_probes = (
@@ -552,6 +557,7 @@ def detect_hollow_rim_geometry(
                 (cx, cy - dr_p, probe_z),
             )
             free_hits = 0
+            deepest_bound_m = 0.0
             for mp in mouth_probes:
                 p_arr = np.array(mp, dtype=np.float64)
                 for vw in views:
@@ -563,17 +569,31 @@ def detect_hollow_rim_geometry(
                         continue
                     ui_m = min(vw.image_width - 1, max(0, int(round(uf_m))))
                     vi_m = min(vw.image_height - 1, max(0, int(round(vf_m))))
-                    if (vw.is_pixel_valid(ui_m, vi_m) and float(vw.depth_m[vi_m, ui_m]) > z_exp_m + 0.010) or vw.is_far_plane_free_pixel(ui_m, vi_m):
-                        free_hits += 1
-                        break
+                    measured_free = (vw.is_pixel_valid(ui_m, vi_m)
+                                     and float(vw.depth_m[vi_m, ui_m]) > z_exp_m + 0.010)
+                    far_plane_free = vw.is_far_plane_free_pixel(ui_m, vi_m)
+                    if not (measured_free or far_plane_free):
+                        continue
+                    free_hits += 1
+                    if measured_free:
+                        # The first surface along this ray lies beyond the probe, so the space
+                        # between the mouth and that measured point is empty.
+                        endpoint = vw.backproject_pixels(np.array([vi_m]), np.array([ui_m]))
+                        endpoint_z = float(endpoint[0, 2])
+                        if np.isfinite(endpoint_z):
+                            deepest_bound_m = max(deepest_bound_m, float(rim_z - endpoint_z))
+                    else:
+                        # Open backdrop: the ray is free but has no measured end, so only the probe is quantified.
+                        deepest_bound_m = max(deepest_bound_m, float(rim_z - probe_z))
+                    break
             if free_hits >= 2:
-                center_z = float(support_plane_z_m)
-                inner_observed = True
+                center_source = "free_space_bound"
+                recess_bound_m = max(0.0, deepest_bound_m)
     else:
-        # Legacy fallback when caller does not supply `obs`
-        center_z = support_plane_z_m
-        inner_observed = True
-    depression = max(0.0, rim_z - center_z)
+        # Legacy caller supplied no observation mask: the support plane is a hypothesis, never a measurement.
+        center_source = "support_plane_hypothesis"
+        assumed_floor_z_m = float(support_plane_z_m)
+    depression = None if center_z is None else max(0.0, rim_z - center_z)
     rim_band = zs >= (rim_z - 0.018)
     rim_r = float(np.median(rs[rim_band])) if rim_band.any() else 0.85 * r_max
 
@@ -598,14 +618,16 @@ def detect_hollow_rim_geometry(
         wall_t = float(np.clip(np.percentile(rs[rim_band], 90) - np.percentile(rs[rim_band], 10), 0.006, 0.030))
     else:
         wall_t = 0.012
+    # Hollowness needs a recess established by measurement or by observed free space under the mouth.
+    # An unobserved centre and a support-plane hypothesis establish nothing.
+    recess_evidence_m = depression if depression is not None else (recess_bound_m or 0.0)
     is_hollow = bool(
-        inner_observed
-        and depression >= 0.014
+        recess_evidence_m >= 0.014
         and (
             (r_max >= 0.042 and rim_sectors_covered >= 10)
             or (
                 r_max >= 0.028
-                and depression >= 0.015
+                and recess_evidence_m >= 0.015
                 and wall_t <= 0.55 * r_max
                 and rim_sectors_present >= 11
             )
@@ -619,6 +641,9 @@ def detect_hollow_rim_geometry(
         depression_m=depression,
         wall_thickness_m=wall_t,
         is_hollow=is_hollow,
+        center_floor_source=center_source,
+        recess_depth_lower_bound_m=recess_bound_m,
+        assumed_floor_z_m=assumed_floor_z_m,
     )
 
 
