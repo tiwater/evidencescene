@@ -45,8 +45,10 @@ class GraspShapeConsensus:
         self.references = []
         self.last_contact = None
         self.last_side = None
+        self.measured_center = None
 
     def update(self, frame, index, landmarks, primary_pose, missing):
+        self.measured_center = None
         if self.source is None:
             if primary_pose is None:
                 return None
@@ -115,6 +117,7 @@ class GraspShapeConsensus:
         sources = sorted({anchors[i] for i in accepted})
         if len(sources) < 3 or len({parts[i] for i in accepted}) < 2 or agreeing.mean() < .7:
             return None
+        self.measured_center = target_center
         return best, dict(method="hand_motion_with_bidirectional_measured_shape_consensus",
                           source_geometry_hash=self.origin, attachment_hashes=sources,
                           target_hash=frame.evidence_hash, surface_agreement=float(strength),

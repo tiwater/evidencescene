@@ -80,6 +80,7 @@ class MultiviewRgbdBackend:
         self._motion_hypotheses = None
         self._grasp_support = None
         self._grasp_map = None
+        self._shape_map = None
         if self._bootstrap is not None:
             import os
             hand_model = os.environ.get("EVIDENCESCENE_GRASP_HAND_MODEL")
@@ -280,6 +281,23 @@ class MultiviewRgbdBackend:
                 fallback = self._grasp_support.shape.update(
                     frame, self._index, self._grasp_support.landmarks, primary_pose, pose is None
                 )
+                if primary_pose is not None and self._shape_map is not None:
+                    self._shape_map.close()
+                    self._shape_map = None
+                if self._shape_map is not None or fallback is not None:
+                    if self._shape_map is None:
+                        from ._grasp_submap import GraspSubmap
+                        self._shape_map = GraspSubmap(self._bootstrap.directory)
+                    seed = None
+                    if fallback is not None:
+                        seed = (fallback[0], self._grasp_support.shape.measured_center, fallback[1])
+                    elif link is not None:
+                        seed = self._grasp_support.map_seed
+                    visible = self._shape_map.update(frame, self._index, seed)
+                    if self._shape_map.closed:
+                        self._shape_map = None
+                    if fallback is None and pose is None:
+                        fallback = visible
                 if fallback is not None:
                     pose, temporal_evidence = fallback
             evidence = frame.evidence_hash
@@ -509,6 +527,9 @@ class MultiviewRgbdBackend:
         return dict(self._accelerator.calls) if self._accelerator is not None else {}
 
     def close(self):
+        if self._shape_map is not None:
+            self._shape_map.close()
+            self._shape_map = None
         if self._grasp_map is not None:
             self._grasp_map.close()
             self._grasp_map = None
