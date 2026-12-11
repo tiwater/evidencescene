@@ -648,8 +648,13 @@ def detect_hollow_rim_geometry(
 
 
 
-def observed_handle_pad_sides(views, masks, center, jaw_axis, width, finger_thickness):
-    """Locate opposing observed surface patches with measured space outside each patch."""
+def observed_handle_pad_sides(views, masks, center, jaw_axis, width, finger_thickness, occupied_out=None):
+    """Locate opposing observed surface patches with measured space outside each patch.
+
+    ``occupied_out`` optionally receives the sides whose outward pad space is already filled by
+    measured material, so a caller can tell "not seen yet" from "cannot be seen while that space
+    stays occupied".
+    """
     center = np.asarray(center, dtype=float)
     axis = np.asarray(jaw_axis, dtype=float)
     witnesses = {}
@@ -718,6 +723,8 @@ def observed_handle_pad_sides(views, masks, center, jaw_axis, width, finger_thic
                 span = np.linalg.svd(offsets-offsets.mean(axis=0), compute_uv=False) / np.sqrt(len(offsets))
                 if span[1] >= .001:
                     witnesses.setdefault(side, []).append(view.camera_id)
+    if occupied_out is not None:
+        occupied_out.update(occupied_sides)
     return {side: cameras for side, cameras in witnesses.items() if side not in occupied_sides}
 
 
@@ -725,11 +732,17 @@ def observed_handle_pad_sides(views, masks, center, jaw_axis, width, finger_thic
 def filter_handle_contact_evidence(proposals, views, masks, direction, width, finger_thickness):
     witnessed = []
     receipts = []
+    occupied_receipts = []
     for proposal in proposals:
+        occupied: set[int] = set()
         sides = observed_handle_pad_sides(
             views, masks, proposal.grasp_xyz_m, (-direction[1], direction[0], 0.), width, finger_thickness,
+            occupied_out=occupied,
         )
         receipts.append({str(side): cameras for side, cameras in sides.items()})
+        occupied_receipts.append(sorted(occupied))
         if -1 in sides and 1 in sides:
             witnessed.append(proposal)
-    return witnessed, {"handle_pad_witnesses_by_candidate": receipts, "handle_pad_candidates_checked": len(proposals), "handle_pad_evidence_missing": bool(proposals) and not bool(witnessed)}
+    return witnessed, {"handle_pad_witnesses_by_candidate": receipts, "handle_pad_candidates_checked": len(proposals),
+                       "handle_pad_evidence_missing": bool(proposals) and not bool(witnessed),
+                       "handle_pad_occupied_sides_by_candidate": occupied_receipts}

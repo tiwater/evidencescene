@@ -3334,3 +3334,24 @@ def test_handle_reobservation_discloses_simultaneous_views_and_preserves_the_sol
     fixed = _handle_contact_reobservation("carafe", handle, witnesses, {"head": view("head", (0.0, 0.0, 1.0), "head")})
     assert fixed.camera_id is None and fixed.viewpoint is None
     assert fixed.repositioning_supported is False and "No movable calibrated camera" in fixed.advice
+
+
+def test_handle_reobservation_refuses_a_viewpoint_when_the_pad_space_is_occupied():
+    """After a grasp the pads fill the outward space, so no view can witness that contact face."""
+    from types import SimpleNamespace
+
+    from evidencescene.affordance.grasp_6dof import _handle_contact_reobservation
+
+    handle = SimpleNamespace(handle_center_xyz_m=(0.50, 0.0, 0.30), handle_direction_xy=(1.0, 0.0),
+                             handle_width_m=0.030)
+    view = SimpleNamespace(camera_id="wrist", camera_role="wrist", camera_position_m=(0.50, 0.40, 0.335))
+
+    plan = _handle_contact_reobservation("carafe", handle, [{"-1": ["wrist"]}], {"wrist": view},
+                                         occupied_sides=[[-1, 1]])
+    assert plan.occupied_missing is True
+    assert plan.camera_id is None and plan.viewpoint is None
+    assert "already occupied" in plan.advice and "verify the hold" in plan.advice
+
+    # A side whose pad space is still open keeps an actionable recommendation.
+    open_side = _handle_contact_reobservation("carafe", handle, [{}], {"wrist": view}, occupied_sides=[[-1]])
+    assert open_side.occupied_missing is False and open_side.camera_id == "wrist"
