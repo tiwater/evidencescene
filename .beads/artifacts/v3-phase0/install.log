@@ -1,0 +1,16 @@
+Using Python 3.12.13 environment at: .beads/venv-v3-phase0
+Resolved 10 packages in 457ms
+   Building evidencescene @ file:///home/hugh/tc/evidencescene
+      Built evidencescene @ file:///home/hugh/tc/evidencescene
+Prepared 1 package in 3.40s
+Installed 10 packages in 16ms
+ + evidencescene==2.8.0 (from file:///home/hugh/tc/evidencescene)
+ + iniconfig==2.3.1
+ + numpy==2.5.5
+ + opencv-python-headless==5.1.0.95
+ + packaging==26.4
+ + pillow==13.0.0
+ + pluggy==1.7.0
+ + pygments==2.21.0
+ + pytest==9.2.0
+ + scipy==1.18.1

@@ -1,0 +1,9 @@
+Using Python 3.12.13 environment at: .beads/venv-v3-phase0
+Resolved 11 packages in 6ms
+   Building evidencescene @ file:///home/hugh/tc/evidencescene
+      Built evidencescene @ file:///home/hugh/tc/evidencescene
+Prepared 1 package in 4.07s
+Uninstalled 1 package in 0.53ms
+Installed 2 packages in 7ms
+ ~ evidencescene==2.8.0 (from file:///home/hugh/tc/evidencescene)
+ + setuptools==84.2.1

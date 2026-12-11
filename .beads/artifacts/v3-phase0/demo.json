@@ -1,0 +1,11 @@
+==========================================================================
+  EvidenceScene v2.8.0 — End-to-End Closed-Loop Pipeline Report
+==========================================================================
+[0] Stage-0 Preparation Prior (SAM 3D) : Sim(3) scale = 2.50x (RMSE 0.00 mm) | 360° Hybrid C_10 = 100.00% (1500 meas + 30 prior pts)
+[1] RGB-D Stream & O(runs) RLE Algebra : 24 frames | Mean Area = 588.0 px | Mean Adj. IoU = 0.6957
+[2] Factor-Graph Observability (F+G+R+M): 8 birth factors | Rejected rank-deficient frames = [6] | C1 re-acquisitions = [12]
+[3] 6D Pose Tracking (Ungated -> Ours) : Mean ADD 5.81 mm -> 1.39 mm | Mean ADD-S 3.62 mm -> 1.39 mm | Spread = 0.00 mm / 0.00 deg
+[4] 3D Surface Fusion (Naive -> M+S)   : P_10 95.20% -> 100.00% | C_10 96.69% -> 98.44% | F_95 9.00 mm -> 4.45 mm
+[5] L2 Pouring Safety Verification     : Status = safe_to_pour (safe=True) | 95% Rim Clearance = +31.19 mm
+[6] Live Runtime Performance & Digest  : 0.34 ms/frame (2919.7 FPS) | RLE vs Dense = 231.8x | Digest = 37030c4edff0a038
+==========================================================================

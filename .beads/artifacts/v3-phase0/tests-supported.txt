@@ -1,0 +1,45 @@
+.......F................................................................ [ 85%]
+............                                                             [100%]
+=================================== FAILURES ===================================
+_______________ test_native_extension_active_and_setup_build_ext _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-hugh/pytest-110/test_native_extension_active_a0')
+
+    def test_native_extension_active_and_setup_build_ext(tmp_path: Path) -> None:
+        disabled = os.environ.get("EVIDENCESCENE_DISABLE_NATIVE") == "1"
+        assert es_accel.native_enabled() is (not disabled)
+    
+        had_build_dir = (ROOT / "build").exists()
+        pre_existing_so = set((ROOT / "evidencescene").glob("_native*.so"))
+        build_lib = tmp_path / "lib"
+        build_temp = tmp_path / "temp"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "setup.py",
+                "build_ext",
+                "--build-lib",
+                str(build_lib),
+                "--build-temp",
+                str(build_temp),
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+>       assert proc.returncode == 0, f"setup.py build_ext failed:\n{proc.stderr}\n{proc.stdout}"
+E       AssertionError: setup.py build_ext failed:
+E         Traceback (most recent call last):
+E           File "/home/hugh/tc/evidencescene/setup.py", line 6, in <module>
+E             from setuptools import Extension, setup
+E         ModuleNotFoundError: No module named 'setuptools'
+E         
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/home/hugh/tc/evidencescene/.beads/venv-v3-phase0/bin/python', 'setup.py', 'build_ext', '--bui...ne 6, in <module>\n    from setuptools import Extension, setup\nModuleNotFoundError: No module named \'setuptools\'\n').returncode
+
+tests/test_kernel_acceleration_parity.py:58: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_kernel_acceleration_parity.py::test_native_extension_active_and_setup_build_ext
+1 failed, 83 passed in 3.87s
