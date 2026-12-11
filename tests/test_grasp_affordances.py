@@ -3295,3 +3295,42 @@ def test_sparse_convex_cube_corner_is_not_a_protruding_handle():
         np.where(measured, 0.12, 0), measured, gx0=0, gy0=0, pitch_m=0.003, support_plane_z_m=0,
     )
     assert feature is None or not feature.is_detected
+
+
+def test_handle_reobservation_discloses_simultaneous_views_and_preserves_the_sole_witness():
+    """es-7sd: one camera must not be cycled between mutually incompatible pad faces."""
+    from types import SimpleNamespace
+
+    from evidencescene.affordance.grasp_6dof import _handle_contact_reobservation
+
+    handle = SimpleNamespace(handle_center_xyz_m=(0.50, 0.0, 0.30), handle_direction_xy=(1.0, 0.0),
+                             handle_width_m=0.030)
+
+    def view(camera_id, position, role="mobile"):
+        return SimpleNamespace(camera_id=camera_id, camera_role=role, camera_position_m=position)
+
+    # Side -1 is witnessed by `observer` alone; `standby` is closer to nothing but can see the missing side.
+    witnesses = [{"-1": ["observer"]}]
+    observer, standby = view("observer", (0.50, -0.569, 0.335)), view("standby", (0.50, 1.149, 0.335))
+    plan = _handle_contact_reobservation("carafe", handle, witnesses, {"observer": observer, "standby": standby})
+    assert plan.camera_id == "standby", plan  # the sole witness of the observed face is preserved
+    assert plan.viewpoint is not None and plan.region_id == "carafe:handle_contact_side_+1"
+    assert plan.unobserved_centroid is not None
+    assert plan.missing_evidence == ("opposing_handle_contact_surface_side_+1:carafe",)
+    assert "same scene cursor" in plan.advice and plan.repositioning_supported is True
+
+    # With only the sole witness movable, moving it would discard the face it already sees.
+    alone = _handle_contact_reobservation("carafe", handle, witnesses, {"observer": observer})
+    assert alone.camera_id is None and alone.viewpoint is None
+    assert "would discard" in alone.advice and alone.repositioning_supported is True
+
+    # Nothing witnessed yet: the nearest movable camera is recommended for the first missing face.
+    both = _handle_contact_reobservation("carafe", handle, [{}], {"observer": observer, "standby": standby})
+    assert both.camera_id == "observer"
+    assert both.missing_evidence == (
+        "opposing_handle_contact_surface_side_-1:carafe", "opposing_handle_contact_surface_side_+1:carafe")
+
+    # No movable camera at all is typed unavailability, not a fabricated recommendation.
+    fixed = _handle_contact_reobservation("carafe", handle, witnesses, {"head": view("head", (0.0, 0.0, 1.0), "head")})
+    assert fixed.camera_id is None and fixed.viewpoint is None
+    assert fixed.repositioning_supported is False and "No movable calibrated camera" in fixed.advice

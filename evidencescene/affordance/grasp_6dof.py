@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace as _dc_replace
+from dataclasses import dataclass, replace as _dc_replace
 import math
 from typing import Any, Callable, Mapping, Sequence
 
@@ -26,6 +26,75 @@ from evidencescene.spatial_relations import (
     SupportingObservation,
     _shaft_xy_at_z,
 )
+
+
+@dataclass(frozen=True)
+class _HandleReobservation:
+    """What is still needed to certify a handle wrap, without cycling one camera between faces."""
+
+    missing_evidence: tuple[str, ...]
+    region_id: str | None
+    camera_role: str
+    camera_id: str | None
+    viewpoint: tuple[float, float, float] | None
+    unobserved_centroid: tuple[float, float, float] | None
+    advice: str
+    repositioning_supported: bool
+
+
+def _handle_contact_reobservation(
+    entity_id: str,
+    handle: ProtrudingHandleGeometry3D,
+    witnesses: Sequence[Mapping[str, Any]],
+    views: Mapping[str, Any],
+) -> _HandleReobservation:
+    """Describe the missing opposing pad faces and which camera could supply them.
+
+    Both faces must be witnessed at the same scene cursor, so a camera that alone witnesses an
+    already observed face is never recommended for a move: doing so would discard that evidence
+    and make the next query ask for the face that was just seen. When every movable camera is
+    such a sole witness the hint names no camera and no viewpoint and says why.
+    """
+    center = np.asarray(handle.handle_center_xyz_m, dtype=np.float64)
+    dx, dy = handle.handle_direction_xy
+    axis = np.asarray([-dy, dx, 0.0], dtype=np.float64)
+    best = max(witnesses or [{}], key=len)
+    missing_sides = [side for side in (-1, 1) if str(side) not in best]
+    observed_sides = [side for side in (-1, 1) if side not in missing_sides]
+    mobile = [v for v in views.values() if v.camera_role in ("wrist", "eye_in_hand", "mobile", "mobile_wrist")]
+    sole_witnesses = {
+        str(cam)
+        for side in observed_sides
+        for cam in (set(best.get(str(side)) or ()) if len(set(best.get(str(side)) or ())) == 1 else set())
+    }
+    half_width = 0.5 * float(getattr(handle, "handle_width_m", 0.0) or 0.0)
+    advice = ("Both opposing pad faces and the depth in the outward finger space must be witnessed at the "
+              "same scene cursor; one face alone cannot certify a handle wrap.")
+    region_id = f"{entity_id}:handle_contact_side_{missing_sides[0]:+d}" if missing_sides else None
+    unobserved = (tuple(float(v) for v in (center + half_width * missing_sides[0] * axis))
+                  if missing_sides else None)
+    alternatives = [
+        (str(v.camera_id) in sole_witnesses, float(np.linalg.norm(np.asarray(v.camera_position_m) - point)),
+         str(v.camera_id), tuple(float(c) for c in point), str(v.camera_role))
+        for side in missing_sides
+        for point in [center + .22 * side * axis + np.array([0., 0., .035])]
+        for v in mobile
+    ]
+    preserving = [a for a in alternatives if not a[0]]
+    if preserving:
+        _, _, camera_id, viewpoint, camera_role = min(preserving, key=lambda a: (a[1], a[2]))
+    elif alternatives:
+        camera_id, viewpoint, camera_role = None, None, "mobile"
+        advice += (" Every movable camera already witnesses the opposite face, so moving one would discard "
+                   "that evidence; supply a second calibrated view of the missing side at the same exposure.")
+    else:
+        camera_id, viewpoint, camera_role = None, None, "mobile"
+        advice += " No movable calibrated camera is available to observe the missing side."
+    return _HandleReobservation(
+        missing_evidence=tuple(f"opposing_handle_contact_surface_side_{side:+d}:{entity_id}" for side in missing_sides),
+        region_id=region_id, camera_role=camera_role, camera_id=camera_id, viewpoint=viewpoint,
+        unobserved_centroid=unobserved, advice=advice, repositioning_supported=bool(mobile),
+    )
 
 
 def _evaluate_6dof_finger_pads_world(
@@ -1427,23 +1496,21 @@ def _resolve_empty_grasp_verdict(
     if blocked_parts or missing_handle:
         missing = (f"opposing_handle_contact_surfaces_and_pad_space:{entity_id}" if missing_handle else f"unoccluded_safe_part:{entity_id}")
         camera_id = evaluator._select_mobile_camera_id(rec)
+        camera_role = "mobile"
         viewpoint = (geom.centroid_xyz_m[0], geom.centroid_xyz_m[1], geom.top_z_m + .22)
+        region_id = None
+        unobserved_centroid = None
+        repositioning_supported = None
+        advice = ("Observe the opposing contact faces and depth in the outward finger space from a lateral view."
+                  if missing_handle else "No allowed contact part is observable from current views.")
+        side_missing: tuple[str, ...] = ()
         if missing_handle and handle is not None and handle.is_detected:
-            center = np.asarray(handle.handle_center_xyz_m)
-            dx, dy = handle.handle_direction_xy
-            axis = np.asarray([-dy, dx, 0.])
-            witnesses = isolation_metrics.get("handle_pad_witnesses_by_candidate") or [{}]
-            best = max(witnesses, key=len)
-            missing_sides = [side for side in (-1, 1) if str(side) not in best]
-            mobile = [v for v in rec.views.values() if v.camera_role in ("wrist", "eye_in_hand", "mobile", "mobile_wrist")]
-            if mobile and missing_sides:
-                alternatives = [
-                    (float(np.linalg.norm(np.asarray(v.camera_position_m) - point)), v.camera_id, tuple(point))
-                    for side in missing_sides
-                    for point in [center + .22 * side * axis + np.array([0., 0., .035])]
-                    for v in mobile
-                ]
-                _, camera_id, viewpoint = min(alternatives)
+            plan = _handle_contact_reobservation(
+                entity_id, handle, isolation_metrics.get("handle_pad_witnesses_by_candidate") or [{}], rec.views,
+            )
+            camera_id, camera_role, viewpoint = plan.camera_id, plan.camera_role, plan.viewpoint
+            region_id, unobserved_centroid, advice = plan.region_id, plan.unobserved_centroid, plan.advice
+            side_missing, repositioning_supported = plan.missing_evidence, plan.repositioning_supported
         return AffordanceQueryVerdict(
             decision="unknown",
             entity_id=entity_id,
@@ -1460,16 +1527,17 @@ def _resolve_empty_grasp_verdict(
             freshness_status=fresh_status,
             reason=("opposing_handle_contacts_require_reobservation" if missing_handle else
                     f"no_allowed_graspable_part_visible_given_avoid_parts:{','.join(sorted(blocked_parts))}"),
-            missing_evidence=(missing,),
+            missing_evidence=(missing, *side_missing),
             reobservation_hint=ReobservationHint(
-                missing_evidence=(missing,),
+                missing_evidence=(missing, *side_missing),
                 target_entity_id=entity_id,
-                region_id=None,
-                recommended_camera_role="mobile",
+                region_id=region_id,
+                recommended_camera_role=camera_role,
                 recommended_camera_id=camera_id,
                 recommended_viewpoint_xyz_m=viewpoint,
-                reason=("Observe the opposing contact faces and depth in the outward finger space from a lateral view."
-                        if missing_handle else "No allowed contact part is observable from current views."),
+                reason=advice,
+                camera_repositioning_supported=repositioning_supported,
+                unobserved_centroid_xyz_m=unobserved_centroid,
             ),
             metrics={**fresh_metrics, **prior_verdict.metrics, **int_m, **isolation_metrics, "geometric_lobe_detected": bool(handle and handle.is_detected),
                      "avoid_parts": sorted(blocked_parts), **rej_m},
