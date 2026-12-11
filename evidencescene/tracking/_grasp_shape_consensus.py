@@ -46,6 +46,7 @@ class GraspShapeConsensus:
         self.last_contact = None
         self.last_side = None
         self.material_anchors = []
+        self.hand_observation = None
 
     def verify_material_motion(self, frame, index, accepted):
         if self.center is None:
@@ -55,15 +56,21 @@ class GraspShapeConsensus:
             # bank with a transform that came from this bank.
             pose, evidence = accepted
             if not self.material_anchors or self.material_anchors[-1][0] + 3 <= index:
-                self.material_anchors = (self.material_anchors + [(index, frame, pose.copy(), evidence)])[-3:]
+                self.material_anchors = (self.material_anchors + [(index, frame, pose.copy(), evidence, self.hand_observation)])[-3:]
             return accepted
         if not self.material_anchors:
             return None
         from ._bidirectional_surface import dense_link
 
         candidates = []
-        for _, source, base, anchor_evidence in reversed(self.material_anchors):
+        for _, source, base, anchor_evidence, observed in reversed(self.material_anchors):
             paired = dense_link(source, frame)
+            if paired is None:
+                priors = []
+                if observed is not None and self.hand_observation is not None and observed[0] == self.hand_observation[0]:
+                    for keys in (slice(None), PALM, DISTAL):
+                        priors.append(rigid(observed[1][keys], self.hand_observation[1][keys]))
+                paired = dense_link(source, frame, motion_priors=priors)
             if paired is not None:
                 motion, correspondence = paired
                 candidates.append((motion @ base, correspondence, anchor_evidence))
@@ -79,6 +86,7 @@ class GraspShapeConsensus:
                           source=ancestor, correspondence=correspondence, target_hash=frame.evidence_hash)
 
     def update(self, frame, index, landmarks, primary_pose, missing):
+        self.hand_observation = None
         if self.source is None:
             if primary_pose is None:
                 return None
@@ -104,6 +112,7 @@ class GraspShapeConsensus:
         if points is None or np.min(np.linalg.norm(points[:, None] - hand[TIPS], axis=2)) >= .055:
             return None
         self.last_contact = index
+        self.hand_observation = side, hand
         if primary_pose is not None:
             self.references = (self.references + [(frame.evidence_hash, hand, primary_pose.copy())])[-8:]
             return None

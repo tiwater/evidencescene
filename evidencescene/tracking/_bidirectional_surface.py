@@ -118,7 +118,7 @@ def exposure_corrected(errors, fit):
     return errors
 
 
-def dense_link(previous, current):
+def dense_link(previous, current, motion_priors=None):
     import cupy as cp
 
     a, b = TargetSurface(previous, cp), TargetSurface(current, cp)
@@ -133,12 +133,12 @@ def dense_link(previous, current):
             pose[:3,3] = b.center+.01*params[3:]-pose[:3,:3]@a.center
         return poses
 
-    def residual(parameters, level):
+    def residual(parameters, level, *, withheld=False):
         poses = matrices(np.atleast_2d(parameters))
         blocks = []
         for source, dest, batch in ((a,b,poses),(b,a,np.linalg.inv(poses))):
             full = source.errors(dest, batch, level, kernel, cp)
-            e = exposure_corrected(full, ~source.held)[:,~source.held]
+            e = exposure_corrected(full, ~source.held)[:,source.held if withheld else ~source.held]
             visible = e[:,:,5] > 0
             blocks.extend((e[:,:,0].clip(-8,8)/2,
                            np.where(visible,e[:,:,4].clip(-.035,.035),.025)/.006,
@@ -152,11 +152,38 @@ def dense_link(previous, current):
         return ((values[:6]-values[6:])/(2*steps[:,None])).T
 
     params = np.zeros(6)
+    proposals = None
+    if motion_priors is not None:
+        initial = [params]
+        for motion in motion_priors:
+            rot = motion[:3, :3]
+            angle = cv2.Rodrigues(rot)[0].ravel()
+            shift = (rot @ a.center + motion[:3, 3] - b.center) / .01
+            initial.extend((np.r_[angle, shift], np.r_[angle, [0., 0., 0.]]))
+        source_axes = cp.asnumpy(cp.linalg.eigh(cp.cov(a.xyz.T))[1])
+        target_axes = cp.asnumpy(cp.linalg.eigh(cp.cov(b.xyz.T))[1])
+        for signs in ((1, 1, 1), (-1, -1, 1), (-1, 1, -1), (1, -1, -1)):
+            rot = target_axes @ np.diag(signs) @ source_axes.T
+            if np.linalg.det(rot) < 0:
+                rot = target_axes @ np.diag([-signs[0], signs[1], signs[2]]) @ source_axes.T
+            initial.append(np.r_[cv2.Rodrigues(rot)[0].ravel(), [0., 0., 0.]])
+        proposals = np.asarray(initial)
+        errors = residual(proposals, 0)
+        params = proposals[np.argmin(np.mean(np.sqrt(1 + errors * errors) - 1, axis=1))]
     for level in range(2):
         params = least_squares(lambda t: residual(t,level)[0], params,
                                jac=lambda t: jacobian(t,level), loss="soft_l1", max_nfev=16).x
 
     pose = matrices([params])
+    if proposals is not None:
+        # Discard an orientation if the held-out surfaces also explain a substantially different turn.
+        angles = np.array([cv2.Rodrigues(p[:3, :3] @ pose[0, :3, :3].T)[0].ravel() for p in matrices(proposals)])
+        alternatives = proposals[np.linalg.norm(angles, axis=1) > np.deg2rad(45)]
+        if len(alternatives):
+            errors = residual(np.vstack((params, alternatives)), 1, withheld=True)
+            costs = np.mean(np.sqrt(1 + errors * errors) - 1, axis=1)
+            if costs[0] > .9 * np.min(costs[1:]):
+                return None
     checks = []
     for source, dest, batch in ((a,b,pose),(b,a,np.linalg.inv(pose))):
         errors = source.errors(dest,batch,1,kernel,cp)
