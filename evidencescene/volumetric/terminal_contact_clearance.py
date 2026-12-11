@@ -316,33 +316,59 @@ def build_contact_envelope_3d(
     )
 
 
+@dataclass(frozen=True)
+class ContactPatchMeasurement:
+    keys: np.ndarray
+    missing: tuple[str, ...] = ()
+    focus_world: tuple[float, ...] | None = None
+    outward_world: tuple[float, ...] | None = None
+
+
 def measured_contact_patch(
     record: Mapping[str, Any], points: np.ndarray, foreign_keys: np.ndarray,
     voxel_size_m: float, jaw_pad_calibration: Any,
-) -> np.ndarray:
-    """Freeze measured, exclusively attributed voxels at the expected tool contact faces."""
+) -> ContactPatchMeasurement:
+    """Measure each required face separately and locate the first unresolved face in world coordinates."""
     envelope = build_contact_envelope_3d(
         record, voxel_size_m=voxel_size_m, safety_margin_m=0.0, jaw_pad_calibration=jaw_pad_calibration,
     )
     pose = envelope.grasp_pose_4x4
     local = (points - pose[:3, 3]) @ pose[:3, :3]
     keys = _pack_voxel_keys(np.floor(points / voxel_size_m).astype(np.int64))
-    footprint = ~np.isin(keys, foreign_keys) & envelope.contains_points_world(points)
+    exclusive = ~np.isin(keys, foreign_keys)
+    footprint = envelope.contains_points_world(points)
     footprint &= np.abs(local[:, 1] - envelope.y_center_local_m) <= envelope.pad_width_y_m / 2
     tolerance = voxel_size_m / 2
+    empty = np.empty(0, dtype=np.int64)
     if envelope.is_tip_contact:
         footprint &= np.abs(local[:, 0]) <= max(0.006, envelope.finger_thickness_m / 2)
         footprint &= np.abs(local[:, 2] - envelope.tip_overhang_z_m) <= tolerance
+        faces = [("tip", footprint, 0.0, envelope.tip_overhang_z_m, -pose[:3, 2])]
     else:
         half_span = float(record.get("measured_contact_span_m") or 0) / 2
-        if half_span <= 0 or envelope.inner_jaw_half_x_m < half_span:
-            return np.empty(0, dtype=np.int64)
+        if half_span <= 0:
+            return ContactPatchMeasurement(empty, ("measured_contact_span_missing",))
+        if envelope.inner_jaw_half_x_m < half_span:
+            return ContactPatchMeasurement(empty, ("jaw_opening_below_contact_span",))
         footprint &= (local[:, 2] >= envelope.pad_back_z_m) & (local[:, 2] <= envelope.tip_overhang_z_m)
         footprint &= np.abs(np.abs(local[:, 0]) - half_span) <= tolerance
-        sides = local[footprint, 0]
-        if not (np.any(sides < 0) and np.any(sides > 0)):
-            return np.empty(0, dtype=np.int64)
-    return np.unique(keys[footprint])
+        z = (envelope.pad_back_z_m + envelope.tip_overhang_z_m) / 2
+        faces = [(name, footprint & (sign * local[:, 0] > 0), sign * half_span, z, sign * pose[:3, 0])
+                 for sign, name in ((-1, "negative_jaw"), (1, "positive_jaw"))]
+
+    missing = []
+    focus = outward = None
+    for name, mask, x, z, normal in faces:
+        if np.any(mask & exclusive):
+            continue
+        cause = "competing_owner" if np.any(mask) else "target_surface_unobserved"
+        missing.append(f"{name}_{cause}")
+        if focus is None:
+            focus = tuple(pose[:3, 3] + pose[:3, :3] @ [x, envelope.y_center_local_m, z])
+            outward = tuple(normal)
+    if missing:
+        return ContactPatchMeasurement(empty, tuple(missing), focus, outward)
+    return ContactPatchMeasurement(np.unique(keys[footprint & exclusive]))
 
 
 def resolve_terminal_corridor_pose_slice(
@@ -846,6 +872,8 @@ def evaluate_terminal_open_gripper_poses(
     pose_contact_xyz: list[tuple[float, float, float] | None] = [None] * p_term
     pose_contact_eid: list[str | None] = [None] * p_term
 
+    support_hits = np.zeros(p_term, dtype=bool)
+
     # 1a. Non-envelope obstacles (other entities, unowned obstacles, target outside E_cand) with FULL safety_margin_m
     if non_env_tree is not None:
         for spine_loc, rad in zip(wrist_spines, wrist_rads):
@@ -964,6 +992,7 @@ def evaluate_terminal_open_gripper_poses(
                 pose_occ_hits[pi] += 1
                 if pose_contact_xyz[pi] is None:
                     c_pt = corners_w[pi, min_ci]
+                    support_hits[pi] = True
                     pose_contact_xyz[pi] = (float(c_pt[0]), float(c_pt[1]), float(sup_z_f))
                     pose_contact_eid[pi] = None
 
@@ -1051,6 +1080,7 @@ def evaluate_terminal_open_gripper_poses(
         "independent_hit": independent_hit,
         "pose_min_clear": pose_min_clear,
         "pose_occ_hits": pose_occ_hits,
+        "support_hits": support_hits,
         "pose_contact_xyz": pose_contact_xyz,
         "pose_contact_eid": pose_contact_eid,
         "free_by_pose": free_flat_t.reshape(p_term, n_qt),
@@ -1257,6 +1287,8 @@ def dispatch_candidate_bound_terminal_clearance(
     pose_occ_hits = np.zeros((p_tot,), dtype=np.int32)
     pose_contact_xyz: list[tuple[float, float, float] | None] = [None] * p_tot
     pose_contact_eid: list[str | None] = [None] * p_tot
+    support_hits = np.zeros(p_tot, dtype=bool)
+    payload_hits = np.zeros(p_tot, dtype=bool)
     pose_free_list: list[np.ndarray] = [np.zeros((1,), dtype=bool)] * p_tot
     pose_probes_list: list[np.ndarray] = [np.zeros((0, 3), dtype=np.float64)] * p_tot
     far_plane_total = 0
@@ -1397,7 +1429,7 @@ def dispatch_candidate_bound_terminal_clearance(
             voxel_size_m=voxel_size_m,
         )
         in_env_occ = envelope.contains_points_world(occ_xyz_raw) if len(occ_xyz_raw) > 0 else np.zeros((0,), dtype=bool)
-        patch_keys = cand_record.get("contact_patch_voxel_keys", ()) if cand_record.get("decision") == "clear" else ()
+        patch_keys = cand_record.get("contact_patch_voxel_keys", ()) if cand_record.get("decision") in ("clear", "blocked") else ()
         in_contact_excl = in_target_owned & in_env_occ & np.isin(occ_keys_raw, patch_keys)
         excluded_contact_voxels = int(np.sum(in_contact_excl))
         target_contact_pts_w = occ_xyz_raw[in_contact_excl]
@@ -1474,9 +1506,11 @@ def dispatch_candidate_bound_terminal_clearance(
                     independent_hit = True
                 term_eval["pose_occ_hits"][-1] += 1
                 term_eval["pose_min_clear"][-1] = min(0.0, term_eval["pose_min_clear"][-1])
+                term_eval["support_hits"][-1] = False
                 term_eval["pose_contact_xyz"][-1] = tuple(float(v) for v in hit)
                 term_eval["pose_contact_eid"][-1] = owner
                 break
+        support_hits[p_term_start:] = term_eval["support_hits"]
         pose_min_clear[p_term_start:] = term_eval["pose_min_clear"]
         pose_occ_hits[p_term_start:] = term_eval["pose_occ_hits"]
         for loc_i in range(p_tot - p_term_start):
@@ -1499,6 +1533,8 @@ def dispatch_candidate_bound_terminal_clearance(
             binding_error = "contact_region_unresolved"
             binding_unknown_cause = "unproven_continuous_clearance"
         excl_region_dict = envelope.to_excluded_region_dict(excluded_contact_voxels)
+        if cand_record.get("contact_patch_missing_evidence"):
+            excl_region_dict["missing_evidence"] = list(cand_record["contact_patch_missing_evidence"])
         if unresolved_sources:
             excl_region_dict["unresolved_surface_entity_ids"] = unresolved_sources
         excl_region_dict["exclusion_resolved"] = binding_error is None
@@ -1512,6 +1548,12 @@ def dispatch_candidate_bound_terminal_clearance(
         if voxel_owner and voxel_owner != envelope.entity_id:
             excl_region_dict["voxel_owner_entity_id"] = voxel_owner
             excl_region_dict["alias_entity_ids"] = [voxel_owner]
+
+        if binding_error is None and cand_record.get("decision") == "blocked":
+            # Replay the witnessed collision with its real patch. A diagnostic
+            # candidate cannot become an executable certificate on another path.
+            binding_error = "contact_candidate_terminal_sweep_blocked"
+            binding_unknown_cause = "invalid_contact_candidate_binding"
 
     if payload_local is not None:
         # Contact permission applies to the bound tool, never to a carried object.
@@ -1538,6 +1580,7 @@ def dispatch_candidate_bound_terminal_clearance(
                 if gap < safety_margin_m:
                     independent_hit = True
                     pose_occ_hits[i] += 1
+                    payload_hits[i] = support_hits[i] = True
                     pose_contact_xyz[i] = (float(ctr[0]), float(ctr[1]), float(bottom))
                     pose_contact_eid[i] = None
             if base_tree is None:
@@ -1551,6 +1594,8 @@ def dispatch_candidate_bound_terminal_clearance(
                 if gaps[nearest] < safety_margin_m:
                     independent_hit = True
                     pose_occ_hits[i] += int(np.sum(gaps < safety_margin_m))
+                    payload_hits[i] = True
+                    support_hits[i] = False
                     pose_contact_xyz[i] = tuple(points[nearest])
                     pose_contact_eid[i] = _owner_of_point(points[nearest])
 
@@ -1561,6 +1606,7 @@ def dispatch_candidate_bound_terminal_clearance(
     first_collision_dist: float | None = None
     first_collision_xyz: tuple[float, float, float] | None = None
     first_collision_eid: str | None = None
+    first_hit_pose: int | None = None
     first_unknown_seg: int | None = None
     first_unknown_dist: float | None = None
     global_min_clear: float | None = float(pose_min_clear.min()) if np.isfinite(pose_min_clear).any() else None
@@ -1646,6 +1692,7 @@ def dispatch_candidate_bound_terminal_clearance(
             first_collision_dist = seg_start_dist + prev_alpha * seg_len
             first_collision_xyz = seg_first_contact
             first_collision_eid = seg_block_eid
+            first_hit_pose = p0_i + first_p_loc
 
         if (
             unknown_policy == "conservative"
@@ -1755,6 +1802,10 @@ def dispatch_candidate_bound_terminal_clearance(
         blocking_eid = None
         safe_dist = total_length
 
+    if overall_decision == "unknown" and binding_error == "contact_region_unresolved" and cand_record:
+        if cand_record.get("contact_observation_hint"):
+            reobs_hint = dict(cand_record["contact_observation_hint"])
+
     # A pose that misses the certified grasp must not be reported as a collision with
     # that same target. The solid tool capsule overlaps the target whenever the waypoint
     # is near it, so without this gate an IK drift is indistinguishable from contact.
@@ -1822,6 +1873,20 @@ def dispatch_candidate_bound_terminal_clearance(
     }
     if unknown_cause_counts is not None:
         verdict_metrics["unknown_cause_counts"] = unknown_cause_counts
+
+    if cand_record and cand_record.get("contact_certification_outcome"):
+        verdict_metrics["contact_certification_outcome"] = cand_record["contact_certification_outcome"]
+    if overall_decision == "blocked" and first_hit_pose is not None:
+        if support_hits[first_hit_pose]:
+            surface = "support_plane"
+        elif first_collision_eid is not None:
+            surface = "attributed_measured_surface"
+        else:
+            key = _pack_voxel_keys(np.floor(np.asarray(first_collision_xyz).reshape(1, 3) / voxel_size_m))[0]
+            owners = [owner for owner, keys in (entity_voxel_keys or {}).items() if key in keys]
+            surface = "contested_measured_surface" if len(owners) > 1 else "unattributed_measured_surface"
+        verdict_metrics["blocking_surface"] = surface
+        verdict_metrics["blocking_body"] = "payload" if payload_hits[first_hit_pose] else "tool"
 
     return SweptCollisionVerdict(
         decision=overall_decision,

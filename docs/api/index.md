@@ -16,6 +16,8 @@ An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a pas
 | Vocabulary | Values |
 |---|---|
 | `ARTICULATION_KINDS` | `auto`, `prismatic`, `revolute` |
+| `BOUND_BLOCKING_BODIES` | `payload`, `tool` |
+| `BOUND_BLOCKING_SURFACES` | `attributed_measured_surface`, `contested_measured_surface`, `support_plane`, `unattributed_measured_surface` |
 | `CLEARANCE_DECISIONS` | `blocked`, `clear`, `unknown` |
 | `CLEARANCE_UNKNOWN_CAUSES` | `depth_dropout`, `foreground_occlusion`, `invalid_contact_candidate_binding`, `missing_sibling_robot_geometry`, `no_observation`, `out_of_camera_fov`, `robot_self_occlusion`, `robot_state_unsynchronized`, `stale_contact_candidate_cursor`, `unproven_continuous_clearance` |
 | `CONTACT_MODES` | `antipodal`, `auto`, `handle_wrap`, `normal_press`, `planar_push`, `rim_pinch` |
@@ -1307,7 +1309,9 @@ For a bound sweep, attachment_dependent is true when the intended surface is
 unresolved and there is no independent collision witness. A blocked path can
 still have this flag when only the finger margin encounters material in the
 unresolved region. All occupied cells participate in the clearance decision.
-Older services can omit the field.
+Older services can omit the field. On services advertising bound_collision_witness_v1,
+metrics.blocking_body identifies the tool or payload and metrics.blocking_surface
+identifies the measured surface or support plane for a collision in a bound sweep.
 
 | Field | Type | Required |
 |---|---|---|
@@ -1338,7 +1342,12 @@ Older services can omit the field.
 
 ### `ContactProposalsReceipt`
 
-Typed receipt for unified ``SceneQueries.propose_contacts`` (contact candidates + grasp geometry).
+Contact candidates and grasp geometry at the pinned cursor.
+
+The contact_certification_outcomes metric counts tested candidates by outcome.
+A candidate's approach_clearance.metrics reports its contact_certification_outcome
+and the binding, excluded voxel count and collision witness from its terminal sweep,
+when evaluated. A blocked candidate can be replayed for diagnosis.
 
 | Field | Type | Required |
 |---|---|---|

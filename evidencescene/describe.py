@@ -61,6 +61,8 @@ _VOCABULARY_MODULES: tuple[tuple[str, str], ...] = (
     ("evidencescene.protocol.requests", "ENTITY_FOV_STATUSES"),
     ("evidencescene.protocol.types", "UNKNOWN_POLICIES"),
     ("evidencescene.protocol.types", "CLEARANCE_DECISIONS"),
+    ("evidencescene.protocol.types", "BOUND_BLOCKING_SURFACES"),
+    ("evidencescene.protocol.types", "BOUND_BLOCKING_BODIES"),
     ("evidencescene.protocol.types", "HELD_OBB_FRAMES"),
     ("evidencescene.protocol.types", "CLEARANCE_UNKNOWN_CAUSES"),
     ("evidencescene.protocol.observations", "INGEST_MODES"),

@@ -607,9 +607,9 @@ def _handle_propose_contacts(
             if m_e is not None:
                 eff_entity_masks[str(cid_e)] = np.asarray(m_e, dtype=bool)
     raw_mhints = list(mask_hints) if mask_hints else list(p.get("mask_hints", ()))
+    rec_m = ev._resolve_record(pinned_cur)
+    views_m = rec_m.views if rec_m is not None else {}
     if raw_mhints:
-        rec_m = ev._resolve_record(pinned_cur)
-        views_m = rec_m.views if rec_m is not None else {}
         for mh in raw_mhints:
             mh_cid = str(mh.get("camera_id") if isinstance(mh, Mapping) else getattr(mh, "camera_id", "")).strip()
             mh_mask = mh.get("mask_bool_hw") if isinstance(mh, Mapping) else getattr(mh, "mask_bool_hw", None)
@@ -692,6 +692,7 @@ def _handle_propose_contacts(
         rt.store,
         res,
         check_terminal=check_terminal,
+        views=tuple(views_m.values()),
         max_jaw_width_m=gripper.max_jaw_width_m,
         tool_capsules=certificate_tool,
         robot_id=req_rid_c, effector_id=req_eid_c,

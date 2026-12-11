@@ -6,10 +6,11 @@ carries only ``candidate_id``; voxel keys stay in-process and are never sent by 
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections import Counter
+from dataclasses import asdict, replace
 import hashlib
 import json
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
@@ -20,8 +21,8 @@ from evidencescene.affordance.types import (
 )
 from evidencescene.protocol.queries import SweptPathQuery
 from evidencescene.spatial_relations.types import ReobservationHint
-from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys
-from evidencescene.volumetric.terminal_contact_clearance import measured_contact_patch
+from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys, summarize_camera_repositioning
+from evidencescene.volumetric.terminal_contact_clearance import ContactPatchMeasurement, measured_contact_patch
 
 
 def register_certified_contact_candidates(
@@ -43,9 +44,16 @@ def register_certified_contact_candidates(
     support_plane_z_m: float | None,
     clearance_field: Any | None,
     clearance_field_version: int | None,
+    views: Sequence[Any],
 ) -> AffordanceQueryVerdict:
     """Publish the highest-ranked candidates that pass the cursor-bound terminal sweep."""
-    if not isinstance(verdict, AffordanceQueryVerdict) or not verdict.proposals or verdict.decision != "ready":
+    if not isinstance(verdict, AffordanceQueryVerdict) or not verdict.proposals:
+        return verdict
+    # The coarse neighborhood includes empty space between the fingers. When it
+    # is inconclusive, the registered tool's actual solids can still be checked.
+    if verdict.decision != "ready" and not (
+        verdict.reason == "neighbor_clearance_unknown_requires_reobservation" and tool_capsules
+    ):
         return verdict
     voxel_keys = _owned_array(clearance_field, clearance_field_version, entity_id, points=False)
     surface_pts = _owned_array(clearance_field, clearance_field_version, entity_id, points=True)
@@ -58,9 +66,10 @@ def register_certified_contact_candidates(
         non_target = clearance_field.snapshot_non_entity_voxel_xyz(entity_id, clearance_field_version)
         foreign.append(_pack_voxel_keys(np.floor(non_target / clearance_field.voxel_size_m)))
         foreign_keys = np.unique(np.concatenate(foreign))
-    unresolved_records = {}
+    diagnostic_records = {}
     certified: list[AffordanceProposal] = []
     proposals = list(verdict.proposals)
+    outcomes: Counter[str] = Counter()
     for i, proposal in enumerate(proposals):
         approach = proposal.approach_clearance
         if approach is None or approach.decision != "clear":
@@ -105,11 +114,12 @@ def register_certified_contact_candidates(
             rec["open_jaw_span_m"] = float(opening)
         # The same grasp pose can be certified for different jaw geometries.
         # Bind every scalar used to reconstruct the contact envelope into its id.
-        patch = np.empty(0, dtype=np.int64)
+        measurement = ContactPatchMeasurement(np.empty(0, dtype=np.int64), ("target_surface_attribution_missing",))
         if surface_pts is not None and voxel_keys is not None:
-            patch = measured_contact_patch(
+            measurement = measured_contact_patch(
                 rec, surface_pts, foreign_keys, clearance_field.voxel_size_m, jaw_pad_calibration,
             )
+        patch = measurement.keys
         encoded = json.dumps(rec, sort_keys=True, separators=(",", ":"), allow_nan=False)
         cid = hashlib.sha256(encoded.encode() + patch.astype("<i8").tobytes()).hexdigest()
         rec["candidate_id"] = cid
@@ -117,10 +127,28 @@ def register_certified_contact_candidates(
         rec["reconstructed_target_voxel_keys"] = voxel_keys
         rec["reconstructed_target_surface_pts_w"] = surface_pts
         sweep = check_terminal(rec) if len(patch) else None
+        if measurement.missing == ("jaw_opening_below_contact_span",):
+            outcome = "jaw_opening_below_contact_span"
+        elif not len(patch):
+            outcome = "contact_patch_unresolved"
+        elif sweep is None:
+            outcome = "tool_geometry_unavailable"
+        else:
+            outcome = f'terminal_sweep_{sweep["status"]}'
+        outcomes[outcome] += 1
+        rec["contact_certification_outcome"] = outcome
+        inspection = {**approach.metrics, "contact_certification_outcome": outcome}
+        if sweep:
+            sweep_metrics = sweep.get("metrics") or {}
+            for key in ("contact_candidate_binding_status", "excluded_contact_voxel_count", "blocking_surface", "blocking_body"):
+                if key in sweep_metrics:
+                    inspection[key] = sweep_metrics[key]
+            inspection["attachment_dependent"] = sweep.get("attachment_dependent")
         if sweep and sweep["status"] == "clear":
             records[cid] = rec
             certified.append(replace(
-                proposal, candidate_id=cid, suggested_open_jaw_width_m=opening or proposal.suggested_open_jaw_width_m,
+                proposal, candidate_id=cid, approach_clearance=replace(approach, metrics=inspection),
+                suggested_open_jaw_width_m=opening or proposal.suggested_open_jaw_width_m,
             ))
             if len(certified) >= max_candidates:
                 break
@@ -129,50 +157,90 @@ def register_certified_contact_candidates(
         reason = sweep["reason"] if sweep else (
             "contact_region_unresolved" if not len(patch) else "tool_geometry_unavailable"
         )
-        sweep_hint = (sweep or {}).get("reobservation_hint") or {}
-        missing = tuple(sweep_hint.get("missing_evidence") or (reason,)) if decision == "unknown" else ()
-        advice = ("Supply calibrated tool geometry." if reason == "tool_geometry_unavailable" else
-                  "Observe the target from a view that distinguishes each intended contact surface.")
-        hint = ReobservationHint(
-            missing_evidence=missing, target_entity_id=entity_id, region_id=None,
-            recommended_camera_role=sweep_hint.get("recommended_camera_role"),
-            recommended_camera_id=sweep_hint.get("recommended_camera_id"),
-            recommended_viewpoint_xyz_m=sweep_hint.get("recommended_viewpoint_xyz_m"),
-            reason=sweep_hint.get("reason") or advice,
-            unknown_cause=(sweep or {}).get("unknown_cause") or reason,
-            unobserved_centroid_xyz_m=sweep_hint.get("unobserved_centroid_xyz_m") or proposal.grasp_xyz_m,
-        ) if missing else None
+        if outcome == "jaw_opening_below_contact_span":
+            decision, reason = "blocked", outcome
+        hint = None
+        if reason == "contact_region_unresolved" and measurement.missing:
+            hint = _contact_observation_hint(measurement, proposal, entity_id, views)
+        elif decision == "unknown":
+            sweep_hint = (sweep or {}).get("reobservation_hint") or {}
+            hint = ReobservationHint(
+                missing_evidence=tuple(sweep_hint.get("missing_evidence") or (reason,)), target_entity_id=entity_id,
+                region_id=sweep_hint.get("region_id"), recommended_camera_role=sweep_hint.get("recommended_camera_role"),
+                recommended_camera_id=sweep_hint.get("recommended_camera_id"),
+                recommended_viewpoint_xyz_m=sweep_hint.get("recommended_viewpoint_xyz_m"),
+                camera_repositioning_supported=sweep_hint.get("camera_repositioning_supported"),
+                reason=sweep_hint.get("reason") or ("Supply calibrated tool geometry." if sweep is None else reason),
+                unknown_cause=(sweep or {}).get("unknown_cause") or reason,
+                unobserved_centroid_xyz_m=sweep_hint.get("unobserved_centroid_xyz_m") or proposal.grasp_xyz_m,
+            )
+        missing = hint.missing_evidence if hint else ()
         checked = replace(
             approach, decision=decision, reason=reason,
             max_safe_distance_m=float(sweep["safe_travel_distance_m"]) if sweep else 0.0,
             first_obstacle_xyz_m=sweep.get("first_blocking_xyz_m") if sweep else None,
             missing_evidence=missing, reobservation_hint=hint,
-            unknown_cause=sweep.get("unknown_cause") if sweep else reason,
+            unknown_cause=hint.unknown_cause if hint else None,
+            metrics=inspection,
         )
-        if reason == "contact_region_unresolved":
+        if reason == "contact_region_unresolved" and hint is not None and not len(patch):
             # Retain the geometry for diagnostic replay, without any permission to exclude.
             rec["decision"] = "unknown"
             rec["contact_patch_voxel_keys"] = ()
-            unresolved_records[cid] = rec
+            rec["contact_patch_missing_evidence"] = missing
+            rec["contact_observation_hint"] = asdict(hint)
+            diagnostic_records[cid] = rec
+        elif len(patch) and sweep and sweep["status"] == "blocked":
+            # Preserve the measured patch and the failed certification for diagnostic replay.
+            rec["decision"] = "blocked"
+            diagnostic_records[cid] = rec
         proposals[i] = replace(
             proposal, candidate_id=cid, reason=reason, approach_clearance=checked,
             suggested_open_jaw_width_m=opening or proposal.suggested_open_jaw_width_m,
         )
+    metrics = {**verdict.metrics, "contact_certification_outcomes": dict(outcomes)}
     if records:
         store.register_contact_candidates(verdict.scene_cursor, records)
-        return replace(verdict, proposals=tuple(certified), approach_clearance=certified[0].approach_clearance,
+        return replace(verdict, decision="ready", missing_evidence=(), reobservation_hint=None, metrics=metrics,
+                       proposals=tuple(certified), approach_clearance=certified[0].approach_clearance,
                        reason=f"{certified[0].affordance_type}_affordance_certified")
     # A blocked candidate cannot rule out another candidate whose contact is unobserved.
     proposals.sort(key=lambda p: getattr(p.approach_clearance, "decision", None) == "blocked")
-    retained = {p.candidate_id: unresolved_records[p.candidate_id] for p in proposals[:max_candidates]
-                if p.candidate_id in unresolved_records}
+    retained = {p.candidate_id: diagnostic_records[p.candidate_id] for p in proposals[:max_candidates]
+                if p.candidate_id in diagnostic_records}
     store.register_contact_candidates(verdict.scene_cursor, retained)
     best = proposals[0].approach_clearance
     decision = "blocked" if best and best.decision == "blocked" else "unknown"
     reason = best.reason if best and best.decision == decision else "contact_region_unresolved"
-    return replace(verdict, decision=decision, reason=reason, proposals=tuple(proposals[:max_candidates]),
+    return replace(verdict, decision=decision, reason=reason, metrics=metrics, proposals=tuple(proposals[:max_candidates]),
                    approach_clearance=best, missing_evidence=best.missing_evidence if best else (reason,),
                    reobservation_hint=best.reobservation_hint if best else verdict.reobservation_hint)
+
+
+def _contact_observation_hint(
+    measurement: ContactPatchMeasurement, proposal: AffordanceProposal, entity_id: str, views: Sequence[Any],
+) -> ReobservationHint:
+    focus = measurement.focus_world or proposal.grasp_xyz_m
+    movable, role, camera_id = summarize_camera_repositioning(views)
+    viewpoint = None
+    cause = measurement.missing[0]
+    if cause == "measured_contact_span_missing":
+        advice = "Observe the distance between the opposing contact faces."
+    elif measurement.outward_world is None:
+        advice = "Capture a calibrated view that identifies the target surface at the proposed contact."
+    else:
+        advice = ("Resolve the competing surface owners at the indicated contact face."
+                  if cause.endswith("competing_owner") else "Observe the indicated contact face from its exposed side.")
+        camera = next((v for v in views if movable and v.camera_id == camera_id), None)
+        if camera is not None:
+            standoff = np.linalg.norm(np.asarray(camera.camera_position_m) - focus)
+            if camera.min_depth_m < standoff < camera.max_depth_m:
+                viewpoint = tuple(np.asarray(focus) + standoff * np.asarray(measurement.outward_world))
+    return ReobservationHint(
+        missing_evidence=measurement.missing, target_entity_id=entity_id, region_id=None,
+        recommended_camera_role=role, recommended_camera_id=camera_id, recommended_viewpoint_xyz_m=viewpoint,
+        camera_repositioning_supported=movable, reason=advice, unknown_cause=cause, unobserved_centroid_xyz_m=focus,
+    )
 
 
 def _owned_array(

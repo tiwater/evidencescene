@@ -2295,7 +2295,7 @@
       }
     },
     "ClearanceReceipt": {
-      "doc": "Tri-state clearance at the receipt cursor.\n\n    For a bound sweep, attachment_dependent is true when the intended surface is\n    unresolved and there is no independent collision witness. A blocked path can\n    still have this flag when only the finger margin encounters material in the\n    unresolved region. All occupied cells participate in the clearance decision.\n    Older services can omit the field.",
+      "doc": "Tri-state clearance at the receipt cursor.\n\n    For a bound sweep, attachment_dependent is true when the intended surface is\n    unresolved and there is no independent collision witness. A blocked path can\n    still have this flag when only the finger margin encounters material in the\n    unresolved region. All occupied cells participate in the clearance decision.\n    Older services can omit the field. On services advertising bound_collision_witness_v1,\n    metrics.blocking_body identifies the tool or payload and metrics.blocking_surface\n    identifies the measured surface or support plane for a collision in a bound sweep.",
       "fields": [
         {
           "annotation": "SceneCursor",
@@ -2447,7 +2447,7 @@
       }
     },
     "ContactProposalsReceipt": {
-      "doc": "Typed receipt for unified ``SceneQueries.propose_contacts`` (contact candidates + grasp geometry).",
+      "doc": "Contact candidates and grasp geometry at the pinned cursor.\n\n    The contact_certification_outcomes metric counts tested candidates by outcome.\n    A candidate's approach_clearance.metrics reports its contact_certification_outcome\n    and the binding, excluded voxel count and collision witness from its terminal sweep,\n    when evaluated. A blocked candidate can be replayed for diagnosis.",
       "fields": [
         {
           "annotation": "SceneCursor",
@@ -7010,6 +7010,16 @@
       "auto",
       "prismatic",
       "revolute"
+    ],
+    "BOUND_BLOCKING_BODIES": [
+      "payload",
+      "tool"
+    ],
+    "BOUND_BLOCKING_SURFACES": [
+      "attributed_measured_surface",
+      "contested_measured_surface",
+      "support_plane",
+      "unattributed_measured_surface"
     ],
     "CLEARANCE_DECISIONS": [
       "blocked",

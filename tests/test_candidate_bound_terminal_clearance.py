@@ -307,6 +307,14 @@ def test_bound_payload_hits_table_and_jaw_proposals_keep_their_geometry() -> Non
         support_plane_z_m=0.0, exclude_support_plane_m=0.015,
     )
     collision = scene.queries.check_clearance(query, robot_id="bot", effector_id="arm")
+    assert collision.metrics["blocking_body"] == "payload"
+    # Raise the support plane to intersect the tool without a payload.
+    from dataclasses import replace
+    support = scene.queries.check_clearance(replace(query, held_obb=None, support_plane_z_m=0.11,
+                                                     exclude_support_plane_m=None),
+                                            robot_id="bot", effector_id="arm")
+    assert support.status == "blocked" and support.blocking_entity_id is None
+    assert support.metrics["blocking_surface"] == "support_plane" and support.metrics["blocking_body"] == "tool"
     assert collision.candidate_id == cid
     assert collision.status == "blocked", collision.to_dict()
 
@@ -358,6 +366,10 @@ def test_bound_contact_uses_snapshot_relations_and_keeps_independent_occupancy()
                 )
                 result = scene.queries.check_clearance(binding, robot_id="bot", effector_id="arm")
                 assert result.status == expected, (owner, x, result.to_dict())
+                if result.status == "blocked" and owner in (None, "shared"):
+                    assert result.blocking_entity_id is None
+                    expected_surface = "contested_measured_surface" if owner == "shared" else "unattributed_measured_surface"
+                    assert result.metrics["blocking_surface"] == expected_surface
                 region = result.excluded_contact_region
                 assert "fragment" in region["attached_entity_ids"] and "loose" not in region["attached_entity_ids"]
                 assert region["attached_excluded_voxels"] == 0
@@ -388,9 +400,26 @@ def test_publication_requires_attributed_contact_and_a_clear_bound_sweep():
 
     # A narrower opening still fits the measured block but violates the swept finger margin.
     narrow = scene.queries.propose_contacts("block", replace(params, gripper_override=GripperSpec(open_jaw_span_m=0.039)))
+    assert narrow.metrics["contact_certification_outcomes"]["terminal_sweep_blocked"] > 0
     assert narrow.status == "blocked"
     assert narrow.best_candidate["approach_clearance"]["first_obstacle_xyz_m"]
-    assert rt.store.lookup_contact_candidate(narrow.cursor, narrow.best_candidate["candidate_id"]) is None
+    failed = ContactCandidateBinding(narrow.best_candidate["candidate_id"], narrow.cursor, "block")
+    replay = scene.queries.check_clearance(failed, robot_id="bot", effector_id="arm")
+    assert replay.status == "blocked"
+    assert replay.metrics["contact_candidate_binding_status"] == "contact_candidate_terminal_sweep_blocked"
+    assert replay.metrics["contact_certification_outcome"] == "terminal_sweep_blocked"
+    assert replay.excluded_contact_region["excluded_voxel_count"] > 0
+    approach_metrics = narrow.best_candidate["approach_clearance"]["metrics"]
+    assert approach_metrics["excluded_contact_voxel_count"] == replay.excluded_contact_region["excluded_voxel_count"]
+    assert approach_metrics["blocking_surface"] == replay.metrics["blocking_surface"]
+    assert replay.first_blocking_xyz_m == tuple(narrow.best_candidate["approach_clearance"]["first_obstacle_xyz_m"])
+    relaxed = scene.queries.check_clearance(SweptPathQuery(waypoints=(), contact_candidate=failed, safety_margin_m=0.0),
+                                            robot_id="bot", effector_id="arm")
+    assert relaxed.status in ("blocked", "unknown")
+
+    too_small = scene.queries.propose_contacts("block", replace(params, gripper_override=GripperSpec(open_jaw_span_m=0.01)))
+    assert too_small.status == "blocked" and too_small.reason == "jaw_opening_below_contact_span"
+    assert too_small.reobservation_hint is None
 
     field = rt._clearance_field
     original = field._snapshots[field.version]
@@ -399,7 +428,8 @@ def test_publication_requires_attributed_contact_and_a_clear_bound_sweep():
     field._snapshots[field.version] = replace(original, entity_surface_pts={})
     missing = scene.queries.propose_contacts("block", params)
     assert missing.status == "unknown" and missing.reason == "contact_region_unresolved"
-    assert missing.reobservation_hint and missing.missing_evidence
+    assert missing.missing_evidence == ("target_surface_attribution_missing",)
+    assert missing.reobservation_hint["camera_repositioning_supported"] is False
     assert all(c["approach_clearance"]["decision"] == "unknown" for c in missing.candidates)
     bound = [scene.queries.check_clearance(ContactCandidateBinding(c["candidate_id"], missing.cursor),
                                            robot_id="bot", effector_id="arm") for c in missing.candidates]
@@ -417,9 +447,121 @@ def test_publication_requires_attributed_contact_and_a_clear_bound_sweep():
                                                 robot_id="bot", effector_id="arm")
     assert independent.status == "blocked" and independent.attachment_dependent is False
     for r in bound:
+        assert r.excluded_contact_region["missing_evidence"] == list(missing.missing_evidence)
         assert r.excluded_contact_region["attribution_status"] == "unresolved"
         assert r.excluded_contact_region["excluded_voxel_count"] == 0
 
+
+
+def test_inconclusive_coarse_neighborhood_uses_measured_tool_sweep(monkeypatch):
+    from dataclasses import replace
+    from evidencescene import GripperSpec
+
+    service, scene = _open_block_scene()
+    field = service._scenes[scene.scene_id].runtime._clearance_field
+    monkeypatch.setattr(field, "evaluate_grasp_proposals_clearance",
+                        lambda proposals, **kwargs: [("unknown", None)] * len(proposals))
+    params = ContactProposalParams(contact_mode="antipodal", robot_id="bot", effector_id="arm")
+    result = scene.queries.propose_contacts("block", params)
+    assert result.status == "ready" and not result.missing_evidence and not result.reobservation_hint
+    assert result.best_candidate["neighbor_clearance_decision"] == "unknown"
+    bound = ContactCandidateBinding(result.best_candidate["candidate_id"], result.cursor, "block")
+    clear = scene.queries.check_clearance(bound, robot_id="bot", effector_id="arm")
+    assert clear.status == "clear" and clear.excluded_contact_region["excluded_voxel_count"] > 0
+
+    narrow = scene.queries.propose_contacts("block", replace(params, gripper_override=GripperSpec(open_jaw_span_m=0.039)))
+    assert narrow.status == "blocked"
+
+
+def test_contact_observation_locates_missing_or_contested_face():
+    from types import SimpleNamespace
+
+    from evidencescene.service._contact_candidates import _contact_observation_hint
+    from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys
+    from evidencescene.volumetric.terminal_contact_clearance import measured_contact_patch
+
+    service, scene = _open_block_scene()
+    receipt, _, cid = _certified_candidate(scene)
+    runtime = service._scenes[scene.scene_id].runtime
+    record = runtime.store.lookup_contact_candidate(receipt.cursor, cid)
+    pose = np.asarray(record["grasp_pose_4x4"])
+    points = record["reconstructed_target_surface_pts_w"]
+    negative = (points - pose[:3, 3]) @ pose[:3, 0] < 0
+    voxel = runtime._clearance_field.voxel_size_m
+    no_foreign_keys = np.empty(0, dtype=np.int64)
+
+    def measure(surface, foreign=no_foreign_keys):
+        return measured_contact_patch(record, surface, foreign, voxel, None)
+
+    assert measure(points).keys.size > 0
+    partial = measure(points[negative])
+    assert partial.keys.size == 0 and partial.missing == ("positive_jaw_target_surface_unobserved",)
+    contested = measure(points, _pack_voxel_keys(np.floor(points[~negative] / voxel)))
+    assert contested.keys.size == 0 and contested.missing == ("positive_jaw_competing_owner",)
+    np.testing.assert_allclose(contested.focus_world, partial.focus_world)
+    local_focus = (partial.focus_world - pose[:3, 3]) @ pose[:3, :3]
+    np.testing.assert_allclose(local_focus[0], record["measured_contact_span_m"] / 2, atol=1e-7)
+    view = SimpleNamespace(camera_id="hand_camera", camera_role="wrist", camera_position_m=(0.0, 0.0, 0.4),
+                           min_depth_m=0.05, max_depth_m=2.0)
+    hint = _contact_observation_hint(partial, SimpleNamespace(grasp_xyz_m=tuple(pose[:3, 3])), "block", (view,))
+    assert hint.recommended_camera_id == "hand_camera"
+    direction = np.subtract(hint.recommended_viewpoint_xyz_m, hint.unobserved_centroid_xyz_m)
+    np.testing.assert_allclose(direction / np.linalg.norm(direction), pose[:3, 0], atol=1e-6)
+
+
+def test_view_and_approach_constraints_recover_a_certified_path_around_a_separate_object():
+    from dataclasses import replace
+    from evidencescene import GripperSpec, IngestConfig, SceneClient
+    from evidencescene.service import SceneService
+    from tests._scene_helpers import render_box_scene_rgbd
+
+    target = (0.55, 0.0, 0.25)
+    obstacle = (0.45, -0.15, 0.275)
+    boxes = [dict(id="target", center=target, extents=(0.06,) * 3),
+             dict(id="obstacle", center=obstacle, extents=(0.05, 0.05, 0.07))]
+    frames = []
+    for camera, position, yaw in [("front", (0, 0, 0.85), 0), ("side", (0.55, -0.55, 0.85), np.pi / 3)]:
+        look_at = np.add(position, (0.55 * np.cos(yaw), 0.55 * np.sin(yaw), -0.80))
+        frame, _ = render_box_scene_rgbd(camera_id=camera, cam_pos=position, target=look_at, boxes=boxes,
+                                         width=240, height=180, fx=220, fy=220)
+        frames.append(frame)
+    params = ContactProposalParams(effector_id="arm", seed_world_xyz_m=target, gripper_override=GripperSpec(
+        max_jaw_width_m=0.16, finger_thickness_m=0.015, finger_pad_length_m=0.045,
+        min_grasp_depth_m=0.012, wrist_to_tcp_m=0.125,
+    ))
+    with SceneClient.in_process(SceneService()) as client:
+        scene = client.open_scene("recover_contact")
+        config = IngestConfig(stride=1, enable_clearance_field=True, enable_entity_graph=True)
+        scene.writer.ingest_frames(frames[:1], config=config)
+        states = scene.queries.entities().entity_states_3d
+
+        def nearest(xyz):
+            return min(states, key=lambda e: np.linalg.norm(np.subtract(states[e]["obb"]["center_xyz_m"], xyz)))
+
+        entity, other = nearest(target), nearest(obstacle)
+        assert entity != other
+        overhead = replace(params, max_tilt_rad=0.1)
+        first = scene.queries.propose_contacts(entity, overhead)
+        assert first.status == "unknown" and first.reobservation_hint
+        lateral = scene.queries.propose_contacts(entity, params)
+        assert lateral.status == "ready" and lateral.best_candidate["grasp_mode"] == "body_side_radial"
+        scene.writer.ingest_frames(frames, config=config)
+        recovered = scene.queries.propose_contacts(entity, overhead)
+        assert recovered.status == "ready" and recovered.cursor.revision > lateral.cursor.revision
+
+        for result in (lateral, recovered):
+            candidate = result.best_candidate
+            binding = ContactCandidateBinding(candidate["candidate_id"], result.cursor, entity)
+            clear = scene.queries.check_clearance(binding, effector_id="arm", at_cursor=result.cursor)
+            assert clear.status == "clear" and clear.excluded_contact_region["excluded_voxel_count"] > 0
+            pre, grasp = candidate["pregrasp_pose_4x4"], candidate["grasp_pose_4x4"]
+            detour = np.array(pre, copy=True)
+            detour[:3, 3] = obstacle
+            query = SweptPathQuery(waypoints=(detour.tolist(), pre, grasp), contact_candidate=binding)
+            blocked = scene.queries.check_clearance(query, effector_id="arm", at_cursor=result.cursor)
+            assert blocked.status == "blocked" and blocked.blocking_entity_id == other
+            assert blocked.metrics["blocking_surface"] == "attributed_measured_surface"
+            assert blocked.metrics["blocking_body"] == "tool"
 
 
 def test_older_service_cannot_supply_a_positive_contact_certificate(monkeypatch):

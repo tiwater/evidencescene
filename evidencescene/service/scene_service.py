@@ -52,6 +52,7 @@ _SERVICE_CAPABILITIES: tuple[str, ...] = (
     "mvcc_robot",
     "rgb_ray_plane_projection",
     "whole_arm_clearance",
+    "bound_collision_witness_v1",
     "closed_typed_sdk",
     "shm_frames",
     "sse_watch",

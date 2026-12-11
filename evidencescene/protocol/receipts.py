@@ -672,7 +672,13 @@ class RoiObservationReceipt(_FrozenReceiptBase):
 
 @dataclass(frozen=True)
 class ContactProposalsReceipt(_FrozenReceiptBase):
-    """Typed receipt for unified ``SceneQueries.propose_contacts`` (contact candidates + grasp geometry)."""
+    """Contact candidates and grasp geometry at the pinned cursor.
+
+    The contact_certification_outcomes metric counts tested candidates by outcome.
+    A candidate's approach_clearance.metrics reports its contact_certification_outcome
+    and the binding, excluded voxel count and collision witness from its terminal sweep,
+    when evaluated. A blocked candidate can be replayed for diagnosis.
+    """
 
     cursor: SceneCursor
     status: str = "unknown"
@@ -830,7 +836,9 @@ class ClearanceReceipt(_FrozenReceiptBase):
     unresolved and there is no independent collision witness. A blocked path can
     still have this flag when only the finger margin encounters material in the
     unresolved region. All occupied cells participate in the clearance decision.
-    Older services can omit the field.
+    Older services can omit the field. On services advertising bound_collision_witness_v1,
+    metrics.blocking_body identifies the tool or payload and metrics.blocking_surface
+    identifies the measured surface or support plane for a collision in a bound sweep.
     """
 
     cursor: SceneCursor

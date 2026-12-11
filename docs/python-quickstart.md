@@ -263,7 +263,7 @@ stab  = scene.queries.verify(StabilityCheck(region_id="tray"))
 
 ### 7. Respect Epistemic `unknown` & Optimistic Concurrency (`RevisionConflict`)
 
-1. **Never treat `status == "unknown"` as `"clear"` or `"verified"`.** Follow `receipt.reobservation_hint["recommended_viewpoint_xyz_m"]` or move the wrist camera to observe the occluded pocket.
+1. **Recover an unresolved contact.** When a grasp returns `unknown`, inspect `reobservation_hint`. For a missing jaw face, `missing_evidence` identifies the side along the grasp frame’s X axis. Aim at `unobserved_centroid_xyz_m` from the suggested `recommended_viewpoint_xyz_m` when one is available. Fixed cameras can contribute a second calibrated view of the same point. Ingest the observation, query the same entity again, and bind a candidate from the new receipt to its cursor and effector. The `contact_certification_outcomes` metric counts the candidates tested at that revision, including unresolved patches and blocked terminal sweeps.
 2. **Pin long-horizon baselines** (`scene.pin_cursor(start_cur, label="episode_start")`) so sliding-window RGB-D retention never evicts your `before_cursor` during multi-step tasks.
 3. **Read at exact revisions**: pass `expected_cursor=cur` to fail fast on stale reads (`RevisionConflict`), or `at_cursor=past_cur` to query a retained historical revision (including historical `robot_states`!) without mutating HEAD.
 

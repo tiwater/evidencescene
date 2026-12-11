@@ -31,6 +31,10 @@ CLEARANCE_UNKNOWN_CAUSES: frozenset[str] = frozenset(
         "invalid_contact_candidate_binding",
     }
 )
+BOUND_BLOCKING_SURFACES = frozenset({
+    "support_plane", "attributed_measured_surface", "unattributed_measured_surface", "contested_measured_surface",
+})
+BOUND_BLOCKING_BODIES = frozenset({"tool", "payload"})
 UNKNOWN_POLICIES: frozenset[str] = frozenset({"conservative", "allow_unknown_with_ratio"})
 HELD_OBB_FRAMES: frozenset[str] = frozenset({"tool", "world"})
 

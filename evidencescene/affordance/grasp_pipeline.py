@@ -987,14 +987,17 @@ def run_entity_affordance_query(
             elif strict_jaw_gate and g_verdict is not None and "jaw_width" in str(g_verdict.reason).lower():
                 saw_jaw_width_overflow = True
 
-    # 4a. Overhang / standalone-handle horizontal side-approach fallback (es-oun)
+    # A viable overhead corridor does not establish measured contact at its pad faces.
+    # Keep lateral candidates for a fitting body until the actual tool sweeps are checked.
     has_body_proposal = any(p.affordance_type == "grasp_body" for p in proposals)
+    extra_side_alternatives = bool(proposals) and not (saw_vertical_approach_blocked and not has_body_proposal)
     if (
         mode_norm in ("auto", "antipodal")
+        and "body" not in blocked_parts
         and (
             (saw_vertical_approach_blocked and not has_body_proposal)
             or (
-                not proposals
+                (not proposals or (clearance_field is not None and check_neighbor_clearance))
                 and float(geom.height_m) >= 0.045
                 and float(geom.minor_width_m) + 0.014 <= eff_max_jaw_m
             )
@@ -1252,6 +1255,10 @@ def run_entity_affordance_query(
             grasp_frame_convention=GRASP_FRAME_CONVENTION,
         )
     if proposals:
+        if extra_side_alternatives:
+            # Preserve the original rank within each family; try the new approaches
+            # when a preferred candidate fails exact contact certification.
+            proposals.sort(key=lambda p: p.grasp_mode == "body_side_radial")
         return _build_ready_or_unknown_grasp_verdict(
             evaluator=self.evaluator,
             rec=rec,
