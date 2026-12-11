@@ -20,6 +20,7 @@ from evidencescene.affordance.types import (
     _build_grasp_pose_4x4,
 )
 from evidencescene.spatial_relations import (
+    AlternativeViewpoint,
     ApproachClearanceVerdict,
     EntityGeometry3D,
     ReobservationHint,
@@ -41,6 +42,7 @@ class _HandleReobservation:
     advice: str
     repositioning_supported: bool
     occupied_missing: bool = False
+    alternatives: tuple[AlternativeViewpoint, ...] = ()
 
 
 def _handle_contact_reobservation(
@@ -90,8 +92,15 @@ def _handle_contact_reobservation(
     ]
     preserving = [a for a in alternatives if not a[0]]
     occupied_missing = bool(missing_sides) and not open_sides
-    if preserving:
-        _, _, camera_id, viewpoint, camera_role = min(preserving, key=lambda a: (a[1], a[2]))
+    ranked = sorted(preserving, key=lambda a: (a[1], a[2]))
+    alternatives_out: tuple[AlternativeViewpoint, ...] = ()
+    if ranked:
+        _, _, camera_id, viewpoint, camera_role = ranked[0]
+        alternatives_out = tuple(
+            AlternativeViewpoint(camera_id=a[2], camera_role=a[4], viewpoint_xyz_m=a[3], reposition_distance_m=a[1])
+            for a in ranked[1:5]
+        )
+        advice += " EvidenceScene does not certify reachability or IK; choose among the alternatives you can reach."
     elif alternatives:
         camera_id, viewpoint, camera_role = None, None, "mobile"
         advice += (" Every movable camera already witnesses the opposite face, so moving one would discard "
@@ -108,7 +117,7 @@ def _handle_contact_reobservation(
         missing_evidence=tuple(f"opposing_handle_contact_surface_side_{side:+d}:{entity_id}" for side in missing_sides),
         region_id=region_id, camera_role=camera_role, camera_id=camera_id, viewpoint=viewpoint,
         unobserved_centroid=unobserved, advice=advice, repositioning_supported=bool(mobile),
-        occupied_missing=occupied_missing,
+        occupied_missing=occupied_missing, alternatives=alternatives_out,
     )
 
 
@@ -1519,6 +1528,7 @@ def _resolve_empty_grasp_verdict(
         advice = ("Observe the opposing contact faces and depth in the outward finger space from a lateral view."
                   if missing_handle else "No allowed contact part is observable from current views.")
         side_missing: tuple[str, ...] = ()
+        alternatives: tuple[AlternativeViewpoint, ...] = ()
         handle_reason = "opposing_handle_contacts_require_reobservation"
         if missing_handle and handle is not None and handle.is_detected:
             plan = _handle_contact_reobservation(
@@ -1528,6 +1538,7 @@ def _resolve_empty_grasp_verdict(
             camera_id, camera_role, viewpoint = plan.camera_id, plan.camera_role, plan.viewpoint
             region_id, unobserved_centroid, advice = plan.region_id, plan.unobserved_centroid, plan.advice
             side_missing, repositioning_supported = plan.missing_evidence, plan.repositioning_supported
+            alternatives = plan.alternatives
             if plan.occupied_missing:
                 handle_reason = "opposing_handle_contacts_unobservable_while_pad_space_occupied"
         return AffordanceQueryVerdict(
@@ -1557,6 +1568,7 @@ def _resolve_empty_grasp_verdict(
                 reason=advice,
                 camera_repositioning_supported=repositioning_supported,
                 unobserved_centroid_xyz_m=unobserved_centroid,
+                alternatives=alternatives,
             ),
             metrics={**fresh_metrics, **prior_verdict.metrics, **int_m, **isolation_metrics, "geometric_lobe_detected": bool(handle and handle.is_detected),
                      "avoid_parts": sorted(blocked_parts), **rej_m},

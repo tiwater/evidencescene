@@ -3327,6 +3327,10 @@ def test_handle_reobservation_discloses_simultaneous_views_and_preserves_the_sol
     # Nothing witnessed yet: the nearest movable camera is recommended for the first missing face.
     both = _handle_contact_reobservation("carafe", handle, [{}], {"observer": observer, "standby": standby})
     assert both.camera_id == "observer"
+    # The remaining camera/side pairs stay available as ranked alternatives for an unreachable driver.
+    assert {a.camera_id for a in both.alternatives} == {"observer", "standby"}
+    assert all(a.viewpoint_xyz_m is not None and a.reposition_distance_m >= 0.0 for a in both.alternatives)
+    assert "does not certify reachability" in both.advice
     assert both.missing_evidence == (
         "opposing_handle_contact_surface_side_-1:carafe", "opposing_handle_contact_surface_side_+1:carafe")
 

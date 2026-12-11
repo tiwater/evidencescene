@@ -20,7 +20,7 @@ from evidencescene.affordance.types import (
     compute_contact_candidate_id,
 )
 from evidencescene.protocol.queries import SweptPathQuery
-from evidencescene.spatial_relations.types import ReobservationHint
+from evidencescene.spatial_relations.types import AlternativeViewpoint, ReobservationHint
 from evidencescene.volumetric.clearance_primitives import _pack_voxel_keys, summarize_camera_repositioning
 from evidencescene.volumetric.terminal_contact_clearance import ContactPatchMeasurement, measured_contact_patch
 
@@ -245,34 +245,35 @@ def register_certified_contact_candidates(
                    reobservation_hint=best.reobservation_hint if best else verdict.reobservation_hint)
 
 
-def _depth_eligible_repositionable_view(
-    views: Sequence[Any], focus: Sequence[float],
-) -> tuple[str | None, str | None, float] | None:
-    """Return ``(recommended_role, camera_id, standoff_m)`` for a repositionable view that can observe ``focus``.
+def _depth_eligible_reobservation_views(
+    views: Sequence[Any], focus: Sequence[float], outward: Sequence[float],
+) -> list[tuple[float, str, str | None, str | None, tuple[float, float, float]]]:
+    """Return ``(reposition_distance_m, camera_id, role, camera_id_raw, viewpoint)`` per view that can observe ``focus``.
 
     A camera can only be asked to look at the contact face from a standoff inside its own
-    calibrated depth range. Selection depends on the SET of views, never on their order:
+    calibrated depth range. The result depends on the SET of views, never on their order:
     an out-of-range camera cannot hide an in-range one, and reversing the input cannot
-    change the named camera or the requested standoff. Returns ``None`` when no
-    repositionable calibrated view is depth-eligible; the caller must then keep the
-    verdict unknown instead of naming a camera that cannot observe the face.
+    change the candidates. An empty list means no repositionable calibrated view is
+    depth-eligible; the caller must then keep the verdict unknown instead of naming a
+    camera that cannot observe the face.
     """
     focus_arr = np.asarray(focus, dtype=np.float64).reshape(3)
-    eligible: list[tuple[str, float, str | None, str | None]] = []
+    outward_arr = np.asarray(outward, dtype=np.float64).reshape(3)
+    eligible: list[tuple[float, str, str | None, str | None, tuple[float, float, float]]] = []
     for view in views:
         movable, role, camera_id = summarize_camera_repositioning((view,))
         position = getattr(view, "camera_position_m", None)
         lo, hi = getattr(view, "min_depth_m", None), getattr(view, "max_depth_m", None)
         if not movable or position is None or lo is None or hi is None:
             continue
-        standoff = float(np.linalg.norm(np.asarray(position, dtype=np.float64).reshape(3) - focus_arr))
+        position_arr = np.asarray(position, dtype=np.float64).reshape(3)
+        standoff = float(np.linalg.norm(position_arr - focus_arr))
         if not np.isfinite(standoff) or not (float(lo) < standoff < float(hi)):
             continue
-        eligible.append((str(camera_id or ""), standoff, role, camera_id))
-    if not eligible:
-        return None
-    _, standoff, role, camera_id = min(eligible, key=lambda candidate: (candidate[0], candidate[1]))
-    return role, camera_id, standoff
+        viewpoint = tuple(float(v) for v in (focus_arr + standoff * outward_arr))
+        cost = float(np.linalg.norm(position_arr - np.asarray(viewpoint, dtype=np.float64)))
+        eligible.append((cost, str(camera_id or ""), role, camera_id, viewpoint))
+    return eligible
 
 
 def _contact_observation_hint(
@@ -281,6 +282,7 @@ def _contact_observation_hint(
     focus = measurement.focus_world or proposal.grasp_xyz_m
     movable, role, camera_id = summarize_camera_repositioning(views)
     viewpoint = None
+    alternatives: tuple[AlternativeViewpoint, ...] = ()
     cause = measurement.missing[0]
     if cause == "measured_contact_span_missing":
         advice = "Observe the distance between the opposing contact faces."
@@ -289,10 +291,16 @@ def _contact_observation_hint(
     else:
         advice = ("Resolve the competing surface owners at the indicated contact face."
                   if cause.endswith("competing_owner") else "Observe the indicated contact face from its exposed side.")
-        selected = _depth_eligible_repositionable_view(views, focus)
-        if selected is not None:
-            role, camera_id, standoff = selected
-            viewpoint = tuple(np.asarray(focus) + standoff * np.asarray(measurement.outward_world))
+        ranked = sorted(_depth_eligible_reobservation_views(views, focus, measurement.outward_world),
+                        key=lambda candidate: (candidate[0], candidate[1]))
+        if ranked:
+            _, _, role, camera_id, viewpoint = ranked[0]
+            alternatives = tuple(
+                AlternativeViewpoint(camera_id=c[3], camera_role=c[2], viewpoint_xyz_m=c[4], reposition_distance_m=c[0])
+                for c in ranked[1:5]
+            )
+            advice += (" EvidenceScene does not certify reachability or IK; choose among the alternatives you can "
+                       "reach.")
         else:
             # Naming a camera that cannot observe the face would advertise an unusable move.
             role = camera_id = None
@@ -303,6 +311,7 @@ def _contact_observation_hint(
         missing_evidence=measurement.missing, target_entity_id=entity_id, region_id=None,
         recommended_camera_role=role, recommended_camera_id=camera_id, recommended_viewpoint_xyz_m=viewpoint,
         camera_repositioning_supported=movable, reason=advice, unknown_cause=cause, unobserved_centroid_xyz_m=focus,
+        alternatives=alternatives,
     )
 
 

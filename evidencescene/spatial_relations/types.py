@@ -34,8 +34,26 @@ class SupportingObservation:
 
 
 @dataclass(frozen=True)
+class AlternativeViewpoint:
+    """One ranked alternative to a hint's primary recommendation.
+
+    Ranked by ``reposition_distance_m``. EvidenceScene never certifies that a viewpoint is
+    reachable or IK-feasible; the driver chooses among the alternatives it can actually reach.
+    """
+
+    camera_id: str | None
+    camera_role: str | None
+    viewpoint_xyz_m: tuple[float, float, float]
+    reposition_distance_m: float
+
+
+@dataclass(frozen=True)
 class ReobservationHint:
-    """Read-only observation suggestion; never triggers robot actuation."""
+    """Read-only observation suggestion; never triggers robot actuation.
+
+    ``recommended_*`` carries the primary suggestion and ``alternatives`` the remaining ranked
+    candidates, so a driver that cannot reach the primary one is not left without recourse.
+    """
 
     missing_evidence: tuple[str, ...]
     target_entity_id: str | None
@@ -47,6 +65,7 @@ class ReobservationHint:
     unknown_cause: str | None = None
     camera_repositioning_supported: bool | None = None
     unobserved_centroid_xyz_m: tuple[float, float, float] | None = None
+    alternatives: tuple[AlternativeViewpoint, ...] = ()
 
 
 

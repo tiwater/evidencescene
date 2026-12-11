@@ -568,6 +568,10 @@ def test_contact_observation_camera_choice_does_not_depend_on_view_order():
     first, second = hint(near, far), hint(far, near)
     assert first.recommended_camera_id == second.recommended_camera_id == "a_near"
     assert first.recommended_viewpoint_xyz_m == second.recommended_viewpoint_xyz_m
+    # The driver keeps a recourse when the primary viewpoint is unreachable for it.
+    assert [a.camera_id for a in first.alternatives] == ["b_far"]
+    assert [a.camera_id for a in second.alternatives] == ["b_far"]
+    assert "does not certify reachability" in first.reason
 
     # No depth-eligible calibrated view: stay unknown and advertise no unusable move.
     unreachable = hint(outside)
