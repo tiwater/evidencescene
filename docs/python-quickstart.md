@@ -135,22 +135,39 @@ roi = scene.queries.observe_roi("overhead", bbox_px=[120, 80, 260, 220], zoom=2.
 `propose_contacts` automatically reads the registered MVCC `RobotSpec` + `RobotState` (jaw dimensions, soft reach range, and arm capsules) at `at_cursor`, accepts **pure geometric `contact_mode`** values plus **per-query physical constraints** (`keep_upright=True`, `max_tilt_rad=0.35`), and emits ranked diverse Top-K candidates (`max_candidates=8`) for downstream URDF/IK filtering:
 
 ```python
-contacts = scene.queries.propose_contacts(
-    "mug",
-    ContactProposalParams(contact_mode="auto", keep_upright=True, max_tilt_rad=0.35, max_candidates=8),
-    expected_cursor=cur,
+from evidencescene import ContactCandidateBinding
+
+# Use the entity ID from this scene and the effector's registered ID for both calls.
+params = ContactProposalParams(
+    contact_mode="auto", robot_id="default", effector_id="default",
+    keep_upright=True, max_tilt_rad=0.35, max_candidates=8,
 )
-if contacts.status == "ready" and contacts.best_candidate is not None:
+contacts = scene.queries.propose_contacts("mug", params, at_cursor=cur)
+
+# If the approach is unobserved, the controller can acquire another calibrated
+# view of the contact faces and the incoming tool path. Here additional_frames
+# contains that fresh RGB-D batch from the controller.
+if contacts.status == "unknown" and additional_frames:
+    observed = scene.writer.ingest_frames(additional_frames, config=IngestConfig(
+        enable_entity_graph=True, enable_clearance_field=True,
+    ))
+    contacts = scene.queries.propose_contacts("mug", params, at_cursor=observed.cursor)
+
+if contacts.status == "ready":
     p = contacts.best_candidate
-    grasp_xyz = p["grasp_xyz_m"]
-    pregrasp_xyz = p["pregrasp_xyz_m"]
-    approach_axis = p["approach_axis_xyz"]   # unit 3D approach direction (+Z column of grasp_pose_4x4)
-    jaw_axis = p["jaw_axis_xyz"]             # unit 3D jaw-closing axis (+X column of grasp_pose_4x4)
-    jaw_open_m = p["required_jaw_width_m"]
-elif contacts.status == "unknown" and contacts.reobservation_hint:
-    # Move active camera to contacts.reobservation_hint["recommended_viewpoint_xyz_m"] before retrying
-    pass
+    binding = ContactCandidateBinding(p["candidate_id"], contacts.cursor, contacts.entity_id)
+    approach = scene.queries.check_clearance(
+        binding, robot_id=params.robot_id, effector_id=params.effector_id, at_cursor=contacts.cursor,
+    )
+    if approach.status == "clear":
+        # The controller can use these poses for IK and whole-arm path verification.
+        pregrasp, grasp = p["pregrasp_pose_4x4"], p["grasp_pose_4x4"]
 ```
+
+If the controller adds transit waypoints, check that actual path with
+`SweptPathQuery(waypoints=tuple(path), contact_candidate=binding)` at the same
+cursor and effector. The certified contact patch applies only on the terminal
+approach. A measured obstacle in transit can still block the path.
 
 ### 4. Propose Exact 2D Minkowski Drop Slots (1–2 Arg Ergonomics)
 
