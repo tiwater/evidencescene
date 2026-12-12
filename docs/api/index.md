@@ -1,6 +1,6 @@
 # EvidenceScene API Reference
 
-Generated from the installed package by `tools/build_api_reference.py`. SDK `0.13.0` · protocol `es.service.v2` · spec schema `1`.
+Generated from the installed package by `tools/build_api_reference.py`. SDK `0.14.0` · protocol `es.service.v2` · spec schema `1`.
 
 This page is rendered from the [machine-readable API spec](api-spec.json), extracted from the same release artifact. Do not edit either by hand; `tests/test_api_reference.py` fails when they drift from the SDK.
 
@@ -19,7 +19,7 @@ An absent or mismatched X-EvidenceScene-Protocol header is a mismatch, not a pas
 | `BOUND_BLOCKING_BODIES` | `payload`, `tool` |
 | `BOUND_BLOCKING_SURFACES` | `attributed_measured_surface`, `contested_measured_surface`, `support_plane`, `unattributed_measured_surface` |
 | `CLEARANCE_DECISIONS` | `blocked`, `clear`, `unknown` |
-| `CLEARANCE_UNKNOWN_CAUSES` | `depth_dropout`, `foreground_occlusion`, `invalid_contact_candidate_binding`, `missing_sibling_robot_geometry`, `no_observation`, `out_of_camera_fov`, `robot_self_occlusion`, `robot_state_unsynchronized`, `stale_contact_candidate_cursor`, `unproven_continuous_clearance` |
+| `CLEARANCE_UNKNOWN_CAUSES` | `depth_dropout`, `foreground_occlusion`, `invalid_contact_candidate_binding`, `missing_sibling_robot_geometry`, `no_observation`, `out_of_camera_fov`, `robot_self_occlusion`, `robot_state_unsynchronized`, `stale_contact_candidate_cursor`, `unproven_continuous_clearance`, `unverified_payload` |
 | `CONTACT_MODES` | `antipodal`, `auto`, `handle_wrap`, `normal_press`, `planar_push`, `rim_pinch` |
 | `ENTITY_FOV_STATUSES` | `in_fov`, `masked`, `occluded`, `out_of_fov`, `unknown` |
 | `ENTITY_LIFECYCLE_STATES` | `held_by_effector`, `in_fov_verified`, `missing_after_revisit`, `post_release_settling`, `relocated_verified`, `remembered_out_of_fov`, `unknown` |
@@ -213,6 +213,10 @@ Use these roles to construct closed claims for `Snapshot.evaluate` and single-pr
 
 ### `snapshot` — `Snapshot`
 
+- `check_clearance(motion: Sequence[Any] | ClearanceQuery, *, robot_id: str = 'default', effector_id: str = 'default') -> ClearanceReceipt`  _method_
+
+  Check a supplied motion at this revision.
+
 - `evaluate(claim: Claim) -> ClaimReceipt`  _method_
 
   Evaluate a closed proposition about this world.
@@ -230,6 +234,14 @@ Use these roles to construct closed claims for `Snapshot.evaluate` and single-pr
   narrows the requested domain to the visible region.
 
 - `from_dict(payload: Mapping[str, Any], *, default_scene_id: str = '') -> SnapshotReceipt`  _classmethod_
+- `propose_contacts(entity_id: str, spec: ContactProposalParams | None = None) -> ContactProposalsReceipt`  _method_
+
+  Rank contacts using the geometry and evidence at this revision.
+
+- `propose_placements(region_id: str, spec: DropSlotQueryParams | None = None, *, item: str | tuple[float, float] | None = None, robot_id: str = 'default', effector_id: str = 'default') -> DropSlotsReceipt`  _method_
+
+  Rank placements for an entity or footprint at this revision.
+
 - `scene_id: str`  _property_
 
   The scene this snapshot belongs to.

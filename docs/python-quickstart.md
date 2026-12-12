@@ -1,6 +1,6 @@
-# Python SDK Quickstart & Recipes for EvidenceScene (v0.13.0)
+# Python SDK Quickstart & Recipes for EvidenceScene (v0.14.0)
 
-These recipes use the current v0.13 SDK. They combine calibrated observations and robot geometry in a revisioned scene. Camera and robot variables in the examples come from the calling application. The next SDK and the contract for inferred world state are under design review. [Architecture](../ARCHITECTURE.md)
+These recipes use the current v0.14 SDK. They combine calibrated observations and robot geometry in a revisioned scene. Camera and robot variables in the examples come from the calling application. The next SDK and the contract for inferred world state are under design review. [Architecture](../ARCHITECTURE.md)
 
 
 ---
@@ -202,11 +202,9 @@ if ds.status == "ok" and ds.best_slot is not None:
 
 ### 5. Certify 3D Swept Effector & Whole-Arm Trajectory Clearance
 
-v0.13 accepts an explicitly reported payload binding through `HoldEntity` or `EffectorState.held_entity_id`. A controller that only knows its intended target has insufficient evidence to supply this binding. The example assumes the application has established the payload identity. The architecture describes inference when the driver cannot identify the object.
+In v0.14, `HoldEntity` and `EffectorState.held_entity_id` are attributed declarations. Automatic payload geometry requires a verified attachment at the queried cursor. A pending binding may yield `unknown` with `unverified_payload`. Check the missing evidence and obtain a fresh observation before relying on the result.
 
 ```python
-scene.writer.update_entity("mug", HoldEntity(effector_pose_se3=T_world_eef))
-
 # 1-arg ergonomics: auto-resolves RobotSpec tool_capsules_local, held_obb="auto", & live arm capsules!
 clr = scene.queries.check_clearance([eef_start_xyz, transit_via_xyz, drop_approach_xyz])
 
@@ -271,7 +269,7 @@ stab  = scene.queries.verify(StabilityCheck(region_id="tray"))
 
 ## Common Parameter Pitfalls (Quick Checklist)
 
-| Common Mistake | Correct EvidenceScene v0.13.0 Usage |
+| Common Mistake | Correct EvidenceScene v0.14.0 Usage |
 | :--- | :--- |
 | `SceneClient.remote(url)` or `client.create_scene(id)` | `SceneClient.connect(url)` and `client.open_scene(scene_id, SceneOpenParams(robot=robot))` |
 | `EntityMaskHint2D(camera_id=..., mask=...)` | `EntityMaskHint2D(camera_id=..., mask_bool_hw=mask_hw, entity_id_hint="...")` |

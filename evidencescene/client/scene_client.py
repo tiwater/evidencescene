@@ -1135,7 +1135,7 @@ class Scene:
 
     def snapshot(self, cursor: SceneCursor | Mapping[str, Any] | None = None) -> Snapshot:
         """Read the cursor-pinned snapshot: the receipt, and the handle that answers evaluate/find."""
-        return Snapshot(self._handle.queries._call, self._handle.queries.snapshot(at_cursor=cursor))
+        return Snapshot(self._handle.queries, self._handle.queries.snapshot(at_cursor=cursor))
 
     def pin(self, cursor: SceneCursor | Mapping[str, Any], *, label: str | None = None) -> WriteReceipt:
         return self._handle.pin_cursor(cursor, label=label)

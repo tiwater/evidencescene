@@ -4,7 +4,7 @@
 
 EvidenceScene maintains the shared, versioned state of a robot's environment. It accepts observations and declarations, estimates what is in the scene, and explains how that estimate changes over time. Its scope includes geometry, identity, categories, names, physical attributes and relations. Whether a property belongs to the world model and whether the available sensors can determine its value are separate questions.
 
-Section 4 records the **working design for the next public interface**. The current Python SDK is v0.13.0. Sections 2, 3 and 5–8 describe its service and implementation. Use the [Python quickstart](docs/python-quickstart.md) for calls supported today.
+Section 4 records the **working design for the next public interface**. The current Python SDK is v0.14.0. Sections 2, 3 and 5–8 describe its service and implementation. Use the [Python quickstart](docs/python-quickstart.md) for calls supported today.
 
 | Question | Responsibility |
 |---|---|
@@ -47,7 +47,7 @@ EvidenceScene decouples **stateful service semantics** from **transport deployme
              └───────────────────────────┼──────────────────────────────┘
                                          ▼
                 Thin Pure-Stdlib Client SDK (`evidencescene.client.SceneClient`)
-                  [v0.13 namespaces: writer | queries | viewer | watcher]
+                  [v0.14 namespaces: writer | queries | viewer | watcher]
                     Zero heavy deps (no cv2 / scipy / torch / PIL / server)
                                          │
              ┌───────────────────────────┴───────────────────────────┐
@@ -132,11 +132,18 @@ Layer 0 (Pure-Stdlib Wire Contracts — ZERO internal imports)
 
 ### 4.1 Current SDK
 
-The v0.13.0 client returns a `SceneHandle` with `writer` (10 methods), `queries` (12), `viewer` (4) and `watcher` (3). ROI inspection and snapshots live on `queries`. The viewer offers surfels, surface targets, view metadata and projection. The handle owns lifecycle and pins. The Python classes and the [quickstart](docs/python-quickstart.md) describe installed signatures.
+The v0.14.0 client returns a `SceneHandle` with `writer` (10 methods), `queries` (12), `viewer` (4) and `watcher` (3). ROI inspection and snapshots live on `queries`. The viewer offers surfels, surface targets, view metadata and projection. The handle owns lifecycle and pins. The Python classes and the [quickstart](docs/python-quickstart.md) describe installed signatures.
 
-The incremental `Scene(handle)` receiver shares the handle’s store. It supports typed observation batches, configuration of robots, receptacles and fixtures, pins, reset and destruction. Its `snapshot(cursor=None)` returns a `Snapshot` with the existing receipt fields. Call `evaluate` on it for a closed state claim and `find` for the supported values of one open role. Both reads use the acquired cursor. Enumeration of physical entities currently returns partial results. A lookup of recorded categories for a bound entity can return a complete result. Operator naming declarations, the change stream, and the remaining snapshot operations in §4.2 are migration targets. `AssignedName` currently returns unknown for a closed claim and partial for a search because the store has no naming declaration record. The generated [API reference](docs/api/index.md) lists the operations shipped in this version.
+The incremental `Scene(handle)` receiver shares the handle’s store. It supports typed observation batches, configuration of robots, receptacles and fixtures, pins, reset and destruction. Its `snapshot(cursor=None)` returns a `Snapshot` with the existing receipt fields. Call `evaluate` on it for a closed state claim and `find` for the supported values of one open role. The same snapshot also supports `propose_contacts`, `propose_placements` and `check_clearance`. All five reads use the acquired cursor. Enumeration of physical entities currently returns partial results. A lookup of recorded categories for a bound entity can return a complete result. Operator naming declarations, the change stream, and the remaining snapshot operations in §4.2 are migration targets. `AssignedName` currently returns unknown for a closed claim and partial for a search because the store has no naming declaration record. The generated [API reference](docs/api/index.md) lists the operations shipped in this version.
 
 Today `EffectorState.held_entity_id` and `HoldEntity` / `ReleaseEntity` can set an operational binding. Verification can inspect retention with optional observed co-motion. The attachment reconciler can identify a unique held entity from observed co-motion and retention. A verified reconciliation supplies evidence for `Holds`. A caller-declared binding alone leaves the physical claim unknown.
+
+#### Compatibility decisions for v0.14
+
+- Attaching by ID ignores creation settings. Use `writer.upsert_robot` for deliberate changes. Opened and fetched handles bind to the original instance on v0.14 services. The lazy `client.scene(id)` remains a name lookup. Legacy v2 clients and services use name routing. Upgrade both endpoints for instance protection.
+- Within a running service, a recreated scene starts above the retired epoch high-water mark. Epochs may skip values. A fresh service has a fresh namespace. Discard all handles, cursors, and transaction IDs on restart. No persistence is implied. Reset drains admitted writes and isolates the new transaction cache.
+- A declaration alone no longer selects an automatic payload or removes obstacles. Whole-arm and swept clearance can return `unknown` with `unverified_payload` when a declaration is unresolved. Only exclusive measured ownership supports automatic self-exclusion. Space occluded by the payload remains unobserved. Geometry supplied explicitly for a hypothetical query remains local to that query.
+- Snapshot acquisition fixes the version. Pin retained evidence separately for long operations. The current write keyword is `transaction_id`.
 
 ### 4.2 Proposed SDK
 
@@ -228,7 +235,7 @@ SceneCursor(scene_id: str, epoch: int, revision: int)
 
 ### 5.2 Read Consistency Modes & Eviction Semantics
 
-Single-version v0.13 reads support the following consistency modes. Temporal comparisons take explicit before/after cursors.
+Single-version v0.14 reads support the following consistency modes. Temporal comparisons take explicit before/after cursors.
 1. **Latest (default)**: Reads atomic HEAD snapshot.
 2. **Strict HEAD assertion (`expected_cursor=cur`)**: Fails fast with `RevisionConflict` (HTTP 409) if HEAD has advanced or reset.
 3. **Historical time-travel (`at_cursor=past_cur`)**: Reads the retained `SpatialSnapshot`, `VerifiedDepthBuffer`s, and `ClearanceField` version at `past_cur`. If `past_cur` has been evicted from `SceneStore`'s snapshot ring **or** its backing RGB-D views have been evicted from `rgbd_pool`, explicit historical `at_cursor` queries (`snapshot`, `entities`, `query_pixels`, `observe_roi`, `check_clearance`, `propose_contacts`, `propose_drop_slots`, `query_articulation`, `verify`) fail closed with `RevisionConflict` — never silently falling back to HEAD. Cross-time delta checks (`verify(RelocationCheck | LiftEvacuationCheck)` and `changes(roi=RoiChangeQuery)`) raise `RevisionConflict` if `before_cursor`'s snapshot was evicted and return `occluded_unknown` / `unavailable` (`evicted_rgbd_views_for_cursor`) if only its backing RGB-D frames were evicted.

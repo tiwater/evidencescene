@@ -552,7 +552,7 @@ def test_vo_textured_structured_alignment_and_rank_deficient_wall_abstention() -
 
 def test_ga_v400_rfc_section9_mandatory_matrix_and_latency_budget() -> None:
     """Verify v4.x GA version, atomic SceneStore history, cross-domain AST purity, and M4 CPU latency budgets."""
-    assert evidencescene.__version__ == "0.13.0"
+    assert evidencescene.__version__ == "0.14.0"
 
     # 1. Cross-Domain Purity Audit (RFC §9 #5): zero benchmark/simulator/VLM imports across evidencescene!
     pkg_root = Path(__file__).resolve().parents[1] / "evidencescene"

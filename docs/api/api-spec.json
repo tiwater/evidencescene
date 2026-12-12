@@ -1156,6 +1156,34 @@
     "snapshot": {
       "class": "Snapshot",
       "methods": {
+        "check_clearance": {
+          "doc": "Check a supplied motion at this revision.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "Sequence[Any] | ClearanceQuery",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "motion",
+              "required": true
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "robot_id",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "effector_id",
+              "required": false
+            }
+          ],
+          "returns": "ClearanceReceipt"
+        },
         "evaluate": {
           "doc": "Evaluate a closed proposition about this world.\n\n        Returns a :class:`ClaimReceipt` whose ``status`` is ``supported``, ``refuted`` or\n        ``unknown``. ``unknown`` is never a pass: branch on ``is_supported`` /\n        ``is_refuted`` / ``is_unknown`` rather than on a string comparison.",
           "member_kind": "method",
@@ -1204,6 +1232,69 @@
             }
           ],
           "returns": "SnapshotReceipt"
+        },
+        "propose_contacts": {
+          "doc": "Rank contacts using the geometry and evidence at this revision.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "entity_id",
+              "required": true
+            },
+            {
+              "annotation": "ContactProposalParams | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "spec",
+              "required": false
+            }
+          ],
+          "returns": "ContactProposalsReceipt"
+        },
+        "propose_placements": {
+          "doc": "Rank placements for an entity or footprint at this revision.",
+          "member_kind": "method",
+          "params": [
+            {
+              "annotation": "str",
+              "default": null,
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "region_id",
+              "required": true
+            },
+            {
+              "annotation": "DropSlotQueryParams | None",
+              "default": "None",
+              "kind": "POSITIONAL_OR_KEYWORD",
+              "name": "spec",
+              "required": false
+            },
+            {
+              "annotation": "str | tuple[float, float] | None",
+              "default": "None",
+              "kind": "KEYWORD_ONLY",
+              "name": "item",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "robot_id",
+              "required": false
+            },
+            {
+              "annotation": "str",
+              "default": "'default'",
+              "kind": "KEYWORD_ONLY",
+              "name": "effector_id",
+              "required": false
+            }
+          ],
+          "returns": "DropSlotsReceipt"
         },
         "scene_id": {
           "doc": "The scene this snapshot belongs to.",
@@ -3613,7 +3704,7 @@
       }
     }
   },
-  "sdk_version": "0.13.0",
+  "sdk_version": "0.14.0",
   "snapshot_result_schemas": {
     "evaluate": {
       "additionalProperties": false,
@@ -7036,7 +7127,8 @@
       "robot_self_occlusion",
       "robot_state_unsynchronized",
       "stale_contact_candidate_cursor",
-      "unproven_continuous_clearance"
+      "unproven_continuous_clearance",
+      "unverified_payload"
     ],
     "CONTACT_MODES": [
       "antipodal",

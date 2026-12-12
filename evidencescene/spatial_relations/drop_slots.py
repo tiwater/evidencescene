@@ -487,7 +487,10 @@ class DropSlotsMixin:
             raise ValueError(f"Unsupported packing_mode {packing_mode!r}; expected 'balanced', 'tight', or 'auto'")
         use_progressive_tight = (pack_mode == "auto") or (pack_mode == "balanced" and bool(allow_tight_fallback))
         rec = self._resolve_record(cursor)
-        cur = rec.cursor if rec is not None else self.store.snapshot().cursor
+        if rec is not None:
+            cur = rec.cursor
+        else:
+            cur = self._coerce_cursor(cursor) if cursor is not None else self.store.snapshot().cursor
         rid = str(region_id)
         if region_override is not None:
             receptacle: ReceptacleModel3D | None = ReceptacleModel3D(

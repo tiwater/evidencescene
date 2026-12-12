@@ -1,4 +1,4 @@
-"""Layer-0 pure-stdlib frozen Receipt dataclasses for EvidenceScene v0.13.0.
+"""Layer-0 pure-stdlib frozen Receipt dataclasses for EvidenceScene v0.14.0.
 
 Every public ``SceneWriter``, ``SceneQueries``, and ``SceneViewer`` method returns a typed,
 immutable Receipt dataclass exposing:

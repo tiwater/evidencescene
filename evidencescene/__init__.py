@@ -20,7 +20,7 @@ from __future__ import annotations
 import importlib
 from typing import Any
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 
 _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     # Thin-client SDK entrypoints (pure stdlib: client -> protocol only)
@@ -30,6 +30,7 @@ _LAZY_SYMBOLS: dict[str, tuple[str, str]] = {
     "SceneQueries": ("evidencescene.client.scene_client", "SceneQueries"),
     "SceneViewer": ("evidencescene.client.scene_client", "SceneViewer"),
     "SceneWatcher": ("evidencescene.client.scene_client", "SceneWatcher"),
+    "Snapshot": ("evidencescene.client._snapshot_handle", "Snapshot"),
     "Scene": ("evidencescene.client.scene_client", "Scene"),
     "EntityRef": ("evidencescene.protocol.claims", "EntityRef"),
     "EffectorRef": ("evidencescene.protocol.claims", "EffectorRef"),

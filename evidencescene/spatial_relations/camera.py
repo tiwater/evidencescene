@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Sequence
+import threading
+import weakref
 from dataclasses import dataclass, field
 import hashlib
 import math
@@ -11,6 +14,21 @@ from typing import Any, Mapping
 import numpy as np
 
 from evidencescene.spatial_state import RegisteredDepth, SemanticObservation, VerifiedDepthBuffer
+
+
+# Frozen observations own their calibration and depth. Cache by object identity,
+# never by camera label or timestamp, which can repeat across scenes and resets.
+_WORLD_CACHE_LIMIT = 32 << 20
+_world_cache: OrderedDict[int, tuple[weakref.ReferenceType, np.ndarray]] = OrderedDict()
+_world_lock = threading.Lock()
+
+
+def _forget_projection(ref: weakref.ReferenceType) -> None:
+    with _world_lock:
+        for key, (owner, _) in _world_cache.items():
+            if owner is ref:
+                del _world_cache[key]
+                break
 
 
 def quat_wxyz_to_rotation_matrix(quat_wxyz: tuple[float, float, float, float] | np.ndarray) -> np.ndarray:
@@ -433,7 +451,28 @@ class CalibratedCameraObservation:
         return obs, vbuf.pixels
 
     def depth_to_world(self) -> np.ndarray:
-        """Backproject every pixel to world coordinates ``(H, W, 3)`` in meters."""
+        """Backproject every pixel, returning an independent writable array."""
+        if self.depth_m.size * 24 > _WORLD_CACHE_LIMIT or self.depth_m.flags.writeable:
+            return self._backproject_depth()
+        key = id(self)
+        with _world_lock:
+            entry = _world_cache.get(key)
+            if entry is not None and entry[0]() is self:
+                _world_cache.move_to_end(key)
+        if entry is not None and entry[0]() is self:
+            return entry[1].copy()
+
+        points = self._backproject_depth()
+        points.setflags(write=False)
+        with _world_lock:
+            _world_cache[key] = (weakref.ref(self, _forget_projection), points)
+            total = sum(data.nbytes for _, data in _world_cache.values())
+            while total > _WORLD_CACHE_LIMIT or len(_world_cache) > 32:
+                _, (_, evicted) = _world_cache.popitem(last=False)
+                total -= evicted.nbytes
+        return points.copy()
+
+    def _backproject_depth(self) -> np.ndarray:
         fx, fy, cx, cy = self.intrinsics_tuple
         h, w = self.depth_m.shape
         z = np.asarray(self.depth_m, dtype=np.float64)

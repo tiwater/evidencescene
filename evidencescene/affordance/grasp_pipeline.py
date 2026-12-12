@@ -151,7 +151,7 @@ def run_entity_affordance_query(
     rec, ephemeral_fallback_metrics = self.evaluator._resolve_depth_aligned_record(cursor)
     empty_prior = PriorConsistencyVerdict(status="no_prior", spec_id=None, inferred_pose_state="unknown")
     if rec is None:
-        cur = self.evaluator.store.snapshot().cursor
+        cur = self.evaluator._coerce_cursor(cursor) if cursor is not None else self.evaluator.store.snapshot().cursor
         return AffordanceQueryVerdict(
             decision="unavailable",
             entity_id=entity_id,

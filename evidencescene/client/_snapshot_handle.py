@@ -7,7 +7,7 @@ enumeration issued through it answers about the same world state.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import fields
 from typing import Any
 
@@ -15,7 +15,11 @@ from evidencescene.protocol.claims import (
     Claim, ClaimReceipt, CompleteMatches, MatchReceipt, PartialMatches, Pattern, QueryScope, decode_wire, encode_wire,
 )
 from evidencescene.protocol.errors import InvalidRequestError, ServiceTransportError
-from evidencescene.protocol.receipts import SnapshotReceipt
+from evidencescene.protocol.queries import ClearanceQuery
+from evidencescene.protocol.requests import ContactProposalParams, DropSlotQueryParams
+from evidencescene.protocol.receipts import (
+    ClearanceReceipt, ContactProposalsReceipt, DropSlotsReceipt, SnapshotReceipt,
+)
 from evidencescene.protocol.types import SceneCursor
 
 
@@ -93,9 +97,9 @@ class Snapshot(SnapshotReceipt):
     state. Acquiring a handle never re-reads the head.
     """
 
-    def __init__(self, query: Callable[[str, Mapping[str, Any]], Any], receipt: SnapshotReceipt) -> None:
+    def __init__(self, queries: Any, receipt: SnapshotReceipt) -> None:
         super().__init__(**{f.name: getattr(receipt, f.name) for f in fields(SnapshotReceipt)})
-        object.__setattr__(self, "_query", query)
+        object.__setattr__(self, "_queries", queries)
 
     def __repr__(self) -> str:
         return f"Snapshot(cursor={self.cursor!r})"
@@ -105,6 +109,36 @@ class Snapshot(SnapshotReceipt):
         """The scene this snapshot belongs to."""
         return self.cursor.scene_id
 
+    def _at_snapshot(self, receipt):
+        if receipt.cursor != self.cursor:
+            raise ServiceTransportError("Service answered at a different snapshot cursor")
+        return receipt
+
+    def propose_contacts(
+        self, entity_id: str, spec: ContactProposalParams | None = None,
+    ) -> ContactProposalsReceipt:
+        """Rank contacts using the geometry and evidence at this revision."""
+        return self._at_snapshot(self._queries.propose_contacts(entity_id, spec, at_cursor=self.cursor))
+
+    def propose_placements(
+        self, region_id: str, spec: DropSlotQueryParams | None = None, *,
+        item: str | tuple[float, float] | None = None,
+        robot_id: str = "default", effector_id: str = "default",
+    ) -> DropSlotsReceipt:
+        """Rank placements for an entity or footprint at this revision."""
+        return self._at_snapshot(self._queries.propose_drop_slots(
+            region_id, item=item, spec=spec, robot_id=robot_id, effector_id=effector_id, at_cursor=self.cursor,
+        ))
+
+    def check_clearance(
+        self, motion: Sequence[Any] | ClearanceQuery, *,
+        robot_id: str = "default", effector_id: str = "default",
+    ) -> ClearanceReceipt:
+        """Check a supplied motion at this revision."""
+        return self._at_snapshot(self._queries.check_clearance(
+            motion, robot_id=robot_id, effector_id=effector_id, at_cursor=self.cursor,
+        ))
+
     def evaluate(self, claim: Claim) -> ClaimReceipt:
         """Evaluate a closed proposition about this world.
 
@@ -112,14 +146,11 @@ class Snapshot(SnapshotReceipt):
         ``unknown``. ``unknown`` is never a pass: branch on ``is_supported`` /
         ``is_refuted`` / ``is_unknown`` rather than on a string comparison.
         """
-        raw = self._query(
+        raw = self._queries._call(
             "evaluate",
             {"at_cursor": self.cursor.to_dict(), "claim": encode_wire(claim)},
         )
-        receipt = _claim_receipt_from_wire(raw)
-        if receipt.cursor != self.cursor:
-            raise ServiceTransportError("Service answered at a different snapshot cursor")
-        return receipt
+        return self._at_snapshot(_claim_receipt_from_wire(raw))
 
     def find(self, pattern: Pattern) -> MatchReceipt:
         """Enumerate the supported values for one open role of ``pattern``.
@@ -128,11 +159,8 @@ class Snapshot(SnapshotReceipt):
         partial result permits additional or unidentified members; it never silently
         narrows the requested domain to the visible region.
         """
-        raw = self._query(
+        raw = self._queries._call(
             "find",
             {"at_cursor": self.cursor.to_dict(), "pattern": encode_wire(pattern)},
         )
-        receipt = _match_receipt_from_wire(raw)
-        if receipt.cursor != self.cursor:
-            raise ServiceTransportError("Service answered at a different snapshot cursor")
-        return receipt
+        return self._at_snapshot(_match_receipt_from_wire(raw))

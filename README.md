@@ -44,7 +44,7 @@ The same thin client API (`evidencescene.SceneClient`) runs zero-copy in-process
 # numpy-backed geometric value types in their own subpackages.
 from evidencescene import (
     ContactProposalParams, EffectorSpec, IngestConfig, PixelQueryItem, PlaneHint,
-    RobotSpec, RobotState, SceneClient, SceneOpenParams,
+    RobotSpec, RobotState, Scene, SceneClient, SceneOpenParams,
 )
 from evidencescene.server import SceneService
 from evidencescene.primitives.calibrated_frame import CalibratedRGBDFrame
@@ -67,11 +67,10 @@ cur = ing.cursor
 
 # 2. Query 3D surface XYZ + PCA normal, 6-DoF contacts, Minkowski drop slots, and 1-arg swept clearance
 px    = scene.queries.query_pixels([PixelQueryItem("cam0", 160, 120, patch_radius_px=2)], at_cursor=cur)
-grasp = scene.queries.propose_contacts(
-    "mug", ContactProposalParams(contact_mode="auto", keep_upright=True), expected_cursor=cur
-)
-slots = scene.queries.propose_drop_slots("tray", item=(0.14, 0.05))
-clear = scene.queries.check_clearance([start_xyz, via_xyz, goal_xyz])
+snapshot = Scene(scene).snapshot(cur)
+grasp = snapshot.propose_contacts("mug", ContactProposalParams(keep_upright=True))
+slots = snapshot.propose_placements("tray", item=(0.14, 0.05))
+clear = snapshot.check_clearance([start_xyz, via_xyz, goal_xyz])
 ```
 
 See [**`docs/python-quickstart.md`**](docs/python-quickstart.md) for the seven recipes and their expected inputs.
@@ -123,7 +122,7 @@ evidencescene scene-handoff --interactive
   author      = {{Tiwater}},
   institution = {{Tiwater}},
   type        = {Technical Report},
-  number      = {v0.13.0},
+  number      = {v0.14.0},
   year        = {2026},
   url         = {https://tiwater.github.io/evidencescene/}
 }

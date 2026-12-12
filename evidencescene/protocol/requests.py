@@ -1,4 +1,4 @@
-"""Declarative, pure-stdlib Layer-0 write & scene parameter specs for EvidenceScene v0.13.0.
+"""Declarative, pure-stdlib Layer-0 write & scene parameter specs for EvidenceScene v0.14.0.
 
 Contains ONLY caller-meaningful scene and physical parameters (zero internal algorithmic
 tuning knobs and zero heavy perception or numerical dependencies).
