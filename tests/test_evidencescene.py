@@ -20,7 +20,7 @@ from evidencescene.surface.object_surface_fusion import RevisableSurfelMap
 
 def test_package_exports_and_version() -> None:
     assert evidencescene.__version__ == "0.14.0"
-    assert tuple(int(p) for p in evidencescene.__version__.split(".")[:2]) == (0, 13)
+    assert tuple(int(p) for p in evidencescene.__version__.split(".")[:2]) == (0, 14)
     # The package root exposes the thin-client SDK and Layer-0 types only.
     assert evidencescene.SceneClient is not None
     assert evidencescene.PlaneHint is not None
