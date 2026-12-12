@@ -53,6 +53,7 @@ class EvidenceSceneRuntime(
         frame_id: str = "sim_world",
         *,
         scene_id: str | None = None,
+        initial_epoch: int = 0,
         voxel_size_m: float = 0.009,
         max_points: int = 4200,
         planar_cell_size_m: float = 0.020,
@@ -79,7 +80,7 @@ class EvidenceSceneRuntime(
         self._vo_lock = threading.RLock()
         self._tracking_lock = threading.RLock()
         self._lock = threading.RLock()
-        self._store = SceneStore(self._frame_id, scene_id=scene_id)
+        self._store = SceneStore(self._frame_id, scene_id=scene_id, initial_epoch=initial_epoch)
         self._planar_cfg = PersistentPlanarSurfaceConfig(
             mesh=SurfaceMeshConfig(
                 cell_size_m=float(planar_cell_size_m),

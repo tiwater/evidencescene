@@ -13,6 +13,8 @@ Uses Python standard library only (zero third-party web framework dependencies):
 
 from __future__ import annotations
 
+from evidencescene.protocol.types import _BoundSceneId
+
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import ipaddress
 import json
@@ -176,6 +178,14 @@ def _make_handler(
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        @staticmethod
+        def _resolve_instance(parts: list[str]) -> None:
+            if len(parts) >= 5 and parts[:2] == ["v2", "instances"] and parts[3] == "scenes":
+                if not parts[2].isascii() or not parts[2].isdigit() or len(parts[2]) > 20:
+                    raise InvalidRequestError("Invalid scene instance")
+                parts[4] = _BoundSceneId(parts[4], int(parts[2]))
+                del parts[1:3]
+
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             parts = [unquote(seg) for seg in parsed.path.strip("/").split("/") if seg]
@@ -183,6 +193,7 @@ def _make_handler(
             sse_started = False
             try:
                 self._check_protocol_header()
+                self._resolve_instance(parts)
                 if parts == ["v2", "health"]:
                     self._send_json(200, service.health())
                     return
@@ -296,6 +307,7 @@ def _make_handler(
             ctype = (self.headers.get("Content-Type") or "application/json").split(";", 1)[0].strip().lower()
             try:
                 self._check_protocol_header()
+                self._resolve_instance(parts)
                 if parts == ["v2", "scenes"]:
                     body = self._read_json_body()
                     self._send_json(200, service.open_scene(body))
@@ -352,6 +364,7 @@ def _make_handler(
             parts = [unquote(seg) for seg in parsed.path.strip("/").split("/") if seg]
             try:
                 self._check_protocol_header()
+                self._resolve_instance(parts)
                 if len(parts) == 3 and parts[:2] == ["v2", "scenes"]:
                     self._send_json(200, service.close_scene(parts[2]))
                     return

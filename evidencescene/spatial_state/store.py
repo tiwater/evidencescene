@@ -49,7 +49,7 @@ class SceneStore:
     """Atomically publish owner snapshots. Readers may retain an earlier revision."""
 
     def __init__(self, frame_id: str, *, scene_id: str | None = None,
-                 max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
+                 initial_epoch: int = 0, max_surfaces: int = 64, max_mesh_bytes: int = 64 << 20,
                  max_entities: int = 256, max_semantic_views: int = 16, max_candidates_per_view: int = 512,
                  max_semantic_text_bytes: int = 4 << 20, max_history: int = 256, max_history_id_bytes: int = 1 << 20,
                  max_affordance_anchors: int = 512, max_retained_snapshots: int = 256):
@@ -81,7 +81,7 @@ class SceneStore:
         self._max_mesh_bytes = max_mesh_bytes
         self._max_affordance_anchors = max_affordance_anchors
         self._max_retained_snapshots = max_retained_snapshots
-        self._head = SpatialSnapshot(SceneCursor(resolved_scene_id, 0, 0), frame_id, monotonic_ns(),
+        self._head = SpatialSnapshot(SceneCursor(resolved_scene_id, initial_epoch, 0), frame_id, monotonic_ns(),
                                      f"{resolved_scene_id}/monotonic", MappingProxyType({}))
         self._snapshots: deque[SpatialSnapshot] = deque([self._head])
         self._snapshots_by_rev: dict[int, SpatialSnapshot] = {0: self._head}

@@ -13,6 +13,20 @@ from typing import Any
 
 PROTOCOL_VERSION = "es.service.v2"
 
+
+class _BoundSceneId(str):
+    """Transport address for an opened scene. Keep public IDs plain strings."""
+
+    def __new__(cls, scene_id: str, created_at_ns: int):
+        address = super().__new__(cls, scene_id)
+        address.created_at_ns = created_at_ns
+        return address
+
+    def __getnewargs__(self):
+        return str(self), self.created_at_ns
+
+
+
 # Closed clearance vocabularies. They are wire-level concepts, so they live in Layer 0;
 # `volumetric.clearance_primitives` imports them from here rather than defining its own,
 # which keeps exactly one source of truth AND keeps `describe_surface()` Layer-0 pure.

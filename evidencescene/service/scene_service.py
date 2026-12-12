@@ -8,9 +8,12 @@ usable identically via zero-copy in-process ``LocalTransport`` or ``SceneHTTPSer
 
 from __future__ import annotations
 
+from evidencescene.protocol.types import _BoundSceneId
+
 from collections import OrderedDict
 from collections.abc import Iterator, Mapping, Sequence
 import copy
+from contextlib import contextmanager
 import hashlib
 import json
 import threading
@@ -83,6 +86,9 @@ class ManagedScene:
         self.close_event = threading.Event()
         self._watcher_lock = threading.Lock()
         self._active_watchers: int = 0
+        self._lifecycle = threading.Condition()
+        self._writers = 0
+        self._changing = False
         self._tx_lock = threading.Lock()
         self._tx_epoch: int = runtime.snapshot().cursor.epoch
         self._tx_receipts: OrderedDict[str, tuple[str, Any]] = OrderedDict()
@@ -96,6 +102,36 @@ class ManagedScene:
     def active_watchers(self) -> int:
         with self._watcher_lock:
             return self._active_watchers
+
+    @contextmanager
+    def writing(self, epoch: int):
+        with self._lifecycle:
+            self._lifecycle.wait_for(lambda: not self._changing)
+            cursor = self.runtime.snapshot().cursor
+            if self.close_event.is_set() or cursor.epoch != epoch:
+                raise RevisionConflict("Scene changed before write", cursor=cursor)
+            self._writers += 1
+        try:
+            yield
+        finally:
+            with self._lifecycle:
+                self._writers -= 1
+                self._lifecycle.notify_all()
+
+    @contextmanager
+    def changing_epoch(self):
+        # Drain active writers without serializing independent writes with each other.
+        with self._lifecycle:
+            self._lifecycle.wait_for(lambda: not self._changing)
+            if self.close_event.is_set():
+                raise SceneNotFoundError(f"Scene {self.scene_id!r} closed")
+            self._changing = True
+            try:
+                self._lifecycle.wait_for(lambda: not self._writers)
+                yield
+            finally:
+                self._changing = False
+                self._lifecycle.notify_all()
 
     def inc_watchers(self) -> None:
         with self._watcher_lock:
@@ -118,6 +154,7 @@ class ManagedScene:
             created_at_ns=self.created_at_ns,
             active_watchers=self.active_watchers,
             stats={
+                "instance_routing": True,
                 "rgbd_retention": self.runtime.rgbd_retention_stats(),
                 "clearance_field_cache": self.runtime.clearance_field_cache_stats(),
                 "concurrency": self.runtime.concurrency_stats(),
@@ -140,6 +177,7 @@ class SceneService:
         self._max_scenes = max_scenes
         self._lock = threading.RLock()
         self._scenes: dict[str, ManagedScene] = {}
+        self._epoch_floor = 0
         self._shutdown_event = threading.Event()
         self._started_at_ns = time.monotonic_ns()
 
@@ -183,15 +221,12 @@ class SceneService:
                         f"Scene {scene_id!r} already exists",
                         cursor=existing.runtime.snapshot().cursor,
                     )
-                managed_existing = self._scenes[scene_id]
-                if opts.get("robot") is not None:
-                    managed_existing.runtime.upsert_robot(opts["robot"])
-                return managed_existing.info().to_dict()
+                return self._scenes[scene_id].info().to_dict()
             if len(self._scenes) >= self._max_scenes:
                 raise SceneCapacityError(f"Active scene limit ({self._max_scenes}) reached")
 
             frame_id = str(opts.get("frame_id", "world"))
-            rt_kwargs: dict[str, Any] = {}
+            rt_kwargs: dict[str, Any] = {"initial_epoch": self._epoch_floor}
             for key, caster in (
                 ("voxel_size_m", float),
                 ("max_points", int),
@@ -215,6 +250,8 @@ class SceneService:
             scene = self._scenes.get(str(scene_id))
         if scene is None or scene.close_event.is_set():
             raise SceneNotFoundError(f"Scene {scene_id!r} not found")
+        if isinstance(scene_id, _BoundSceneId) and scene.created_at_ns != scene_id.created_at_ns:
+            raise RevisionConflict("Scene instance has changed", cursor=scene.runtime.snapshot().cursor)
         return scene
 
     def get_runtime(self, scene_id: str) -> EvidenceSceneRuntime:
@@ -226,7 +263,10 @@ class SceneService:
 
     def reset_scene(self, scene_id: str, payload: Mapping[str, Any] | None = None) -> dict[str, Any]:
         scene = self._get_scene(scene_id)
-        opts = dict(payload or {})
+        with scene.changing_epoch():
+            return self._reset_managed(scene, dict(payload or {}))
+
+    def _reset_managed(self, scene: ManagedScene, opts: dict[str, Any]) -> dict[str, Any]:
         exp_cur = parse_optional_cursor(opts.get("expected_cursor"), default_scene_id=scene.scene_id)
         reason = str(opts.get("reason", "explicit_reset"))
         receipt = scene.runtime.reset(
@@ -249,12 +289,16 @@ class SceneService:
         return normalize_envelope(receipt, reset_cur, default_status="reset")
 
     def close_scene(self, scene_id: str) -> dict[str, Any]:
-        with self._lock:
-            scene = self._scenes.pop(str(scene_id), None)
-        if scene is None:
-            raise SceneNotFoundError(f"Scene {scene_id!r} not found")
-        cur = scene.runtime.snapshot().cursor
-        scene.mark_closed()
+        scene = self._get_scene(scene_id)
+        with scene.changing_epoch():
+            with self._lock:
+                if self._scenes.get(scene_id) is not scene:
+                    raise SceneNotFoundError(f"Scene {scene_id!r} closed")
+                cur = scene.runtime.snapshot().cursor
+                # One high-water mark avoids retaining unbounded per-name tombstones.
+                self._epoch_floor = max(self._epoch_floor, cur.epoch + 1)
+                del self._scenes[str(scene_id)]
+                scene.mark_closed()
         return {"status": "closed", "scene_id": cur.scene_id, "cursor": cur.to_dict(), "protocol_version": PROTOCOL_VERSION}
 
     def shutdown(self) -> None:
@@ -394,7 +438,9 @@ class SceneService:
             wait_entry: _InFlightTx | None = None
             leader_entry: _InFlightTx | None = None
             with scene._tx_lock:
-                if scene._tx_epoch != cur_epoch:
+                if cur_epoch < scene._tx_epoch:
+                    raise RevisionConflict("Scene reset during transaction registration", cursor=scene.runtime.snapshot().cursor)
+                if scene._tx_epoch < cur_epoch:
                     scene._tx_epoch = cur_epoch
                     scene._tx_receipts.clear()
                     scene._tx_inflight.clear()
@@ -475,11 +521,17 @@ class SceneService:
     ) -> Any:
         scene = self._get_scene(scene_id)
         p = dict(payload or {})
+        epoch = scene.runtime.snapshot().cursor.epoch
+
+        def commit():
+            with scene.writing(epoch):
+                return execute_write_action(scene, action, p, frames=frames, mask_hints=mask_hints)
+
         return self._run_idempotent(
             scene,
             action,
             p,
-            lambda: execute_write_action(scene, action, p, frames=frames, mask_hints=mask_hints),
+            commit,
             frames=frames,
             mask_hints=mask_hints,
         )

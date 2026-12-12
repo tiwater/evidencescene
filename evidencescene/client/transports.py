@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from evidencescene.protocol.types import _BoundSceneId
+
 from collections.abc import Iterator, Mapping, Sequence
 import http.client
 import json
@@ -281,6 +283,8 @@ class HttpTransport:
     @staticmethod
     def _scene_path(scene_id: str, *suffix: str) -> str:
         parts = ["v2", "scenes", quote(str(scene_id), safe=""), *(quote(s, safe="") for s in suffix)]
+        if isinstance(scene_id, _BoundSceneId):
+            parts[1:1] = ["instances", str(scene_id.created_at_ns)]
         return "/" + "/".join(parts)
 
     def health(self) -> dict[str, Any]:

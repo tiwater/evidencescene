@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from evidencescene.protocol.types import _BoundSceneId
+
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
@@ -115,7 +117,7 @@ class SceneWriter:
 
     def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
         self._transport = transport
-        self._scene_id = str(scene_id)
+        self._scene_id = scene_id
 
     def upsert_robot(
         self,
@@ -376,7 +378,7 @@ class SceneQueries:
 
     def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
         self._transport = transport
-        self._scene_id = str(scene_id)
+        self._scene_id = scene_id
 
     def _call(
         self,
@@ -800,7 +802,7 @@ class SceneViewer:
 
     def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
         self._transport = transport
-        self._scene_id = str(scene_id)
+        self._scene_id = scene_id
 
     def surfels(
         self,
@@ -895,7 +897,7 @@ class SceneWatcher:
 
     def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
         self._transport = transport
-        self._scene_id = str(scene_id)
+        self._scene_id = scene_id
 
     def changes_since(self, cursor: SceneCursor | Mapping[str, Any]) -> ChangeEventBatch:
         return self._transport.changes_since(
@@ -942,7 +944,7 @@ class SceneHandle:
 
     def __init__(self, transport: ServiceTransport, scene_id: str) -> None:
         self._transport = transport
-        self._scene_id = str(scene_id)
+        self._scene_id = scene_id
         self.writer = SceneWriter(transport, self._scene_id)
         self.queries = SceneQueries(transport, self._scene_id)
         self.viewer = SceneViewer(transport, self._scene_id)
@@ -950,7 +952,7 @@ class SceneHandle:
 
     @property
     def scene_id(self) -> str:
-        return self._scene_id
+        return str(self._scene_id)
 
     def info(self) -> SceneInfo:
         return SceneInfo.from_dict(self._transport.get_scene_info(self._scene_id))
@@ -1197,6 +1199,12 @@ class SceneClient:
     def list_scenes(self) -> list[SceneInfo]:
         return [SceneInfo.from_dict(item) for item in self._transport.list_scenes()]
 
+    def _opened_handle(self, info: SceneInfo) -> SceneHandle:
+        address = info.scene_id
+        if info.stats.get("instance_routing"):
+            address = _BoundSceneId(info.scene_id, info.created_at_ns)
+        return SceneHandle(self._transport, address)
+
     def open_scene(
         self,
         scene_id: str | None = None,
@@ -1222,11 +1230,11 @@ class SceneClient:
             "max_pinned_cursors": q.max_pinned_cursors,
         }
         info = SceneInfo.from_dict(self._transport.open_scene(payload))
-        return SceneHandle(self._transport, info.scene_id)
+        return self._opened_handle(info)
 
     def get_scene(self, scene_id: str) -> SceneHandle:
         info = SceneInfo.from_dict(self._transport.get_scene_info(scene_id))
-        return SceneHandle(self._transport, info.scene_id)
+        return self._opened_handle(info)
 
     def scene(self, scene_id: str) -> SceneHandle:
         """Return a lazy handle bound to ``scene_id`` without a round-trip."""
