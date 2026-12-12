@@ -16,6 +16,7 @@ HELD_STATES = ("held_by_effector", "attached_to_effector")
 REOBSERVATION_REASONS = (
     "opposing_handle_contacts_require_reobservation",
     "opposing_handle_contacts_unobservable_while_pad_space_occupied",
+    "contact_region_unresolved",
 )
 VERIFIED_REASON = "attachment_verified_reobservation_not_required"
 
