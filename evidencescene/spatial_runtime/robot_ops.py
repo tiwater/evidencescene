@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from evidencescene.spatial_state.attachments import verified_payload_ids
+
 from collections.abc import Mapping, Sequence, Set as AbstractSet
 import copy
 from types import MappingProxyType
@@ -1203,43 +1205,7 @@ class RobotOpsMixin:
         robot_id: str | None = None,
         effector_id: str | None = None,
     ) -> list[str]:
-        """Collect auto-excluded held entity IDs, scoped to ``(robot_id, effector_id)`` when provided."""
-        out: list[str] = []
-        if robot_id is not None:
-            rid_s = str(robot_id or "default")
-            eid_s = str(effector_id or "default")
-            r_st = snap.robot_states.get(rid_s)
-            if not isinstance(r_st, Mapping) and rid_s == "default" and len(snap.robot_states) == 1:
-                r_st = next(iter(snap.robot_states.values()))
-            if isinstance(r_st, Mapping) and isinstance(r_st.get("effectors"), Mapping):
-                effs = r_st["effectors"]
-                e_st = effs.get(eid_s)
-                if not isinstance(e_st, Mapping) and eid_s == "default" and len(effs) == 1:
-                    e_st = next(iter(effs.values()))
-                if isinstance(e_st, Mapping):
-                    hid = e_st.get("held_entity_id")
-                    if hid:
-                        out.append(str(hid))
-                    return out
-            for lc_eid, lc_rec in snap.entity_lifecycles.items():
-                if lc_rec.state != "held_by_effector":
-                    continue
-                lc_rid = str((lc_rec.metrics or {}).get("robot_id") or "default")
-                if lc_rid == rid_s and (lc_rec.effector_id in (None, eid_s)):
-                    out.append(str(lc_eid))
-            return out
-
-        for lc_eid, lc_rec in snap.entity_lifecycles.items():
-            if lc_rec.state == "held_by_effector":
-                out.append(str(lc_eid))
-        for r_st in snap.robot_states.values():
-            if isinstance(r_st, Mapping) and isinstance(r_st.get("effectors"), Mapping):
-                for e_st in r_st["effectors"].values():
-                    if isinstance(e_st, Mapping) and e_st.get("held_entity_id"):
-                        hid = str(e_st["held_entity_id"])
-                        if hid not in out:
-                            out.append(hid)
-        return out
+        return list(verified_payload_ids(snap, robot_id, effector_id))
 
     def check_whole_arm_clearance(
         self,
@@ -1381,6 +1347,9 @@ class RobotOpsMixin:
                 allow_entity_id_string=True,
                 first_effector_pose_se3=(effector_poses_world[0] if effector_poses_world else None),
             )
+            if owner_held_ids and isinstance(held_obb, str) and resolved_held_obb is None:
+                from dataclasses import replace
+                ownership_plan = replace(ownership_plan, missing_payload_geometry=True)
             eff_held_ids = tuple(dict.fromkeys(owner_held_ids))
             if extra_obb_ids:
                 eff_exclude_ids = tuple(dict.fromkeys([*eff_exclude_ids, *(str(e) for e in extra_obb_ids if str(e) not in eff_held_ids)]))

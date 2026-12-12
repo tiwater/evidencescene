@@ -875,6 +875,8 @@ def test_phase1_swept_clearance_exclude_support_plane_and_auto_held_obb() -> Non
                     effector_pose_se3=T_ee.tolist(),
                 ),
             )
+            from tests._scene_helpers import publish_verified_payload
+            publish_verified_payload(service, scene, "held_cube")
             assert "held_obb_tool_local" in held_rec.data["lifecycle"]["metrics"]
 
             # Sweep gripper high above the right obstacle (gripper itself clears z=0.17,
@@ -1548,8 +1550,10 @@ def test_auto_held_obb_waypoint0_transform_drift_clamping_and_sam3_preflight(mon
             )
         )
 
+        from tests._scene_helpers import publish_verified_payload
+        publish_verified_payload(svc, sc, "carried_block")
         # 1. Normal near-object start pose: OBB transformed into waypoints[0] frame (not clamped),
-        #    clears upward lift in open air AND detects real collision when swinging into side_pillar.
+        #    retain the measured table at departure and the side pillar along the sweep.
         T_near0 = np.eye(4, dtype=np.float64)
         T_near0[:3, 3] = (0.0, 0.0, 0.045)
         T_lift = np.eye(4, dtype=np.float64)
@@ -1560,13 +1564,15 @@ def test_auto_held_obb_waypoint0_transform_drift_clamping_and_sam3_preflight(mon
         sw_lift = sc.queries.check_clearance(
             SweptPathQuery(waypoints=(T_near0, T_lift), tool_capsule=tool_cap, held_obb="auto")
         )
-        assert sw_lift.status == "clear", sw_lift
+        # The measured support surface touches the load at departure.
+        assert sw_lift.status == "blocked", sw_lift
+        assert abs(sw_lift.first_blocking_xyz_m[2]) < 0.005
         assert sw_lift.metrics["auto_held_obb_entity_id"] == "carried_block"
         assert sw_lift.metrics["held_obb_transformed_to_waypoint0"] is True
         assert sw_lift.metrics.get("held_obb_offset_clamped") is not True
 
         sw_hit = sc.queries.check_clearance(
-            SweptPathQuery(waypoints=(T_near0, T_hit_pillar), tool_capsule=tool_cap, held_obb="auto")
+            SweptPathQuery(waypoints=(T_near0, T_hit_pillar), tool_capsule=tool_cap, held_obb="auto", exclude_support_plane_m=0.01)
         )
         assert sw_hit.status == "blocked", sw_hit
         assert sw_hit.metrics["auto_held_obb_entity_id"] == "carried_block"

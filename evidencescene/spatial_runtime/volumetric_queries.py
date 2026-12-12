@@ -505,8 +505,19 @@ class VolumetricQueriesMixin:
                         cursor=head.cursor,
                     )
             entity_states = snap.entity_states_3d
+            ownership_plan = resolve_clearance_ownership(
+                snap,
+                queried_robot_id=robot_id,
+                queried_effector_id=effector_id,
+                max_skew_ns=int(max_robot_camera_skew_ns),
+                check_sibling_arms=False,
+                explicit_depth_mask_capsules=robot_link_capsules_world,
+                query_mode="swept_path",
+            )
             auto_held_ids = (
-                self._collect_auto_held_ids_locked(snap, robot_id=robot_id, effector_id=effector_id)
+                self._collect_auto_held_ids_locked(
+                    snap, robot_id=ownership_plan.queried_robot_id, effector_id=ownership_plan.queried_effector_id,
+                )
                 if auto_exclude_held_lifecycle
                 else []
             )
@@ -530,15 +541,8 @@ class VolumetricQueriesMixin:
                 if support_plane_z_m is not None
                 else float(self._last_support_plane_z_m)
             )
-            ownership_plan = resolve_clearance_ownership(
-                snap,
-                queried_robot_id=robot_id,
-                queried_effector_id=effector_id,
-                max_skew_ns=int(max_robot_camera_skew_ns),
-                check_sibling_arms=False,
-                explicit_depth_mask_capsules=robot_link_capsules_world,
-                query_mode="swept_path",
-            )
+            if eff_held_ids and isinstance(held_obb, str) and resolved_held_obb is None:
+                ownership_plan = _dc_replace(ownership_plan, missing_payload_geometry=True)
             eff_robot_capsules = ownership_plan.depth_self_mask_capsules
             if (
                 not eff_robot_capsules

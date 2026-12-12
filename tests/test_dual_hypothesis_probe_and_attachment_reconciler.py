@@ -2016,10 +2016,17 @@ def test_13_caller_exclude_entity_ids_cannot_bypass_probe_or_carve_foreign_occup
         assert "block" in v_corr_unconf.metrics.get("caller_excluded_entity_ids", []), v_corr_unconf.metrics
 
         # 13e: Positive control — once attachment is genuinely confirmed (held_by_effector), the valid
-        # confirmed-hold path clears cleanly without triggering unconfirmed probe blocks!
+        # confirmed-hold path removes self hits while preserving occluded space.
         from evidencescene import HoldEntity
 
         sc.writer.update_entity("block", HoldEntity(robot_id="arm0", effector_id="ee0"))
+        declared = sc.queries.check_clearance(
+            CorridorQuery(start_xyz_m=(0.35, 0.0, 0.95), target_xyz_m=(0.45, 0.0, 0.95)),
+            robot_id="arm0", effector_id="ee0",
+        )
+        assert declared.metrics["confirmed_held_entity_ids"] == []
+        from tests._scene_helpers import publish_verified_payload
+        publish_verified_payload(svc, sc, "block")
         v_confirmed = sc.queries.check_clearance(
             SweptPathQuery(
                 waypoints=(_se3_trans(t_front), _se3_trans(t_front + np.array([-0.06, 0.0, 0.03]))),
@@ -2033,7 +2040,9 @@ def test_13_caller_exclude_entity_ids_cannot_bypass_probe_or_carve_foreign_occup
             robot_id="arm0",
             effector_id="ee0",
         )
-        assert v_confirmed.status == "clear", v_confirmed.to_dict()
+        assert v_confirmed.status == "unknown", v_confirmed.to_dict()
+        assert v_confirmed.unknown_cause == "foreground_occlusion"
+        assert v_confirmed.metrics["excluded_held_voxel_count"] > 0
         assert "block" in v_confirmed.metrics.get("confirmed_held_entity_ids", []), v_confirmed.metrics
         assert v_confirmed.metrics.get("caller_excluded_entity_ids", []) == [], v_confirmed.metrics
 

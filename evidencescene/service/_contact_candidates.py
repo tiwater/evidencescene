@@ -247,8 +247,8 @@ def register_certified_contact_candidates(
 
 def _depth_eligible_reobservation_views(
     views: Sequence[Any], focus: Sequence[float], outward: Sequence[float], serves: str | None = None,
-) -> list[tuple[float, str, str | None, str | None, tuple[float, float, float], str | None]]:
-    """Return ``(reposition_distance_m, camera_id, role, camera_id_raw, viewpoint)`` per view that can observe ``focus``.
+) -> list[AlternativeViewpoint]:
+    """Retain the face-specific focus together with each calibrated viewpoint.
 
     A camera can only be asked to look at the contact face from a standoff inside its own
     calibrated depth range. The result depends on the SET of views, never on their order:
@@ -259,7 +259,7 @@ def _depth_eligible_reobservation_views(
     """
     focus_arr = np.asarray(focus, dtype=np.float64).reshape(3)
     outward_arr = np.asarray(outward, dtype=np.float64).reshape(3)
-    eligible: list[tuple[float, str, str | None, str | None, tuple[float, float, float], str | None]] = []
+    eligible: list[AlternativeViewpoint] = []
     for view in views:
         movable, role, camera_id = summarize_camera_repositioning((view,))
         position = getattr(view, "camera_position_m", None)
@@ -272,7 +272,11 @@ def _depth_eligible_reobservation_views(
             continue
         viewpoint = tuple(float(v) for v in (focus_arr + standoff * outward_arr))
         cost = float(np.linalg.norm(position_arr - np.asarray(viewpoint, dtype=np.float64)))
-        eligible.append((cost, str(camera_id or ""), role, camera_id, viewpoint, serves))
+        eligible.append(AlternativeViewpoint(
+            camera_id=camera_id, camera_role=role, viewpoint_xyz_m=viewpoint,
+            reposition_distance_m=cost, look_at_xyz_m=tuple(float(x) for x in focus_arr),
+            frame="world", serves=serves,
+        ))
     return eligible
 
 
@@ -299,16 +303,13 @@ def _contact_observation_hint(
             for face_cause, face_focus, face_outward in faces
             for candidate in _depth_eligible_reobservation_views(views, face_focus, face_outward, face_cause)
         ]
-        ranked = sorted(candidates, key=lambda candidate: (candidate[0], candidate[1], candidate[5] or ""))
+        ranked = sorted(candidates, key=lambda c: (c.reposition_distance_m, c.camera_id or "", c.serves or ""))
         if ranked:
-            _, _, role, camera_id, viewpoint, served_cause = ranked[0]
-            cause = served_cause or cause
-            alternatives = tuple(
-                AlternativeViewpoint(camera_id=c[3], camera_role=c[2], viewpoint_xyz_m=c[4], reposition_distance_m=c[0],
-                                     look_at_xyz_m=tuple(float(v) for v in np.asarray(focus, dtype=np.float64).reshape(3)),
-                                     frame="world", serves=c[5])
-                for c in ranked[1:5]
-            )
+            primary = ranked[0]
+            role, camera_id = primary.camera_role, primary.camera_id
+            viewpoint, focus = primary.viewpoint_xyz_m, primary.look_at_xyz_m
+            cause = primary.serves or cause
+            alternatives = tuple(ranked[1:5])
             advice += (" EvidenceScene does not certify reachability or IK; choose among the alternatives you can "
                        "reach.")
         else:

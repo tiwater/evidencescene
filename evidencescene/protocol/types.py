@@ -40,6 +40,7 @@ CLEARANCE_UNKNOWN_CAUSES: frozenset[str] = frozenset(
         "no_observation",
         "robot_state_unsynchronized",
         "missing_sibling_robot_geometry",
+        "unverified_payload",
         "unproven_continuous_clearance",
         "stale_contact_candidate_cursor",
         "invalid_contact_candidate_binding",

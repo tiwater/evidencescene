@@ -1636,15 +1636,15 @@ def test_field_bug2_held_object_self_obstruction_clearance_and_narrow_shelf() ->
     assert ver_app_obb.decision == "clear", ver_app_obb
     assert ver_app_obb.metrics["excluded_held_hit_count"] > 0
 
-    # With automatic `mark_entity_held("spice_bottle")` lifecycle (zero caller arg changes!) -> `clear`!
+    # A declaration alone must preserve the measured obstacle.
     ev.mark_entity_held("spice_bottle", effector_id="right_hand")
     ver_app_auto = ev.assess_approach_clearance(
         (-0.18, 0.0, 0.14),
         (0.08, 0.0, 0.14),
         corridor_radius_m=0.025,
     )
-    assert ver_app_auto.decision == "clear", ver_app_auto
-    assert "spice_bottle" in ver_app_auto.metrics["excluded_held_entity_ids"]
+    assert ver_app_auto.decision == "blocked", ver_app_auto
+    assert "spice_bottle" not in ver_app_auto.metrics["excluded_held_entity_ids"]
 
     # External blocking wall ahead in the corridor -> STILL returns `blocked` at the real wall (not 0-step!)
     wall_ahead = ((0.00, 0.04, -0.10, 0.10, 0.0, 0.25), (150, 90, 90))
@@ -3932,7 +3932,7 @@ def test_robot_link_capsules_self_exclusion_and_real_obstacles(transport_mode: s
 
 def test_es_2r7_mark_entity_held_bounds_stale_offset_and_preserves_reff_on_pos_only_waypoints():
     """es-2r7: (1) stale OBB far from TCP never embeds a phantom lever arm; (2) 3D pos-only waypoints preserve R_eff."""
-    _, _, scene = open_in_process_scene("es_2r7_scene")
+    svc, _, scene = open_in_process_scene("es_2r7_scene")
     # Place an elongated horizontal bar at (0.0, 0.0, 0.03) and an obstacle pillar at (0.25, 0.14, 0.12)
     boxes = [
         {"id": "bar", "bounds": (-0.09, 0.09, -0.02, 0.02, 0.0, 0.04), "rgb": (200, 50, 50)},
@@ -3985,6 +3985,8 @@ def test_es_2r7_mark_entity_held_bounds_stale_offset_and_preserves_reff_on_pos_o
     scene.writer.update_entity("bar", HoldEntity(effector_pose_se3=T_rot90))
     tool_cap = Capsule3D(p0_local_m=(0.0, 0.0, 0.0), p1_local_m=(0.0, 0.0, 0.05), radius_m=0.015)
 
+    from tests._scene_helpers import publish_verified_payload
+    publish_verified_payload(svc, scene, "bar")
     # Sweep with 3D position-only waypoints keeping y=0.0 (bar stays along X, y half-extent = 0.02 m,
     # pillar starts at y=0.06 m -> 4 cm real gap -> MUST BE CLEAR!).
     v_clear = scene.queries.check_clearance(

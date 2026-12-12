@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from evidencescene.spatial_state.attachments import verified_payload_ids
+
 import math
 from typing import Any, Mapping, Sequence
 
@@ -152,35 +154,19 @@ class GraspApproachMixin:
         # Build held-object self-exclusion volumes (at `start_xyz_m` and for named held/excluded entities).
         # Derive confirmed held identity EXCLUSIVELY from owner state at the queried cursor & effector;
         # caller-supplied held_entity_ids / exclude_entity_ids are hypothetical caller exclusions.
-        held_lifecycle_ids: set[str] = set()
-        if auto_exclude_held_lifecycle:
-            if robot_id is not None:
-                rid_s = str(robot_id or "default")
-                eid_s = str(effector_id or "default")
-                r_st = rec.snapshot.robot_states.get(rid_s)
-                if not isinstance(r_st, Mapping) and rid_s == "default" and len(rec.snapshot.robot_states) == 1:
-                    r_st = next(iter(rec.snapshot.robot_states.values()))
-                if isinstance(r_st, Mapping) and isinstance(r_st.get("effectors"), Mapping):
-                    effs = r_st["effectors"]
-                    e_st = effs.get(eid_s)
-                    if not isinstance(e_st, Mapping) and eid_s == "default" and len(effs) == 1:
-                        e_st = next(iter(effs.values()))
-                    if isinstance(e_st, Mapping) and e_st.get("held_entity_id"):
-                        held_lifecycle_ids.add(str(e_st["held_entity_id"]))
-                else:
-                    for eid_lc, lc_item in rec.snapshot.entity_lifecycles.items():
-                        if lc_item.state != "held_by_effector":
-                            continue
-                        lc_rid = str((lc_item.metrics or {}).get("robot_id") or "default")
-                        if lc_rid == rid_s and (lc_item.effector_id in (None, eid_s)):
-                            held_lifecycle_ids.add(str(eid_lc))
-            else:
-                for eid_lc, lc_item in rec.snapshot.entity_lifecycles.items():
-                    if lc_item.state == "held_by_effector":
-                        held_lifecycle_ids.add(str(eid_lc))
+        held_lifecycle_ids = set(verified_payload_ids(rec.snapshot, robot_id, effector_id)) if auto_exclude_held_lifecycle else set()
         caller_excl_ids: set[str] = (
             {str(e) for e in held_entity_ids} | {str(e) for e in exclude_entity_ids}
         ) - held_lifecycle_ids
+        # Corridor samples use camera pixels. Only an exclusive instance mask
+        # can attribute a measured surface to a verified payload.
+        def owned_pixel(camera, u: int, v: int) -> bool:
+            masks = getattr(camera, "observed_entity_masks", None)
+            if not masks or not held_lifecycle_ids:
+                return False
+            owners = {name for name, mask in masks.items() if mask[v, u]}
+            return owners == held_lifecycle_ids
+
         effective_held_ids: set[str] = held_lifecycle_ids | caller_excl_ids
 
         excl_boxes: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []  # (center_w, rot_w, half_ext_pad)
@@ -211,7 +197,7 @@ class GraspApproachMixin:
             excl_spheres.append((start.copy(), float(held_exclusion_radius_m)))
 
         matched_explicit_held_geom = held_obb is not None or (held_exclusion_radius_m is not None and float(held_exclusion_radius_m) > 0.0)
-        for eid_ex in sorted(effective_held_ids):
+        for eid_ex in sorted(caller_excl_ids):
             st3d = rec.snapshot.entity_states_3d.get(eid_ex)
             if st3d is not None and hasattr(st3d, "obb"):
                 excl_boxes.append(
@@ -225,7 +211,7 @@ class GraspApproachMixin:
             if eid_ex in rec.snapshot.bound_entities:
                 b_xyz_ex = np.asarray(rec.snapshot.bound_entities[eid_ex].world_xyz_m, dtype=np.float64).reshape(3)
                 excl_spheres.append((b_xyz_ex, max(0.060, float(corridor_radius_m) + 0.030)))
-            if eid_ex in held_lifecycle_ids or eid_ex in held_entity_ids:
+            if eid_ex in held_entity_ids:
                 # Carried entity moves with the gripper TCP at `start_xyz_m`
                 if not matched_explicit_held_geom:
                     excl_spheres.append((start.copy(), max(0.070, float(corridor_radius_m) + 0.040)))
@@ -320,6 +306,9 @@ class GraspApproachMixin:
                 nonlocal held_hits_ignored, robot_hits_ignored
                 surf_xyz = view.backproject_pixel(u_px, v_px)
                 if exclude_below_z_m is not None and float(surf_xyz[2]) <= float(exclude_below_z_m):
+                    return False
+                if owned_pixel(view, u_px, v_px):
+                    held_hits_ignored += 1
                     return False
                 if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_xyz):
                     held_hits_ignored += 1
@@ -447,6 +436,8 @@ class GraspApproachMixin:
                     elif z_obs <= (oz + 0.015):
                         surf_m = mem_view.backproject_pixel(u_i, v_i)
                         if exclude_below_z_m is not None and float(surf_m[2]) <= float(exclude_below_z_m):
+                            continue
+                        if owned_pixel(mem_view, u_i, v_i):
                             continue
                         if (excl_boxes or excl_spheres) and _point_in_held_volume(surf_m):
                             continue

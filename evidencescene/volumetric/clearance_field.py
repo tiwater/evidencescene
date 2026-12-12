@@ -13,6 +13,8 @@ Implements ``VolumetricClearanceField`` and ``check_swept_clearance``:
 
 from __future__ import annotations
 
+from .clearance_primitives import exclusive_payload_keys
+
 from collections import deque
 from dataclasses import replace
 import hashlib
@@ -988,16 +990,9 @@ class VolumetricClearanceField:
         excl_spheres: list[tuple[np.ndarray, float]] = []
         excl_tool_capsules: list[tuple[np.ndarray, np.ndarray, float]] = []
         caller_excl_key_chunks: list[np.ndarray] = []
-        matched_held_state = False
 
-        if confirmed_held_ids and entity_states_3d:
-            for eid in confirmed_held_ids:
-                st = entity_states_3d.get(eid)
-                if st is None:
-                    continue
-                matched_held_state = True
-                half_pad = 0.5 * st.obb.extents_array() + self.voxel_size_m + 0.006
-                excl_obbs.append((st.obb.center_array(), st.obb.rotation_matrix(), half_pad))
+        if confirmed_held_ids:
+            caller_excl_key_chunks.append(exclusive_payload_keys(evk_snap, confirmed_held_ids))
 
         if caller_exclude_ids and not unconfirmed_probe_active:
             if use_exact_caller_keys and evk_snap is not None:
@@ -1023,6 +1018,7 @@ class VolumetricClearanceField:
             not unconfirmed_probe_active
             and held_obb is not None
             and exclude_initial_held_volume
+            and not confirmed_held_ids
             and held_half_ext is not None
             and held_c_local is not None
             and held_R_local is not None
@@ -1082,9 +1078,7 @@ class VolumetricClearanceField:
 
         if wps and not unconfirmed_probe_active and held_exclusion_radius_m is not None and float(held_exclusion_radius_m) > 0.0:
             excl_spheres.append((wps[0][:3, 3].copy(), float(held_exclusion_radius_m)))
-        elif wps and not unconfirmed_probe_active and confirmed_held_ids and held_obb is None and not matched_held_state:
-            # Fallback local held-volume sphere around TCP at T0 when held entity is not in entity_states_3d
-            excl_spheres.append((wps[0][:3, 3].copy(), max(0.065, max(cap_radii) + 0.040)))
+
 
         # If caller supplied held_entity_ids without held_obb and ID churn hid the named entity,
         # also exclude compact auto-clusters centered inside the T0 held sphere.

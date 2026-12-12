@@ -170,3 +170,18 @@ def assert_unverified_contact(receipt: ContactProposalsReceipt, reason: str = "c
     assert receipt.reason == reason and receipt.reobservation_hint, receipt
     assert receipt.best_candidate == receipt.candidates[0]
     assert receipt.best_candidate["approach_clearance"]["decision"] == "unknown"
+
+
+def publish_verified_payload(service, scene, entity_id):
+    """Supply a reconciled lifecycle fixture to isolate downstream geometry tests."""
+    from dataclasses import replace
+
+    store = service.get_runtime(scene.scene_id).store
+    snap = store.snapshot()
+    record = snap.entity_lifecycles[entity_id]
+    assert record.state == "held_by_effector"
+    assert record.effector_id
+    store.publish_entity_lifecycle(snap.cursor, replace(
+        record, attachment_verified=True, last_verified_cursor=snap.cursor,
+        metrics={"robot_id": "default", **record.metrics, "attachment_evidence": "synthetic_fixture"},
+    ))

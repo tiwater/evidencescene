@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from evidencescene.spatial_state.attachments import verified_payload_ids
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import math
@@ -450,21 +452,8 @@ def resolve_robot_context(
     )
     base_xy = (float(base_xyyaw[0]), float(base_xyyaw[1])) if base_xyyaw is not None else None
 
-    # Never steal another arm/robot's held entity when this effector explicitly has `held_entity_id=None`!
-    held_id: str | None = None
-    if eff_state is not None:
-        raw_held = eff_state.held_entity_id
-        held_id = raw_held if isinstance(raw_held, str) and raw_held else None
-    else:
-        for lc_eid, lc in snap.entity_lifecycles.items():
-            if lc.state != "held_by_effector":
-                continue
-            lc_rid = str((lc.metrics or {}).get("robot_id") or "default")
-            rid_ok = (lc_rid == rid) or (rid == "default" and not snap.robot_states)
-            eff_ok = lc.effector_id in (None, eid) or (eid == "default" and not snap.robot_states)
-            if rid_ok and eff_ok:
-                held_id = str(lc_eid)
-                break
+    verified_ids = verified_payload_ids(snap, rid, eid)
+    held_id = verified_ids[0] if verified_ids else None
 
     reach_circles: list[dict[str, Any]] | None = None
     reach_bounds: tuple[float, float, float, float] | None = None

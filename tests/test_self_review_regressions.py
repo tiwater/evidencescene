@@ -771,6 +771,8 @@ def test_wave3_whole_arm_auto_held_obb_unknown_string_and_earlier_chord_cap():
         evidencescene.HoldEntity(effector_pose_se3=_pose_se3(-0.18, 0.0, 0.14)),
     )
 
+    from tests._scene_helpers import publish_verified_payload
+    publish_verified_payload(svc, scene, mug_eid)
     # 1. Arm capsules clear ABOVE the wall (z=0.22..0.28), but held_obb='auto' hangs down into wall (z<=0.16) -> blocked!
     res_auto = scene.queries.check_clearance(
         WholeArmTrajectoryQuery(

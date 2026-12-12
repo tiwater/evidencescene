@@ -870,6 +870,8 @@ def test_whole_arm_trajectory_validation_held_obb_and_chord_cutting_guard():
     )
     scene.writer.update_entity(mug_eid, HoldEntity())
 
+    from tests._scene_helpers import publish_verified_payload
+    publish_verified_payload(svc, scene, mug_eid)
     # 3. Auto-excluding held mug prevents wrist capsule at mug's initial location from false self-collision!
     wrist_clear_of_wall = scene.queries.check_clearance(
         WholeArmTrajectoryQuery(
@@ -879,7 +881,10 @@ def test_whole_arm_trajectory_validation_held_obb_and_chord_cutting_guard():
             )
         )
     )
-    assert wrist_clear_of_wall.status == "clear", wrist_clear_of_wall
+    # Removing only the owned points leaves unseen space behind the object.
+    assert wrist_clear_of_wall.status == "unknown", wrist_clear_of_wall
+    assert wrist_clear_of_wall.unknown_cause == "foreground_occlusion"
+    assert wrist_clear_of_wall.metrics["excluded_held_voxel_count"] > 0
     assert mug_eid in wrist_clear_of_wall.metrics.get("excluded_held_entity_ids", [])
 
     # 4. Arm capsules clear OVER the obstacle wall (z=0.22..0.19), but carried tall held_obb hangs down

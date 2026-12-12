@@ -47,9 +47,7 @@ from evidencescene.protocol.claims import (
 )
 from evidencescene.protocol.errors import RevisionConflict
 from evidencescene.protocol.types import SceneCursor
-
-# Lifecycle states that mean "the effector carries this entity".
-_HELD_STATES = frozenset({"held_by_effector", "attached_to_effector"})
+from evidencescene.spatial_state.attachments import HELD_STATES as _HELD_STATES, attachment_evidence
 
 # Lifecycle states that mean the entity was observed in the field of view.
 _OBSERVED_STATES = frozenset({"in_fov_verified", "relocated_verified"})
@@ -228,15 +226,17 @@ def _eval_holds(ev: _Evidence, robot_id: str, effector_id: str, entity_id: str) 
         return "unknown", REASON_DECLARED_NOT_VERIFIED, evidence
     metrics = _as_mapping(lc.get("metrics"))
     bound_robot = str(metrics.get("robot_id") or lc.get("robot_id") or "")
+    verified = attachment_evidence(lc, robot_id, effector_id)
+    if verified is not None:
+        return "supported", "reconciled_attachment", {**evidence, **verified}
+    if not bound_eff:
+        return "unknown", "effector_identity_missing", evidence
     if bound_eff != effector_id:
         return "refuted", "verified_held_by_a_different_effector", {**evidence, "robot_id": bound_robot}
     if not bound_robot:
         # A record that does not name its robot cannot establish that THIS robot holds it.
         return "unknown", REASON_ROBOT_IDENTITY_MISSING, {**evidence, "robot_id": ""}
-    if bound_robot != robot_id:
-        return "refuted", "verified_held_by_a_different_robot", {**evidence, "robot_id": bound_robot}
-    return "supported", "reconciled_attachment", {**evidence, "robot_id": bound_robot,
-                                                 "attachment_evidence": metrics.get("attachment_evidence")}
+    return "refuted", "verified_held_by_a_different_robot", {**evidence, "robot_id": bound_robot}
 
 
 def _direct_containers(st: Mapping[str, Any]) -> tuple[str, ...]:

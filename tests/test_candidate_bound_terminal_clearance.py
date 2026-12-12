@@ -718,7 +718,7 @@ def test_contact_observation_offers_every_unresolved_face_as_an_alternative():
         focus_world=focus, outward_world=(0.0, 1.0, 0.0),
         unresolved_faces=(
             ("negative_jaw_target_surface_unobserved", focus, (0.0, 1.0, 0.0)),
-            ("positive_jaw_target_surface_unobserved", focus, (0.0, -1.0, 0.0)),
+            ("positive_jaw_target_surface_unobserved", (0.50, 0.06, 0.30), (0.0, -1.0, 0.0)),
         ),
     )
     view = SimpleNamespace(camera_id="hand_camera", camera_role="wrist", camera_position_m=(0.50, 0.10, 0.60),
@@ -729,5 +729,8 @@ def test_contact_observation_offers_every_unresolved_face_as_an_alternative():
     served = {a.serves for a in hint.alternatives} | {hint.unknown_cause}
     assert served == {"negative_jaw_target_surface_unobserved", "positive_jaw_target_surface_unobserved"}
     alternative = hint.alternatives[0]
-    expected = (0.50, -0.20, 0.30) if alternative.serves.startswith("positive") else (0.50, 0.40, 0.30)
+    targets = {cause: point for cause, point, _ in measurement.unresolved_faces}
+    assert alternative.look_at_xyz_m == targets[alternative.serves]
+    assert hint.unobserved_centroid_xyz_m == targets[hint.unknown_cause]
+    expected = (0.50, 0.06 - np.hypot(0.30, 0.04), 0.30) if alternative.serves.startswith("positive") else (0.50, 0.40, 0.30)
     np.testing.assert_allclose(alternative.viewpoint_xyz_m, expected, atol=1e-6)

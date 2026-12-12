@@ -1838,3 +1838,17 @@ def _denoise_isolated_voxels(
     keep_nn = np.ones((len(merged_xyz),), dtype=bool)
     keep_nn[drop_susp] = False
     return merged_keys[keep_nn], merged_xyz[keep_nn], int(len(drop_susp))
+
+
+def exclusive_payload_keys(
+    entity_keys: Mapping[str, np.ndarray] | None, held_ids: Sequence[str],
+) -> np.ndarray:
+    """Retain every voxel also attributed to a different instance as an obstacle."""
+    if not entity_keys or len(held_ids) != 1:
+        return np.empty(0, dtype=np.int64)
+    owner = held_ids[0]
+    measured = np.asarray(entity_keys.get(owner, ()), dtype=np.int64)
+    foreign = [keys for entity, keys in entity_keys.items() if entity != owner and len(keys)]
+    if not len(measured) or not foreign:
+        return measured
+    return np.setdiff1d(measured, np.concatenate(foreign))

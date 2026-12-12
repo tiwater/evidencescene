@@ -12,6 +12,8 @@ Strictly separates two distinct geometric roles:
 
 from __future__ import annotations
 
+from evidencescene.spatial_state.attachments import pending_payload
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace as _dc_replace
 from types import MappingProxyType
@@ -357,6 +359,8 @@ class ClearanceOwnershipPlan:
     sibling_arms: tuple[str, ...]
     missing_sibling_arms: tuple[str, ...]
     missing_sibling_payloads: tuple[str, ...]
+    payload_pending: bool = False
+    missing_payload_geometry: bool = False
     ambiguous_queried_effector: bool = False
     ambiguous_queried_robot: bool = False
     untagged_multi_arm_capsules: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
@@ -681,6 +685,7 @@ def resolve_clearance_ownership(
         sibling_arms=tuple(sibling_arms),
         missing_sibling_arms=tuple(missing_sibling_arms),
         missing_sibling_payloads=tuple(missing_sibling_payloads),
+        payload_pending=pending_payload(snap, q_rid, q_eid),
         ambiguous_queried_effector=ambig_eff,
         ambiguous_queried_robot=ambig_robot,
         untagged_multi_arm_capsules=MappingProxyType(relevant_untagged),
@@ -805,6 +810,21 @@ def apply_ownership_fail_closed(
                     else "missing_sibling_robot_or_payload_geometry"
                 ),
                 reobservation_hint=hint,
+                metrics=MappingProxyType(extra_metrics),
+            )
+
+        if plan.payload_pending or plan.missing_payload_geometry:
+            missing = "payload_geometry" if plan.missing_payload_geometry else "verified_payload_attachment"
+            extra_metrics["unknown_cause"] = "unverified_payload"
+            return _dc_replace(
+                verdict, decision="unknown", reason="payload_geometry_missing" if plan.missing_payload_geometry else "payload_attachment_unverified",
+                safe_travel_fraction=0.0, safe_travel_distance_m=0.0,
+                unknown_cause="unverified_payload",
+                reobservation_hint={
+                    "missing_evidence": [missing],
+                    "reason": "Observe the payload geometry and its motion relative to the effector.",
+                    "unknown_cause": "unverified_payload",
+                },
                 metrics=MappingProxyType(extra_metrics),
             )
 

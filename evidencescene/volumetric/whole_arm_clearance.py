@@ -14,6 +14,8 @@ Key invariants:
 
 from __future__ import annotations
 
+from .clearance_primitives import exclusive_payload_keys
+
 import math
 import time
 from types import MappingProxyType
@@ -382,17 +384,10 @@ def evaluate_whole_arm_clearance(
     excl_obbs: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
     excl_spheres: list[tuple[np.ndarray, float]] = []
     caller_excl_key_chunks: list[np.ndarray] = []
-    matched_held_state = False
     use_exact_caller_keys = bool(entity_voxel_keys) and occ_keys is not None and len(occ_keys) == len(occ_xyz)
 
-    if confirmed_held_ids and entity_states_3d:
-        for eid in confirmed_held_ids:
-            st = entity_states_3d.get(eid)
-            if st is None:
-                continue
-            matched_held_state = True
-            half_pad = 0.5 * st.obb.extents_array() + voxel_size_m + 0.006
-            excl_obbs.append((st.obb.center_array(), st.obb.rotation_matrix(), half_pad))
+    if confirmed_held_ids:
+        caller_excl_key_chunks.append(exclusive_payload_keys(entity_voxel_keys, confirmed_held_ids))
 
     if caller_exclude_ids:
         if use_exact_caller_keys and entity_voxel_keys is not None:
@@ -412,6 +407,7 @@ def evaluate_whole_arm_clearance(
     if (
         held_obb is not None
         and exclude_initial_held_volume
+        and not confirmed_held_ids
         and eff_wps is not None
         and held_half_ext is not None
         and held_c_local is not None
@@ -444,9 +440,7 @@ def evaluate_whole_arm_clearance(
     ref_t0_xyz = eff_wps[0][:3, 3].copy() if eff_wps is not None else np.asarray(norm_frames[0][-1].p1_local_m, dtype=np.float64)
     if held_exclusion_radius_m is not None and float(held_exclusion_radius_m) > 0.0:
         excl_spheres.append((ref_t0_xyz, float(held_exclusion_radius_m)))
-    elif held_entity_ids and held_obb is None and not matched_held_state:
-        max_tip_r = max((float(c.radius_m) for c in norm_frames[0]), default=0.025)
-        excl_spheres.append((ref_t0_xyz, max(0.065, max_tip_r + 0.040)))
+
 
     effective_exclude_ids = tuple(dict.fromkeys([*all_exclude_ids, *spatial_excl_ids]))
 
